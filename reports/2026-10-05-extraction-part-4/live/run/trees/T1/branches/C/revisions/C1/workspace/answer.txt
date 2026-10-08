@@ -1,0 +1,12 @@
+The `merge_intervals` function uses a min-heap to process intervals in order of their start times.
+
+1. Initialization: We push all input intervals into a min-heap. This ensures that we can always retrieve the interval with the earliest start time in O(log N) time. 
+2. Processing: We extract the first interval from the heap to initialize the 'current' interval being merged.
+3. Iteration: We repeatedly extract the next interval from the heap:
+   - If the next interval's start time is less than or equal to the current interval's end time, they overlap. We update the current interval's end time to be the maximum of the current end and the next interval's end.
+   - If there is no overlap, the current interval is complete. We append it to the result list and update the 'current' interval to the next one extracted.
+4. Finalization: After the heap is empty, the last current interval is appended to the result.
+
+Complexity:
+- Time Complexity: O(N log N), where N is the number of intervals, because each interval is pushed and popped from the heap once.
+- Space Complexity: O(N) to store the intervals in the heap and the result list.

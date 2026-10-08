@@ -1,0 +1,9 @@
+The `merge_intervals` function uses a functional approach to merge overlapping and adjacent intervals:
+
+1. **Sorting**: The input intervals are first sorted by their start values. This ensures that we only need to compare each interval with the last one we have merged.
+2. **Reduction**: We use `functools.reduce` to iterate through the sorted intervals.
+3. **Merging Logic**:
+   - If the accumulator is empty, the current interval is added as the first tuple.
+   - If the current interval's start is less than or equal to the last merged interval's end, they overlap or are adjacent. We merge them by creating a new tuple with the original start and the maximum of the two end times.
+   - If there is no overlap, the current interval is appended to the accumulator as a new tuple.
+4. **Immutability**: The function does not mutate the input list; it creates new lists and tuples throughout the process.

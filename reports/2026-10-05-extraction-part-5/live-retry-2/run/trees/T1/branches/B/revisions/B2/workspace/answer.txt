@@ -1,0 +1,6 @@
+The `merge_intervals` function uses a recursive approach to merge overlapping intervals.
+1. It first sorts the intervals by their start times to ensure that potential overlaps are adjacent.
+2. It uses a nested recursive function `recursive_merge` to process the list.
+3. In each step, it compares the current interval with the first interval of the merged remaining list.
+4. If they overlap (current interval's end >= next own's start), they are merged by taking the maximum of their two end times. 
+5. If they do not overlap, the current interval is kept as is, and the recursion continues.

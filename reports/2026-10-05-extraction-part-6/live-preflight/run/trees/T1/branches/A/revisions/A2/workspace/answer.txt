@@ -1,0 +1,7 @@
+The merge_intervals function follows an iterative approach:
+1. It first checks if the input list is empty, returning an empty list if so.
+2. It sorts the intervals based on their start times to ensure we can process them linearly.
+3. It iterates through the sorted intervals, maintaining a list of merged intervals:
+   - If the list is empty or the current interval's start is greater than the end of the last merged interval, there is no overlap. The current interval is added to the list.
+   - If there is an overlap (current start $\le$ last merged's end), the end of the last merged interval is updated to be the maximum of its current end and the current interval's end.
+4. Finally, it returns the merged intervals as a list of tuples.

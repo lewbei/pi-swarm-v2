@@ -1,0 +1,11 @@
+The `merge_intervals` function follows an iterative sorting strategy:
+
+1. Handling edge cases: If the input list is empty, it returns an empty list.
+2. Sorting: It creates a copy of the input intervals sorted by their start times. This ensures that we only need to compare each interval with the last merged interval.
+3. Merging: It iterates through the sorted intervals. For each interval:
+   - If `merged` is empty, or the current interval's start is greater than the last merged interval's end, there is no overlap. The current interval is added to `merged`.
+   - If the current interval's start is less than or equal to the last merged interval's end, they overlap or are adjacent. The end of the last merged interval is updated to the maximum of its current end and the current interval's end.
+4. Output: The function returns the merged intervals as tuples, satisfying the requirement.
+
+Time complexity: O(n log n) due to the sorting step.
+Space complexity: O(n) to store the merged intervals.

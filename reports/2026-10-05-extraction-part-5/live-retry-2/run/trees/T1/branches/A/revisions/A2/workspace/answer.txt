@@ -1,0 +1,15 @@
+Interval Merging Algorithm
+
+The goal is to merge overlapping or adjacent intervals. 
+
+### Approach:
+1. **Sorting**: We first sort the intervals by their start times. This ensures that when we iterate through the list, we only need to compare the current interval with the last merged interval.
+2. **Iterative Merging**:
+   - We initialize an empty list `merged` to store the result.
+   - For each interval in the sorted list:
+     - If `merged` is empty or the start of the current interval is greater than the end of the last interval in `merged`, there is no overlap. We add the current interval to `merged`.
+     - If there is an overlap (current start is less than or equal to the last merged end), we update the end time of the last interval in `merged` to be the maximum of its current end and the current interval's end.
+
+### Complexity Analysis:
+- **Time Complexity**: O(n log n), where n is the number of intervals. This is dominated by the sorting step. The subsequent linear scan takes O(n).
+- **Space Complexity**: O(n) to store the result intervals.

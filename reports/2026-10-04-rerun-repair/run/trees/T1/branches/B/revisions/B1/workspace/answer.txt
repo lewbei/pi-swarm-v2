@@ -1,0 +1,16 @@
+The `merge_intervals` function is implemented using a recursive strategy to merge overlapping or touching intervals.
+
+### Logic:
+1. **Sorting**: The input list is first sorted by the start point. This ensures that if two intervals overlap, they will be adjacent in the sorted list.
+2. **Recursion**: The function uses a helper `recursive_merge(idx)` that processes intervals from right to left.
+   - **Base Case**: When the index reaches the last element, it returns that element as a list containing one tuple.
+   - **Recursive Step**:
+     - It first calls itself for the remainder of the list (`idx + 1`).
+     - It then compares the current interval (at `idx`) with the first interval of the merged tail (`next_merged`).
+     - **Merging Condition**: If the current interval's end point is greater than or equal to the next interval's start point, they overlap or touch. 
+     - If they merge, a new interval is created starting at the current start and ending at the maximum of the two ends. This new interval replaces the first interval of the tail.
+     - If they do not merge, the current interval is simply prepended to the tail.
+
+### Complexity:
+- **Time Complexity**: $O(n \log n)$ due to the initial sorting. The recursive process visits each interval once, contributing $O(n)$ time.
+- **Space Complexity**: $O(n)$ for the recursion stack and the resulting list.

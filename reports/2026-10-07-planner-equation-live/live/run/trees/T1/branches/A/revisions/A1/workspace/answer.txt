@@ -1,0 +1,13 @@
+The `longest_run` function implements a single-pass (O(n)) algorithm to find the longest contiguous sequence of identical integers in a list.
+
+1. **Empty Input Handling**: If the input list is empty, it immediately returns `(0, 0)`.
+2. **Iteration**: It iterates through the list starting from the second element, maintaining the `current_start` index and `current_length` of the sequence being processed.
+3. **Comparison**:
+   - If the current element matches the previous one, `current_length` is incremented.
+   - If it differs, the function compares `current_length` with the maximum-length found so far. If the current run is strictly longer, `max_start` and `max_length` are updated. Using strict inequality ensures that in case of a length tie, the earliest run is preserved.
+4. **Final Update**: After the loop completes, a final check is performed to ensure the last run in the list is accounted for.
+5. **Return**: It returns a tuple `(start, end)`, where `end` is half-open (start + length).
+
+Complexity:
+- Time: O(n), where n is the length of the list.
+- Space: O(1), as only a few variables are used for tracking.

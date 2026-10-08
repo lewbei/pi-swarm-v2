@@ -1,0 +1,28 @@
+TAP version 13
+# Subtest: the public scoreboard rejects a forget action whose invoking revision belongs to a foreign branch
+not ok 1 - the public scoreboard rejects a forget action whose invoking revision belongs to a foreign branch
+  ---
+  duration_ms: 106.577599
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/worker-forget.test.mjs:337:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected rejection: lifecycle projection cannot authorize a recorded caller whose branch identity disagrees with the action'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'rejects'
+  stack: |-
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/worker-forget.test.mjs:343:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 164.213947

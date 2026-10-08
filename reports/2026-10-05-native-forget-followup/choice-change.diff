@@ -1,0 +1,80 @@
+--- before/tests/diagnostics/worker-native-forget-sdk.mjs
++++ after/tests/diagnostics/worker-native-forget-sdk.mjs
+@@ -3,8 +3,28 @@
+ import * as ordinary from './worker-ordinary-tags-retry-sdk.mjs';
+ export const { ModelRuntime, SettingsManager, SessionManager, DefaultResourceLoader } = ordinary;
+ 
+-// Baseline for the before-fix behavioral replay: ordinary provider selection.
+-export function configureNativeForgetChoice(session) {}
++export function configureNativeForgetChoice(session) {
++  const previous = session.agent.onPayload;
++  session.agent.onPayload = async (payload, model) => {
++    const replacement = await previous?.(payload, model);
++    const current = replacement ?? payload;
++    const last = current.messages?.at(-1);
++    const text = typeof last?.content === 'string' ? last.content
++      : (last?.content || []).map(item => item.text || '').join('');
++    if (model.api === 'openai-completions' && model.provider === 'nvidia-diffusiongemma'
++      && model.id === 'google/diffusiongemma-26b-a4b-it'
++      && last?.role === 'user' && current.tools?.length === 1
++      && current.tools[0].function?.name === 'memory_forget'
++      && text.includes('LIVE DIAGNOSTIC INSTRUCTION: MEMORY PREFLIGHT.')
++      && text.includes('\nTREE ID: T1\nBRANCH ID: A\nREVISION ID: A2\n')
++      && text.includes('\nSTEP 3: Call memory_forget')) {
++      return { ...current, tool_choice: { type: 'function', function: { name: 'memory_forget' } } };
++    }
++    // The next SDK request ends with the real native result, so selection is
++    // ordinary again. No second mutation is forced for its acknowledgment.
++    return replacement;
++  };
++}
+ 
+ export async function createAgentSession(options) {
+   const result = await ordinary.createAgentSession(options);
+--- before/tests/native-forget-choice-sdk.test.mjs
++++ after/tests/native-forget-choice-sdk.test.mjs
+@@ -25,7 +25,7 @@
+     { status: 200, headers: { 'content-type': 'text/event-stream' } });
+ }
+ 
+-async function replay(input = prompt, toolNames = ['memory_forget']) {
++async function replay(input = prompt, toolNames = ['memory_forget'], nativeWire = true) {
+   const temp = await mkdtemp(path.join(os.tmpdir(), 'native-forget-choice-'));
+   let session;
+   try {
+@@ -41,7 +41,7 @@
+         assert.equal(new URL(String(url)).hostname, 'offline.invalid');
+         const payload = JSON.parse(init.body);
+         requests.push(payload);
+-        if (payload.tool_choice?.function?.name === 'memory_forget') return response({ tool_calls: [{ index: 0,
++        if (nativeWire && payload.tool_choice?.function?.name === 'memory_forget') return response({ tool_calls: [{ index: 0,
+           id: 'native-forget', type: 'function', function: { name: 'memory_forget', arguments: JSON.stringify({ memoryId }) } }] }, 'tool_calls');
+         return response({ content: requests.length === 1 ? observedText : 'Forget acknowledged.' }, 'stop');
+       } });
+@@ -80,3 +80,26 @@
+   assert.ok(r.requests.every(request => request.temperature === 0.25), 'existing payload hook is preserved');
+   assert.equal(r.text, 'Forget acknowledged.');
+ });
++
++for (const [name, input, tools] of [
++  ['normal coding', 'Implement the current task, then summarize.', ['read', 'write', 'edit', 'memory_forget']],
++  ['other memory step', prompt.replace('STEP 3:', 'STEP 4:'), ['memory_forget']],
++  ['foreign branch', prompt.replace('BRANCH ID: A', 'BRANCH ID: B'), ['memory_forget']],
++  ['multiple enabled tools', prompt, ['memory_forget', 'read']],
++]) {
++  test(name + ' retains ordinary tool selection', async () => {
++    const r = await replay(input, tools);
++    assert.equal(r.executions, 0);
++    assert.equal(r.requests.length, 1);
++    assert.equal(r.requests[0].tool_choice, undefined);
++    assert.equal(r.requests[0].temperature, 0.25);
++  });
++}
++
++test('named choice cannot turn a provider text response into a native action', async () => {
++  const r = await replay(prompt, ['memory_forget'], false);
++  assert.equal(r.requests[0].tool_choice.function.name, 'memory_forget');
++  assert.equal(r.executions, 0);
++  assert.equal(r.requests.length, 1);
++  assert.equal(r.text, observedText);
++});

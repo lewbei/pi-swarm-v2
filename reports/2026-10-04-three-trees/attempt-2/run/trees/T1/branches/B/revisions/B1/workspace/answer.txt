@@ -1,0 +1,10 @@
+The `merge_intervals` function is implemented using a recursive divide and conquer strategy.
+
+1. Sorting: The input intervals are first sorted by their start points. This ensures that when we merge intervals, we only need to compare adjacent intervals in the sorted list.
+2. Base Case: If the list of intervals is empty or contains one interval, it is returned as a list of tuples.
+3. Recursion (Divide): The list is recursively split into two halves until the base case (single interval) is reached.
+4. Merging: The two sorted lists of merged intervals are merged using `merge_two_lists`. Since both lists are already sorted and internally merged, we iterate through them:
+   - If the current interval starts before or exactly at the end of the last interval in the result list, they overlap or are adjacent. We update the end of the last interval to be the maximum of both.
+   - Otherwise, the current interval is added as a new entry in the result.
+
+The time complexity is O(n log n) due to the initial sorting and the divide and conquer structure. The space complexity is O(n) for the recursion stack and the merged lists.

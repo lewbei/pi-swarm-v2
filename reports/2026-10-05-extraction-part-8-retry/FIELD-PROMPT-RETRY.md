@@ -1,0 +1,3 @@
+# Second retry presentation
+
+Live-1 preserved the body but copied JSON punctuation into the second tag (` boundary label "]`). This is a valid but incorrect model argument under the exact canary criterion; strict preflight correctly failed. Preserve live-1 unmodified. The separate field-presentation adapter describes the same body and tags without a JSON example: first token literal, second concatenation of U+0020 + boundary label + U+0020 (16 characters). L1-L4 and all source/native evidence gates remain identical. No scripted native invocation, record correction, repaired artifact injection or approval change. This is a diagnostic prompt adaptation only.

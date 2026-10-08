@@ -1,0 +1,48 @@
+TAP version 13
+# Subtest: the frozen live preflight satisfies F6 with native forgetting, real repair and fresh exact verification
+not ok 1 - the frozen live preflight satisfies F6 with native forgetting, real repair and fresh exact verification
+  ---
+  duration_ms: 42.980757
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/check-worker-forget-run.test.mjs:11:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Command failed: /home/lewbei/.nvm/versions/node/v22.23.1/bin/node /home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/check-merge-run.mjs /home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-05-extraction-part-5/live-preflight
+    node:internal/modules/run_main:123
+        triggerUncaughtException(
+        ^
+    
+    AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+    
+      assert.ok(continuationTrace.events.some(event => event.type === "tool_execution_end" && event.toolName === "read"
+    
+        at file:///home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/check-merge-run.mjs:66:8 {
+      generatedMessage: true,
+      code: 'ERR_ASSERTION',
+      actual: false,
+      expected: true,
+      operator: '==',
+      diff: 'simple'
+    }
+    
+    Node.js v22.23.1
+    
+  code: 1
+  stack: |-
+    file:///home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/check-merge-run.mjs:66:8 {
+    genericNodeError (node:internal/errors:983:15)
+    wrappedFn (node:internal/errors:537:14)
+    ChildProcess.exithandler (node:child_process:417:12)
+    ChildProcess.emit (node:events:519:28)
+    maybeClose (node:internal/child_process:1101:16)
+    ChildProcess._handle.onexit (node:internal/child_process:304:5)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 46.977576

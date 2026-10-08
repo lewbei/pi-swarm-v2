@@ -1,0 +1,9 @@
+# Native forget follow-up
+
+Continue the requested Pi SDK troubleshooting after the current-source live test returned forget syntax as text. The reproduced boundary is HTTP 200 `delta.content`, without `delta.tool_calls`; the SDK executes nothing and the strict diagnostic fails A safely. This is not evidence of a local controller defect.
+
+Keep the runtime at `558eecb1332955a0dd6892845a12754308ee55ce727ea406be8be877c92d960f`. First inspect actual interfaces and replay existing SDK rejection/native controls. Automatic approval rejected egress of the retained local request context. Use a fresh minimal invented prompt and invented ID to compare automatic and named native selection; do not transmit saved context. This does not reproduce the original full context. These are response probes only and cannot grant memory or solution authority.
+
+If a diagnostic change is justified, use the smallest supported request or bounded recovery change. Before editing it, demonstrate a failing test through its public SDK boundary. Preserve literal arguments, private scope, original frozen O1-O4 gates, real callbacks/results, own-parent repair, exact A2 PASS116 + fresh ACCEPT, all-terminal selection, independent champion replay and unchanged hashes. Text must never be converted into executable calls. No global SDK edits or new production memory obligations.
+
+A live diagnostic may pass only after every original gate completes on actual current-source evidence. A separate branch champion cannot establish the memory lifecycle. Preserve unsuccessful attempts. One successful case demonstrates compatibility on that case; it cannot establish reliability in general or prove the change causes an improvement. Cost remains $0 under the user's confirmed free NVIDIA NIM account access; unavailable token breakdowns remain null with a reason.

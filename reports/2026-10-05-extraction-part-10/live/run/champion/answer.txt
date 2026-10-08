@@ -1,0 +1,18 @@
+# Implementation Explanation: Interval Merging with Min-Heap
+
+The implementation uses a min-heap to process intervals in increasing order of their start times. 
+
+### Strategy:
+1. **Heap Initialization**: We push all input intervals into a min-heap. Since the heap orders elements by the first item of the tuple (the start time), this ensures we process intervals chronologically based on their beginning.
+2. **Streaming-like Processing**:
+   - We extract the first interval from the heap as the "current" interval.
+   - We repeatedly extract the next interval from the heap. 
+   - If the next interval's start time is less than or equal to the current interval's end time, it means they overlap or are adjacent. We update the current interval's end time to be the maximum of its own end and the next interval's end.
+   - If the next interval's start time is greater than the current interval's end time, there is no overlap. We add the current interval to our result list and update the current interval to be the next one.
+3. **Finalization**: After the heap is empty, the last tracked interval is added to the result.
+
+### Complexity:
+- **Time Complexity**: $O(N \log N)$, where $N$ is the number of intervals. Each interval is pushed and popped from the heap once, taking $O(\log N)$ time.
+- **Space Complexity**: $O(N)$ to store the intervals in the heap and the resulting list.
+
+This approach is memory efficient for scenarios where the input might be streamed, and it ensures the output is sorted by start time as required.

@@ -1,0 +1,42 @@
+# Swarm runtime acceptance map
+
+Baseline source: `pi_swarm.mjs` SHA-256 `c8c33280927d2f1c9374269623c331fea650d24f36b985aad61083aec4f6cc5b`.
+Reproducible live baseline report: `/tmp/pi-swarm-baseline-run/run.json` (DiffusionGemma, four checked and accepted worker copies; champion worker-1).
+
+| Required behavior | Original reference | Acceptance evidence |
+|---|---|---|
+| One planner fixes four branch assignments per tree | `pi-swarm/src/coordinator/tree-runner.ts` | `coordinator.test.mjs`: planner called once, A/B/C/D remain fixed |
+| Each branch advances from its own parent revision | `pi-swarm/src/coordinator/branch-runner.ts` | Mixed lifecycle checks B2 parent, copied-workspace continuity, and no sibling adoption |
+| Independent branch lifecycles; finalize after all terminal | `pi-swarm/src/coordinator/branch-runner.ts`, `tree-runner.ts` | Mixed lifecycle checks A solves at A1, B repairs at B2, C stagnates, D fails; finalization timestamp follows all branch end times |
+| Only final exact `PASS + ACCEPT` candidate can be champion | `pi-swarm/src/coordinator/tree-runner.ts` plus stricter user-approved gate | Mixed lifecycle checks champion identity, artifact hash, and terminal revision |
+| Limits are applied after evaluating each revision | `pi-swarm/src/coordinator/branch-runner.ts` | Limit case verifies last revision is checked and successful sibling can still win |
+| Repeated semantic states stagnate; generated ids/prose do not count | `pi-swarm/src/coordinator/branch-runner.ts` | C repeats the same observed check/review state with changed revision artifacts |
+| No checks means one review-only tree and no champion | User-approved plan | No-check case verifies `STATIC_REVIEW_ONLY`, one tree, null champion |
+| Failed/unreviewed artifacts are diagnostics only | Original branch/tree separation; stricter user-approved gate | Mixed case checks C is absent from verified solution memory; lineage/evidence cases cover stale and foreign evidence |
+| Revision setup failure cannot block healthy sibling selection | Independent branch lifecycle and failure isolation | `coordinator.test.mjs`: creates a D revision-path collision before expansion, verifies D is FAILED while A is selected and the board finalizes |
+| Partial revision records remain safe in later planner context | Replan uses completed outcomes without inventing evidence | `coordinator.test.mjs`: T1 has no champion and D has no checks; T2 still plans and produces a verified champion |
+| Verifier feedback survives alongside check output | Branch-local continuation diagnosis | `coordinator.test.mjs`: A1 has PASS checks plus a verifier BLOCKER; A2 receives both and solves |
+| Verbose checks cannot crowd verifier feedback out of the next prompt | Bounded branch-local diagnosis | Long-output fixture emits 6 KB after a PASS marker; the next prompt retains the PASS marker and verifier blocker within the 4 KB diagnosis cap |
+| Verifier receives all readable current source, including unchanged files omitted from the diff | Exact current-artifact review | `coordinator.test.mjs`: A2 changes only `answer.txt`, verifier still sees inherited `solution.py`; the accepted record binds a complete snapshot to the revision hash |
+| Incomplete verifier snapshots cannot authorize acceptance or verified memory | Missing target content forces verifier UNKNOWN | `coordinator.test.mjs`: a binary artifact is listed as omitted, and even a mock ACCEPT with PASS checks does not solve branch A or promote it |
+| Planner, workers, and verifiers use in-process Pi SDK sessions | Pi `createAgentSession` API; `SessionManager.inMemory`; planner read-only tools, worker file tools, verifier no tools | `coordinator.test.mjs`: records planner/worker/verifier SDK session receipts, checks model identity and each role's exact tool scope, and rejects any Pi CLI launch |
+| Native provider tool calls execute; textual tool-looking output stays untrusted text | Installed Pi SDK OpenAI-compatible provider boundary | `tool-protocol.test.mjs`: actual SDK with offline HTTP replay ignores observed textual tool syntax and executes a native JSON write-call control |
+| Live first-revision failure can be repaired and freshly verified | User-approved live repair completion gate | `reports/2026-10-04-interval-repair/acceptance.json`: controlled A1 FAIL + REJECT, real A2 repair PASS 116/116 + ACCEPT; exact parent, fresh verifier, terminal-board timing, and exported bytes checked |
+| Large Pi prompts do not hit the OS per-argument limit | Prompt is passed directly to `session.prompt()` | `coordinator.test.mjs`: a 129,000-character task completes all planner/worker/verifier SDK mock calls |
+| DiffusionGemma verdict dialect remains bound to the exact target | Exact revision/artifact acceptance | `coordinator.test.mjs`: combined identity line, PASS/FAIL aliases, multiline evidence, thought prefix, and `BLOCKER: None` are parsed; stale identity, contradictory decisions, and incomplete ACCEPT responses fail closed |
+| Usage totals reflect Pi's reported total and all invocations | Honest telemetry and missing-value reporting | `coordinator.test.mjs`: checks `totalTokens`, avoids counting reasoning twice, records unavailable reasoning as null, and makes whole-run totals null when a failed call is unmeasured |
+| Trusted check snapshot mutation stops replanning | Check evidence is tied to one unchanged trusted snapshot | `coordinator.test.mjs`: mutates the copied harness during T1, records `trusted_check_snapshot_changed`, and verifies no T2 starts |
+| Stagnation setting has a valid positive threshold | Configured repeated-state stopping | `coordinator.test.mjs`: zero is rejected rather than terminating every unresolved branch immediately |
+| Tree/revision/event identities are inspectable | User-approved schema v2 | Report/event assertions in lifecycle and lineage tests |
+
+Run the durable offline acceptance suite with `node tests/coordinator.test.mjs` from the project root. The suite uses the locally available Docker image and deterministic Pi SDK session mocks; live model behavior is verified separately.
+
+## Part 3 shared memory
+
+`shared-memory.test.mjs` covers canonical global facts and immutable private sources, promotion results/events, completed-tree eligibility, source identity/lineage/hash and artifact/check reauthorization, rejection receipts, deterministic original ranking, eight-entry/4096-byte projection, UTF-8 budgeting, skipping oversized entries, frozen planner repair context, invalid prior-outcome omission and canonical redacted content/tags. Private isolation and legacy scoreboard behavior retain their existing suites. The pure projection seam assumes authorized entries; `retrievePlannerMemory` performs source authorization.
+
+```sh
+node --test tests/shared-memory.test.mjs tests/private-memory.test.mjs tests/scoreboard.test.mjs tests/coordinator.test.mjs
+```
+
+Source fidelity: the original verifies a specific claim before promotion. This artifact verifier supports a fixed exact-artifact acceptance fact; arbitrary worker prose remains private/unverified. Diagnostic feedback shares the planner byte/count budget as an explicit adaptation. Full memory tools and cross-run loading are outside this extraction.

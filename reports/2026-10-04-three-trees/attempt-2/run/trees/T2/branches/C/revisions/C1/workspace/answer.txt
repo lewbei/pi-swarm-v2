@@ -1,0 +1,11 @@
+The merge_intervals function merges overlapping or touching closed intervals.
+
+Implementation details:
+1. Sorting: The function first sorts the input intervals by their start points. This ensures that any intervals that could potentially be merged are adjacent in the sorted list.
+2. Linear Merging: We iterate through the sorted list, maintaining a "current" interval (curr_start, curr_end).
+3. Comparison:
+   - If the next interval's start point is less than or equal to the current interval's end point, they overlap or touch. We update the current end to be the maximum of the current end and the next interval's end.
+   - If the next interval starts after the current end, the current interval is complete. We append it to the result list and update the current tracking variables to the next interval.
+4. Complexity:
+   - Time Complexity: O(N log N) due to the sorting step, where N is the number of intervals.
+   - Space Complexity: O(N) to store the result, as the requirement specifies not to mutate the input.

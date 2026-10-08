@@ -1,0 +1,8 @@
+The implementation uses a sweep-line algorithm to merge overlapping and adjacent intervals.
+
+1. **Event Generation**: Each interval [start, end] is broken into two events: a "start" event and an "end" event.
+2. **Sorting**: Events are sorted by their coordinate. If two events have the same coordinate, we process the "start" event before the "end" event. This ensures that adjacent intervals (like [1, 2] and [2, 4]) are treated as overlapping/connected and merged.
+3. **Processing**: We iterate through the sorted events while maintaining an `active_count`.
+   - When `active_count` transitions from 0 to 1, it marks the beginning of a potential merged interval.
+   - When `active_count` returns to 0, it marks the end of the current merged interval.
+4. **Complexity**: The time complexity is O(N log N) due to sorting, where N is the number of intervals. The space complexity is O(N) to store the events.

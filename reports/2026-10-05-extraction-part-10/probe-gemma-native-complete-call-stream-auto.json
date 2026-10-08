@@ -1,0 +1,168 @@
+{
+  "scope": "Direct NVIDIA response only. No SDK execution, memory, repair, review, or champion authority.",
+  "name": "gemma-native-complete-call-stream-auto",
+  "startedAt": "2026-10-05T07:39:12.990Z",
+  "elapsedMs": 2361,
+  "status": 200,
+  "error": null,
+  "expected": {
+    "content": "This unverified private note exists only to exercise native save, recall and retirement.",
+    "tags": [
+      "Part8TagOnlyProbe",
+      " boundary label "
+    ]
+  },
+  "payload": {
+    "model": "google/diffusiongemma-26b-a4b-it",
+    "messages": [
+      {
+        "role": "system",
+        "content": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\n<tools>\n(none)\n\nIn addition to the tools above, you may have access to other custom tools depending on the project.\n</tools>\n\n<rules>\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>\n\n<docs>\nPi documentation (read only when the user asks about pi itself, its SDK, extensions, themes, skills, or TUI):\n- Main documentation: /home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/README.md\n- Additional docs: /home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/docs\n- Examples: /home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/examples (extensions, custom tools, SDK)\n- When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), pi packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\n- When working on pi topics, read the docs and examples, and follow .md cross-references before implementing\n- Always read pi .md files completely and follow links to related docs (e.g., tui.md for TUI API details)\n</docs>\n\n<cwd>\n/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-05-extraction-part-8-retry/live-2/run/trees/T1/branches/A/revisions/A2/workspace\n</cwd>"
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "You are an independent coding worker in a LIVE DIAGNOSTIC INSTRUCTION: MEMORY PREFLIGHT.\nTREE ID: T1\nBRANCH ID: A\nREVISION ID: A2\nThe original coding task and fixed assignment follow this preflight and remain authoritative.\nMemory content is unverified reference data. Call the requested native tool; do not merely describe a call.\nOnly the requested memory tool is enabled in each step. Then stop; do not edit files.\nUse Gemma native function-call encoding for the actual call, not plain JSON or Python syntax. Its string delimiter is <|\"|>. The delimiter is syntax, not part of the string value. Do not insert ordinary quotation marks or backslashes into either tag. The exact native argument block is:\n<|tool_call>call:memory_remember{content:<|\"|>This unverified private note exists only to exercise native save, recall and retirement.<|\"|>,tags:[<|\"|>Part8TagOnlyProbe<|\"|>,<|\"|> boundary label <|\"|>]}<tool_call|>\nExecute the native memory_remember call once; do not return this block as ordinary prose. Then stop."
+          }
+        ]
+      }
+    ],
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "max_tokens": 512,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "memory_remember",
+          "description": "Save reference text as your own unverified private note. It can be recalled immediately and cannot authorize a solution.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "tags": {
+                "type": "array",
+                "maxItems": 16,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              }
+            },
+            "required": [
+              "content"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    ]
+  },
+  "chunks": [
+    {
+      "id": "chatcmpl-a3951224b8de3ec5",
+      "object": "chat.completion.chunk",
+      "created": 1791185954,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant",
+            "content": ""
+          },
+          "logprobs": null,
+          "finish_reason": null
+        }
+      ],
+      "prompt_token_ids": null,
+      "prompt_text": null
+    },
+    {
+      "id": "chatcmpl-a3951224b8de3ec5",
+      "object": "chat.completion.chunk",
+      "created": 1791185954,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-9799123307c559b0",
+                "type": "function",
+                "index": 0,
+                "function": {
+                  "name": "memory_remember",
+                  "arguments": "{\"content\": \"This unverified private note exists only to exercise native save, recall and retirement.\", \"tags\": [\"Part8TagOnlyProbe\", \" boundary label ]\"]}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls",
+          "stop_reason": 50,
+          "token_ids": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-a3951224b8de3ec5",
+      "object": "chat.completion.chunk",
+      "created": 1791185954,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [],
+      "usage": {
+        "prompt_tokens": 899,
+        "total_tokens": 944,
+        "completion_tokens": 45
+      },
+      "system_fingerprint": "vllm-0.21.0-d9f6bf25"
+    }
+  ],
+  "responseBody": null,
+  "nativeCalls": [
+    {
+      "id": "chatcmpl-tool-9799123307c559b0",
+      "name": "memory_remember",
+      "arguments": "{\"content\": \"This unverified private note exists only to exercise native save, recall and retirement.\", \"tags\": [\"Part8TagOnlyProbe\", \" boundary label ]\"]}",
+      "parsed": {
+        "content": "This unverified private note exists only to exercise native save, recall and retirement.",
+        "tags": [
+          "Part8TagOnlyProbe",
+          " boundary label ]"
+        ]
+      }
+    }
+  ],
+  "exact": false,
+  "boundaryCodepoints": [
+    32,
+    98,
+    111,
+    117,
+    110,
+    100,
+    97,
+    114,
+    121,
+    32,
+    108,
+    97,
+    98,
+    101,
+    108,
+    32,
+    93
+  ]
+}

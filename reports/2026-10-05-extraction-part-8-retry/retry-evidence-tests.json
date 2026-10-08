@@ -1,0 +1,30 @@
+{
+  "command": "node tests/check-worker-tags-retry-evidence.test.mjs",
+  "execution": "Escalated local read-only Node tests; no provider calls",
+  "file": "tests/check-worker-tags-retry-evidence.test.mjs",
+  "sha256": "8d809237717e2bf61162b450412653bd3d65cfa77c4dd736c965d93eeaf0769b",
+  "tests": 6,
+  "pass": 6,
+  "fail": 0,
+  "output": "retry-evidence-tests-green.txt",
+  "firstRun": {
+    "tests": 6,
+    "pass": 4,
+    "fail": 2,
+    "output": "retry-evidence-tests-first-red.txt",
+    "rootCause": "Test incorrectly treated JSON quote escaping as a literal backslash. Decoded actual native and source tag is 18 characters ending quote34/bracket93. Corrected test literal; upstream evidence unchanged.",
+    "characterEvidence": "retry-tag-character-evidence.json"
+  },
+  "classification": {
+    "retries": [
+      1,
+      2
+    ],
+    "literalCanary": "FAIL in actual generated wire arguments, identical SDK/native stored value",
+    "nativeAuthoring": "Actual COMMITTED own private unverified note and exact successful result delivery",
+    "lifecycle": "UNVERIFIED: A2 FAILED, no recall or forget evidence",
+    "repair": "A2 repair and fresh acceptance absent; full inspector correctly rejects FAILED vs SOLVED before tag gate",
+    "champions": "Independent B1/B2 116-check replay passes do not establish tagged lifecycle",
+    "probes": "simple-tags and single-tag match their requested probe/alpha/beta wire values; native execution, persistence and lifecycle unverified. Generic exact=false compares to whitespace canary and is not failure against their own prompts."
+  }
+}

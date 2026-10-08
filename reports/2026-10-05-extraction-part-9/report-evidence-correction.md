@@ -1,0 +1,3 @@
+# Report attribution correction
+
+An initial draft incorrectly attributed the recovered empty reply to C2 from console timing. The actual controller ledger has C2 one SUCCEEDED attempt (356303ms), and D1 EMPTY_REPLY followed by SUCCEEDED. The already generated verification-summary.json attributed it correctly. The report-only evidence guard reproduced the wrong attribution before correction (report-evidence-red.txt); report text now derives the revision from actual summary/ledger (report-evidence-green.txt). No runtime, inspector, test, source or native evidence changed. C stagnation remains expected measured FAIL+REJECT repetition; slow latency alone violates no performance criterion.

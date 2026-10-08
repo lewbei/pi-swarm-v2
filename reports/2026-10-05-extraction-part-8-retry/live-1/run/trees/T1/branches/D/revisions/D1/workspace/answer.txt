@@ -1,0 +1,17 @@
+# Merging Logic Explanation
+
+The `merge_intervals` function follows a greedy approach after sorting.
+
+### Logic
+1. **Sorting**: The input list of intervals is first sorted by the start point. This ensures that any intervals that could potentially be merged are adjacent in the sorted list.
+2. **Iteration and Merging**: We initialize the "current interval" with the first element of the sorted list. We then iterate through the remaining intervals:
+   - **Overlap/Adjacency Check**: For each next interval, if its start point is less than or equal to the end point of the current interval, it means the intervals are either overlapping or adjacent (sharing an endpoint). In this case, we update the end of the current interval to be the maximum of its current end and the next interval's end.
+   - **Gap Check**: If the start point is greater than the current interval's end, there is a gap. The current interval is appended to the result list, and the "current interval" is updated to be the next interval.
+3. **Finalization**: After the loop finishes, the last tracked interval is appended to the result.
+
+### Handling Adjacent Intervals
+Because the intervals are closed, the condition `next_start <= curr_end` correctly handles cases where one interval ends exactly where another begins (e.g., `[1, 2]` and `[2, 4]`). 
+
+### Time and Space Complexity
+- **Time Complexity**: $O(N \log N)$, where $N$ is the number of intervals. This is dominated by the sorting step. The subsequent linear scan takes $O(N)$ time.
+- **Space Complexity**: $O(N)$ in the worst case (if no intervals are merged) to store the sorted intervals and the result list. If we exclude the space used for the output, the auxiliary space complexity is $O(N)$ for the sorted copy.

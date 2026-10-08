@@ -1,0 +1,11 @@
+The merge_intervals function follows a functional and recursive strategy to merge overlapping intervals.
+
+1. Sorting: The input list is first sorted by the start point. This ensures that any potentially overlapping intervals are adjacent in the list.
+2. Recursion: An inner helper function `merge_recursive` processes the sorted list.
+   - Base Case: If the list has zero or one interval, it is returned as is.
+   - Recursive Step: The function takes the first interval and recursively calls itself on the remainder of the list.
+   - Merging: Once the recursive call returns, the function compares the first interval with the first interval of the merged result. 
+     - If the end of the first interval is greater than or equal to the start of the next interval, they overlap (or touch). A new merged interval is created using the start of the first and the maximum end of both, then combined with the remaining intervals.
+     - If they do not overlap, the first interval is prepended to the result of the recursive call.
+
+This approach avoids mutating the original input and handles edge cases like empty lists and nested intervals.

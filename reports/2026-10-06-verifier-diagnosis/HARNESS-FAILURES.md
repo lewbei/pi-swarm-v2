@@ -1,0 +1,11 @@
+# Harness failures and bounded continuation
+
+The first broad invocation (`current-regression.tap`) passed 700 cases but eight SDK test files refused to start because root omitted `PI_SWARM_REAL_SDK_MODULE`. This is a test invocation defect, not evidence of a swarm runtime failure. The corrected create-only runner reads and pins the installed SDK before spawning the unchanged suite, supplies the required environment variable explicitly, and retains a separate TAP. The failed log is preserved.
+
+The pair's first arm completed, but the second arm failed before submission and made zero provider invocations. Root inspected `live-pair/after.json`: the raw SDK settings contain undefined-valued keys that JSON persistence omits. Comparing raw second-arm settings against serialized first-arm settings therefore rejected equal configurations. This is a related defect in the supporting comparison helper, not in the swarm runtime or provider. The helper author is reproducing that exact settings serialization before a local fix. No settings values or retry policy may change.
+
+V5 plan adjustment: retain the first before response regardless of quality. Complete only the originally planned after arm whose retained receipt proves `submitted=false` and zero invocations. Preserve the original frozen inputs/helper/output; a new create-only completion manifest links them and permits only the helper settings representation/continuation change. The completed arm must retain the exact originally frozen prompt, artifact, checks, SDK, model and settings. No before rerun, no additional after attempt following provider submission, and no reopening of the earlier benefit pilot.
+
+History check: the nearby completed audit/progress reports and these SDK test entry points were inspected. They document SDK prerequisite guards; no same raw-versus-JSON settings comparison failure was found in those scoped records. No claim about the whole repository's history is made.
+
+Machine prevention: explicit SDK prerequisite validation in `run-configured-regressions.mjs`; actual-SDK settings serialization RED/GREEN and create-only never-submitted completion guards in the pair helper. Failed setup or incomplete live evidence cannot be counted as passing acceptance.

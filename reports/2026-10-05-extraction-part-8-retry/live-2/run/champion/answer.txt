@@ -1,0 +1,11 @@
+The `merge_intervals` function follows a recursive strategy to merge overlapping intervals:
+
+1. **Sorting**: The input list is first sorted by the start point. This ensures that we only need to compare adjacent intervals in the list.
+2. **Base Case**: If the list contains zero or one interval, it is returned as-is.
+3. **Recursive Step**:
+   - The function calls itself on all intervals except the last one (`intervals[:-1]`).
+   - It takes the last interval (`last`) and the last interval of the recursive result (`prev`).
+   - **Overlap Logic**: If the end of `prev` is greater than or equal to the start of `last`, they overlap or are adjacent. The last interval in the result is updated to cover the start of `prev` and the maximum end of both.
+   - **No Overlap**: If they do not overlap, the `last` interval is appended to the result.
+
+This approach avoids mutating the input list and uses a functional-style recursion.

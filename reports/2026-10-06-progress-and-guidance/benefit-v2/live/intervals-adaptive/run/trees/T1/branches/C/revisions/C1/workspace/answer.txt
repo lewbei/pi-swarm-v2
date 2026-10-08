@@ -1,0 +1,8 @@
+The algorithm uses a recursive partitioning strategy:
+1. First, it merges both the `intervals` and `removed` lists into canonical forms (sorted, disjoint, nonempty).
+2. For each merged base interval, it recursively subtracts the merged removed intervals.
+3. In the recursion, if a removed interval overlaps with the current interval:
+   - The part of the interval before the removed segment is added to the result.
+   - The part of the interval after the removed segment is processed recursively against the remaining removed intervals.
+4. If there is no overlap, the interval is kept as is, and the next removed interval is checked.
+This ensures that the complexity depends on the number of intervals rather than their length.

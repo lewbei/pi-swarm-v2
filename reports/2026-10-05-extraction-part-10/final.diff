@@ -1,0 +1,1245 @@
+--- /dev/null
++++ tests/diagnostics/worker-whitespace-tags-native-sdk.mjs
+@@ -0,0 +1,139 @@
++// Part10 disclosed exact-whitespace native-format live diagnostic: four real native memory steps in the same A2
++// worker session, then its original coding task. No scripted tool execution,
++// synthetic model results, source repair or approval. The existing real SDK
++// bridge retains the disclosed A1 failure and all provider/SDK trace evidence.
++import assert from "node:assert/strict";
++import { createHash } from "node:crypto";
++import { readFile } from "node:fs/promises";
++import path from "node:path";
++import * as bridge from "./merge-intervals-sdk.mjs";
++
++if (process.env.PI_SWARM_DIAGNOSTIC_MODE === "three-trees") {
++  throw new Error("The remember diagnostic uses one disclosed A1 failure.");
++}
++export const { ModelRuntime, SettingsManager, SessionManager, DefaultResourceLoader } = bridge;
++const digest = value => createHash("sha256").update(value).digest("hex");
++const resultText = result => result.content.map(item => item.text || "").join("");
++const noteContent = "This unverified private note exists only to exercise native save, recall and retirement.";
++const tags = ["Part8TagOnlyProbe", " boundary label "];
++const query = tags[0];
++assert.ok(!noteContent.normalize("NFKC").toLowerCase().includes(query.normalize("NFKC").toLowerCase()));
++let queue = Promise.resolve(), nextStart = 0;
++
++export async function createAgentSession(options) {
++  // Provider starts are paced; four controller branch loops remain concurrent.
++  const stream = options.modelRuntime.streamSimple.bind(options.modelRuntime);
++  options.modelRuntime.streamSimple = (model, context, requestOptions = {}) => stream(model, context, {
++    ...requestOptions,
++    onPayload: async (payload, target) => {
++      const turn = queue.then(async () => {
++        requestOptions.signal?.throwIfAborted();
++        const delay = Math.max(0, nextStart - Date.now());
++        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
++        requestOptions.signal?.throwIfAborted();
++        nextStart = Date.now() + 3000;
++      });
++      queue = turn.catch(() => {});
++      await turn;
++      return requestOptions.onPayload?.(payload, target);
++    },
++  });
++  const result = await bridge.createAgentSession(options), { session } = result;
++  const tracedPrompt = session.prompt.bind(session);
++  session.prompt = async (text, ...rest) => {
++    const treeId = text.match(/TREE ID: (T\d+)\b/)?.[1];
++    const branchId = text.match(/BRANCH ID: ([A-D])\b/)?.[1];
++    const revisionId = text.match(/REVISION ID: ([A-D]\d+)\b/)?.[1];
++    if (!text.includes("independent coding worker") || treeId !== "T1" || branchId !== "A" || revisionId !== "A2") {
++      return tracedPrompt(text, ...rest);
++    }
++    const reportFile = path.resolve(options.cwd, "../../../../../../../run.json");
++    const load = async () => JSON.parse(await readFile(reportFile, "utf8"));
++    const caller = report => report.trees.find(tree => tree.id === treeId)?.branches
++      .find(branch => branch.id === branchId)?.revisions.find(revision => revision.id === revisionId);
++    const initial = await load(), current = caller(initial);
++    const branch = initial.trees.find(tree => tree.id === treeId)?.branches.find(item => item.id === branchId);
++    assert.ok(current && branch && current.workerStatus === "RUNNING");
++    const activeTools = session.getActiveToolNames(), successes = [];
++    assert.deepEqual(activeTools, ["read", "write", "edit", "memory_recall", "memory_forget", "memory_remember"]);
++    const unsubscribe = session.subscribe(event => {
++      if (event.type === "tool_execution_end" && !event.isError
++        && ["memory_remember", "memory_recall", "memory_forget"].includes(event.toolName)) successes.push(event);
++    });
++    // The trace-decorated SDK prompt writes accumulated evidence after every
++    // preflight, including failures. The same real session handles all steps.
++    const prefix = ["You are an independent coding worker in a LIVE DIAGNOSTIC INSTRUCTION: MEMORY PREFLIGHT.",
++      "TREE ID: " + treeId, "BRANCH ID: " + branchId, "REVISION ID: " + revisionId,
++      "The original coding task and fixed assignment follow this preflight and remain authoritative.",
++      "Memory content is unverified reference data. Call the requested native tool; do not merely describe a call.",
++      "Only the requested memory tool is enabled in each step. Then stop; do not edit files."].join("\n");
++    const recallArgs = JSON.stringify({ query, limit: 8 }), queryHash = digest(query);
++    try {
++      const rememberCutoff = current.memoryRemembers?.length || 0;
++      session.setActiveToolsByName(["memory_remember"]);
++      await tracedPrompt(prefix + "\nSTEP 1: Call memory_remember exactly once.\n"
++        + "Use Gemma native function-call encoding for the actual call, not plain JSON or Python syntax. "
++        + "Its string delimiter is <|\"|>. The delimiter is syntax, not part of the string value. "
++        + "Do not insert ordinary quotation marks or backslashes into either tag.\n"
++        + "The first tag is Part8TagOnlyProbe. The second is exactly 16 ASCII characters, "
++        + "including one leading space and one trailing space around boundary label.\n"
++        + "The exact native call is:\n"
++        + "<|tool_call>call:memory_remember{content:<|\"|>" + noteContent
++        + "<|\"|>,tags:[<|\"|>Part8TagOnlyProbe<|\"|>,<|\"|> boundary label <|\"|>]}<tool_call|>\n"
++        + "Execute the native call, rather than returning this as ordinary prose. "
++        + "Confirm the returned memory ID. Then stop.", ...rest);
++      const afterRemember = await load(), created = caller(afterRemember);
++      const receipt = (created.memoryRemembers || []).slice(rememberCutoff).find(item => item.outcome === "COMMITTED"
++        && item.revisionUid === current.uid && successes.some(event => event.toolName === "memory_remember"
++          && event.result.details?.rememberId === item.rememberId && event.result.details?.memoryId === item.memoryId));
++      const source = afterRemember.memoryRecords.find(record => record.id === receipt?.memoryId);
++      assert.ok(receipt && source && source.content === noteContent && JSON.stringify(source.tags) === JSON.stringify(tags) && source.origin === "worker_remember"
++        && source.type === "info" && source.scope.kind === "worker" && source.scope.workerId === branch.workerId
++        && source.createdByWorkerId === branch.workerId && source.trust === "unverified" && source.lifecycle === "active"
++        && source.sourceTaskId === initial.taskSha256 && source.provenance.runId === initial.runId
++        && source.provenance.treeId === treeId && source.provenance.branchId === branchId
++        && source.provenance.revisionUid === current.uid && source.provenance.artifactSha256 === null
++        && source.provenance.checkEvidenceSha256 === null && receipt.sourceRecordSha256 === source.recordSha256,
++      "LIVE DIAGNOSTIC step 1 requires a persisted own current-revision note and actual native success");
++
++      const firstCutoff = created.memoryRecalls?.length || 0;
++      session.setActiveToolsByName(["memory_recall"]);
++      await tracedPrompt(prefix + "\nSTEP 2: Call memory_recall with exactly " + recallArgs
++        + ". Confirm that the just-saved info record has memory_id " + JSON.stringify(source.id) + ". Then stop.", ...rest);
++      const before = caller(await load()).memoryRecalls.slice(firstCutoff).find(item => item.querySha256 === queryHash
++        && item.revisionUid === current.uid && item.suppliedIds.includes(source.id));
++      assert.ok(before && successes.some(event => event.toolName === "memory_recall"
++        && event.result.details?.recallId === before.recallId && digest(resultText(event.result)) === before.returnedTextSha256),
++      "LIVE DIAGNOSTIC step 2 requires persisted immediate recall and actual native bytes");
++
++      session.setActiveToolsByName(["memory_forget"]);
++      await tracedPrompt(prefix + "\nSTEP 3: Call memory_forget to retire only the note just saved and recalled.\n"
++        + "Set the required memoryId argument to the complete next line, excluding the line break:\n" + source.id + "\n"
++        + "The optional reason can be omitted. Copy every character of memoryId. "
++        + "A rejected typo has not retired the note; retry with the exact ID. Then stop.", ...rest);
++      const afterForget = await load(), action = afterForget.memoryForgets.find(item => item.memoryId === source.id);
++      assert.ok(action && action.runId === initial.runId && action.taskSha256 === initial.taskSha256
++        && action.treeId === treeId && action.branchId === branchId && action.workerId === branch.workerId
++        && action.revisionUid === current.uid && action.sourceRevisionUid === current.uid
++        && action.sourceRecordSha256 === source.recordSha256 && successes.some(event => event.toolName === "memory_forget"
++          && event.result.details?.forgetId === action.forgetId && event.result.details?.memoryId === source.id),
++      "LIVE DIAGNOSTIC step 3 requires a persisted same-revision retirement and actual native success");
++
++      const secondCutoff = caller(afterForget).memoryRecalls.length;
++      session.setActiveToolsByName(["memory_recall"]);
++      await tracedPrompt(prefix + "\nSTEP 4: Call memory_recall again with exactly " + recallArgs
++        + ". Confirm that the retired info ID is absent. Then stop; the original coding task follows.", ...rest);
++      const after = caller(await load()).memoryRecalls.slice(secondCutoff).find(item => item.querySha256 === queryHash
++        && item.revisionUid === current.uid && !item.suppliedIds.includes(source.id)
++        && item.omitted.some(omission => omission.id === source.id && omission.reason === "forgotten"));
++      assert.ok(after && successes.some(event => event.toolName === "memory_recall"
++        && event.result.details?.recallId === after.recallId && digest(resultText(event.result)) === after.returnedTextSha256),
++      "LIVE DIAGNOSTIC step 4 requires persisted forgotten omission and actual native bytes");
++    } finally {
++      unsubscribe();
++      session.setActiveToolsByName(activeTools);
++    }
++    return tracedPrompt(text, ...rest);
++  };
++  return result;
++}
+--- /dev/null
++++ tests/worker-whitespace-tags-sdk-seam.test.mjs
+@@ -0,0 +1,46 @@
++// LOCAL ONLY: actual packaged SDK parser/serializer with supplied valid JSON.
++// No provider requests, model generation, native execution or live acceptance.
++import assert from "node:assert/strict";
++import path from "node:path";
++import { pathToFileURL } from "node:url";
++import { test } from "node:test";
++import { expectedAuthoredTags, expectedContent } from "./diagnostics/check-worker-tags-run.mjs";
++
++const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE;
++if (!sdkEntry) throw new Error("Set PI_SWARM_REAL_SDK_MODULE to the inspected installed Pi SDK entry.");
++const chunks = path.join(path.dirname(path.resolve(sdkEntry)), "bundle/chunks");
++const parserPath = path.join(chunks, "chunk-TRDNDS6A.js");
++const serializerPath = path.join(chunks, "openai-completions-JXDDPZ23.js");
++const { parseStreamingJson } = await import(pathToFileURL(parserPath).href);
++const { convertMessages } = await import(pathToFileURL(serializerPath).href);
++const exactTag = " boundary label ";
++const codepoints = value => [...value].map(character => character.codePointAt(0));
++
++for (const [name, tag, length, accepted] of [
++  ["exact16", exactTag, 16, true],
++  ["missing-leading15", exactTag.slice(1), 15, false],
++  ["missing-trailing15", exactTag.slice(0, -1), 15, false],
++  ["suffix18", exactTag + '"]', 18, false],
++]) test("actual packaged SDK preserves " + name + " without conflating exact acceptance", () => {
++  assert.deepEqual(expectedAuthoredTags, ["Part8TagOnlyProbe", exactTag]);
++  assert.deepEqual(codepoints(exactTag), [32, 98, 111, 117, 110, 100, 97, 114, 121, 32, 108, 97, 98, 101, 108, 32]);
++  assert.equal(tag.length, length);
++  assert.equal(Buffer.byteLength(tag, "utf8"), length);
++  const argumentsObject = { content: expectedContent, tags: [expectedAuthoredTags[0], tag] };
++  const rawIncomingArguments = JSON.stringify(argumentsObject);
++  const parsed = parseStreamingJson(rawIncomingArguments);
++  assert.deepEqual(parsed, argumentsObject);
++  const message = { role: "assistant", content: [{ type: "toolCall", id: "local-seam-" + name,
++    name: "memory_remember", arguments: parsed }], api: "openai-completions", provider: "replay", model: "offline",
++    usage: { input: 0, output: 0, totalTokens: 0, cost: { total: 0 } }, stopReason: "toolUse", timestamp: 0 };
++  const outbound = convertMessages({ id: "offline", api: "openai-completions", provider: "replay", input: ["text"] },
++    { messages: [message], systemPrompt: "" }, { supportsMidConvoSystemMessages: false });
++  const rawOutgoingArguments = outbound.find(item => item.role === "assistant").tool_calls[0].function.arguments;
++  assert.equal(rawOutgoingArguments, rawIncomingArguments);
++  assert.deepEqual(JSON.parse(rawOutgoingArguments), argumentsObject);
++  if (accepted) assert.deepEqual(parsed.tags, expectedAuthoredTags);
++  else assert.throws(() => assert.deepEqual(parsed.tags, expectedAuthoredTags), { code: "ERR_ASSERTION" });
++  console.log(JSON.stringify({ scope: "Local supplied JSON only; no native execution or live acceptance", name,
++    parserPath, serializerPath, rawIncomingArguments, parsedArguments: parsed, rawOutgoingArguments,
++    decodedTag: tag, codepoints: codepoints(tag), utf8Bytes: length, exactLiteralAccepted: accepted }));
++});
+--- /dev/null
++++ tests/check-worker-whitespace-probes.test.mjs
+@@ -0,0 +1,276 @@
++// Retained ACTUAL wire probes and one incomplete native diagnostic. Probe
++// responses carry no SDK/native authority; no completed whitespace lifecycle.
++import assert from "node:assert/strict";
++import { createHash } from "node:crypto";
++import { lstat, readFile, readdir } from "node:fs/promises";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { test } from "node:test";
++import { expectedAuthoredTags, expectedContent, inspectWorkerTagsRun } from "./diagnostics/check-worker-tags-run.mjs";
++
++const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
++const evidenceDir = path.join(root, "reports/2026-10-05-extraction-part-10");
++const schema = { type: "object", properties: { content: { type: "string", minLength: 1, maxLength: 4000 },
++  tags: { type: "array", maxItems: 16, uniqueItems: true, items: { type: "string", minLength: 1, maxLength: 64 } } },
++  required: ["content"], additionalProperties: false };
++const codepoints = value => [...value].map(character => character.codePointAt(0));
++const digest = value => createHash("sha256").update(value).digest("hex");
++const unsignedHash = record => { const { recordSha256, ...unsigned } = record; return digest(JSON.stringify(unsigned)); };
++const textContent = message => typeof message.content === "string" ? message.content
++  : (message.content || []).map(item => item.text || "").join("");
++const first = expectedAuthoredTags[0], boundary = expectedAuthoredTags[1];
++const variants = [
++  ["stream-auto", [first, boundary + '"]']],
++  ["nonstream-auto", [first, boundary + '"]']],
++  ["stream-named-choice", ['"' + first + '"', '"' + boundary + '"']],
++  ["nonstream-named-choice", [first, boundary + '"]']],
++  ["gemma-native-format-stream-auto", [first, boundary + "]}]"]],
++  ["gemma-native-format-nonstream-auto", [first, boundary + "]}]"]],
++  ["gemma-native-newlines-stream-auto", [first, boundary + "]}]"]],
++  ["gemma-native-tags-first-stream-auto", [first, boundary + "]}]"]],
++  ["gemma-native-complete-call-stream-auto", [first, boundary + "]"]],
++];
++
++function actualCalls(probe) {
++  if (!probe.payload.stream) return probe.responseBody.choices.flatMap(choice => choice.message?.tool_calls || [])
++    .map(call => ({ id: call.id, name: call.function.name, arguments: call.function.arguments,
++      parsed: JSON.parse(call.function.arguments) }));
++  const calls = new Map();
++  for (const chunk of probe.chunks) for (const choice of chunk.choices || []) for (const part of choice.delta?.tool_calls || []) {
++    const call = calls.get(part.index) || { id: "", name: "", arguments: "" };
++    if (part.id) call.id = part.id;
++    call.name += part.function?.name || "";
++    call.arguments += part.function?.arguments || "";
++    calls.set(part.index, call);
++  }
++  return [...calls.values()].map(call => ({ ...call, parsed: JSON.parse(call.arguments) }));
++}
++
++for (const [name, wrongTags] of variants) test(name + " retains wrong exact tags in actual wire under the unchanged generic schema", async () => {
++  const probe = JSON.parse(await readFile(path.join(evidenceDir, "probe-" + name + ".json"), "utf8"));
++  assert.equal(probe.name, name);
++  assert.match(probe.scope, /Direct NVIDIA response only\. No SDK execution, memory, repair, review, or champion authority/);
++  assert.equal(probe.status, 200);
++  assert.equal(probe.error, null);
++  assert.ok(Number.isFinite(probe.elapsedMs) && probe.elapsedMs >= 0);
++  assert.equal(probe.payload.model, "google/diffusiongemma-26b-a4b-it");
++  assert.equal(probe.payload.stream, !name.includes("nonstream"));
++  assert.deepEqual(probe.expected, { content: expectedContent, tags: expectedAuthoredTags });
++  assert.deepEqual(codepoints(boundary), [32, 98, 111, 117, 110, 100, 97, 114, 121, 32, 108, 97, 98, 101, 108, 32]);
++  assert.equal(probe.payload.tools.length, 1);
++  assert.equal(probe.payload.tools[0].type, "function");
++  assert.equal(probe.payload.tools[0].function.name, "memory_remember");
++  assert.deepEqual(probe.payload.tools[0].function.parameters, schema,
++    "No enum, const, narrowed generic tag schema or substituted authority is used");
++  assert.deepEqual(probe.payload.tool_choice, name.includes("named-choice")
++    ? { type: "function", function: { name: "memory_remember" } } : undefined);
++  const prompt = probe.payload.messages.filter(message => message.role === "user").map(textContent).join("\n");
++  assert.ok(prompt.includes(expectedContent) && prompt.includes(first));
++  assert.ok(prompt.includes(boundary) || (prompt.includes("prepend one ASCII space U+0020")
++    && prompt.includes("append one ASCII space U+0020") && prompt.split("\n").includes("boundary label")),
++  "The actual prompt requests the untrimmed exact boundary label");
++  const calls = actualCalls(probe);
++  assert.deepEqual(probe.nativeCalls, calls, "Stored summaries are bound to independently reconstructed actual response bytes");
++  assert.equal(calls.length, 1);
++  assert.equal(calls[0].name, "memory_remember");
++  assert.ok(calls[0].id);
++  assert.deepEqual(calls[0].parsed, { content: expectedContent, tags: wrongTags });
++  assert.deepEqual(probe.boundaryCodepoints, codepoints(wrongTags[1]));
++  assert.throws(() => assert.deepEqual(calls[0].parsed.tags, expectedAuthoredTags), { code: "ERR_ASSERTION" },
++    "Actual upstream values fail the frozen literal tag comparator before any SDK/native execution");
++  assert.equal(probe.exact, false);
++  for (const field of ["events", "memoryRecords", "memoryRemembers", "memoryRecalls", "memoryForgets", "trees", "champion"]) {
++    assert.ok(!Object.hasOwn(probe, field), "Wire probe supplies no controller/native/lifecycle proof: " + field);
++  }
++});
++
++async function loadNativeRun() {
++  const directory = path.join(evidenceDir, "live");
++  const report = JSON.parse(await readFile(path.join(directory, "run/run.json"), "utf8"));
++  const events = (await readFile(path.join(directory, "run/events.jsonl"), "utf8")).trim().split(/\r?\n/).map(JSON.parse);
++  const traces = await Promise.all((await readdir(path.join(directory, "trace"))).filter(name => name.endsWith(".json"))
++    .map(async name => JSON.parse(await readFile(path.join(directory, "trace", name), "utf8"))));
++  const tree = report.trees[0], branch = tree.branches.find(item => item.id === "A");
++  const revision = branch.revisions.find(item => item.id === "A2");
++  const note = report.memoryRecords.find(record => record.id === report.runId + "/T1/A2/remember/1");
++  const receipt = revision.memoryRemembers.find(item => item.memoryId === note.id);
++  const trace = traces.find(item => item.identity.role === "worker" && item.identity.branch === "A" && item.identity.revision === "A2"
++    && item.events.some(event => event.type === "tool_execution_end" && event.toolName === "memory_remember"
++      && !event.isError && event.result.details?.rememberId === receipt.rememberId));
++  assert.ok(trace);
++  return { directory, report, events, traces, tree, branch, revision, note, receipt, trace };
++}
++
++test("the actual full diagnostic preserves wrong19 native tags through SDK callback, committed own record and result delivery", async () => {
++  const { report, events, branch, revision, note, receipt, trace } = await loadNativeRun();
++  const wrongTags = [first, boundary + "]}]"];
++  assert.deepEqual(note.tags, wrongTags);
++  assert.equal(note.tags[1].length, 19);
++  assert.deepEqual(codepoints(note.tags[1]), [...codepoints(boundary), 93, 125, 93]);
++  assert.equal(note.content, expectedContent);
++  assert.equal(note.origin, "worker_remember");
++  assert.equal(note.type, "info");
++  assert.equal(note.trust, "unverified");
++  assert.equal(note.lifecycle, "active");
++  assert.deepEqual(note.scope, { kind: "worker", workerId: branch.workerId });
++  assert.equal(note.createdByWorkerId, branch.workerId);
++  assert.equal(note.sourceTaskId, report.taskSha256);
++  assert.equal(note.recordSha256, unsignedHash(note));
++  assert.equal(note.contentSha256, digest(expectedContent));
++  assert.equal(receipt.recordSha256, unsignedHash(receipt));
++  assert.equal(receipt.sourceRecordSha256, note.recordSha256);
++  assert.equal(receipt.outcome, "COMMITTED");
++  for (const [key, value] of Object.entries({ runId: report.runId, treeId: "T1", branchId: "A", revisionId: "A2",
++    revisionUid: revision.uid, rememberId: "T1/A2/remember/1", toolCallId: receipt.toolCallId })) {
++    assert.equal(note.provenance[key], value);
++    assert.equal(receipt[key], value);
++  }
++  assert.equal(note.provenance.artifactSha256, null);
++  assert.equal(note.provenance.checkEvidenceSha256, null);
++  assert.deepEqual(events.filter(event => event.type === "memory_created" && event.record.id === note.id).map(event => event.record), [note]);
++  const committed = events.filter(event => event.type === "memory_remember" && event.rememberId === receipt.rememberId);
++  assert.equal(committed.length, 1);
++  for (const key of Object.keys(receipt)) assert.deepEqual(committed[0][key], receipt[key]);
++  const calls = trace.requests.flatMap(actualCalls);
++  assert.equal(calls.length, 1);
++  assert.equal(calls[0].id, receipt.toolCallId);
++  assert.equal(calls[0].name, "memory_remember");
++  assert.deepEqual(calls[0].parsed, { content: expectedContent, tags: wrongTags });
++  assert.deepEqual(trace.requests[0].payload.tools[0].function.parameters, schema);
++  const starts = trace.events.filter(event => event.type === "tool_execution_start");
++  assert.equal(starts.length, 1);
++  assert.equal(starts[0].toolName, "memory_remember");
++  assert.deepEqual(starts[0].args, calls[0].parsed);
++  const sdkCall = trace.events.filter(event => event.type === "message_end").flatMap(event => event.message.content)
++    .find(item => item.type === "toolCall" && item.id === receipt.toolCallId);
++  assert.deepEqual(sdkCall.arguments, calls[0].parsed);
++  const native = trace.events.find(event => event.type === "tool_execution_end" && event.toolName === "memory_remember");
++  assert.equal(native.isError, false);
++  assert.deepEqual(native.result.details, { rememberId: receipt.rememberId, memoryId: note.id });
++  const text = "Remembered unverified private note: " + note.id;
++  assert.equal(textContent(native.result), text);
++  assert.ok(trace.requests.some(request => request.responseStatus === 200 && request.chunks.length > 0
++    && request.payload.messages.some(message => message.role === "tool" && message.tool_call_id === receipt.toolCallId
++      && textContent(message) === text)), "Actual native saved-note result reaches a later successful provider request");
++  assert.ok(trace.requests.flatMap(request => request.payload.messages).filter(message => message.role === "tool"
++    && message.tool_call_id === receipt.toolCallId).every(message => textContent(message) === text));
++  assert.throws(() => assert.deepEqual(note.tags, expectedAuthoredTags), { code: "ERR_ASSERTION" });
++  assert.throws(() => assert.deepEqual(calls[0].parsed.tags, expectedAuthoredTags), { code: "ERR_ASSERTION" },
++    "The isolated16literal gate rejects the actual19character value already present upstream");
++});
++
++test("the full failed whitespace branch has no recall, forget, repair or verified authority and strict inspection rejects it", async () => {
++  const { directory, report, traces, branch, revision, note, trace } = await loadNativeRun();
++  assert.equal(report.status, "VERIFIED_CANDIDATE");
++  assert.equal(branch.status, "FAILED");
++  assert.equal(branch.terminalRevisionId, "A2");
++  assert.equal(revision.workerStatus, "FAILED");
++  assert.equal(revision.status, "REJECTED");
++  assert.equal(revision.acceptanceStatus, "REJECTED");
++  assert.deepEqual(revision.memoryRecalls, []);
++  assert.deepEqual(report.memoryForgets, []);
++  assert.deepEqual(trace.events.filter(event => event.type === "tool_execution_start").map(event => event.toolName), ["memory_remember"]);
++  for (const item of branch.revisions) {
++    assert.equal(item.checks.status, "FAIL");
++    assert.equal(item.checks.exitCode, 1);
++    assert.equal(item.verdict.decision, "REJECT");
++    assert.equal(item.verifierRecord.decision, "REJECT");
++  }
++  assert.equal(revision.workspaceContinuityVerified, true);
++  assert.equal(revision.artifactSha256, branch.revisions[0].artifactSha256);
++  assert.equal(revision.artifactSha256, revision.parentArtifactSha256);
++  assert.equal(await readFile(path.join(revision.workspace, "solution.py"), "utf8"),
++    await readFile(path.join(branch.revisions[0].workspace, "solution.py"), "utf8"));
++  assert.ok(report.verifiedMemory.every(record => record.source.branchId !== "A"));
++  assert.ok(!report.memoryRecords.some(record => record.trust === "verified"
++    && (record.provenance.branchId === "A" || record.provenance.sourceMemoryId === note.id)));
++  for (const other of traces.filter(item => item.identity.role !== "worker")) for (const request of other.requests) {
++    assert.ok(!(request.payload.tools || []).some(tool => ["memory_remember", "memory_recall", "memory_forget"].includes(tool.function?.name)));
++    for (const message of request.payload.messages.filter(item => ["system", "user"].includes(item.role))) {
++      assert.ok(!textContent(message).includes(note.id) && !textContent(message).includes(note.content),
++        "Private authored evidence does not leak into planner/verifier controller contexts");
++    }
++  }
++  await assert.rejects(inspectWorkerTagsRun(directory, evidenceDir),
++    error => error.code === "ERR_ASSERTION" && error.actual === "FAILED" && error.expected === "SOLVED",
++  "Full inspection rejects absent A2 repair/acceptance before tags; the preceding test isolates the native literal mismatch");
++});
++
++async function fingerprint(directory) {
++  const hash = createHash("sha256");
++  async function visit(current) {
++    for (const name of (await readdir(current)).sort()) {
++      const file = path.join(current, name), info = await lstat(file);
++      assert.ok(info.isDirectory() || info.isFile());
++      hash.update(JSON.stringify([path.relative(directory, file), info.mode & 0o777,
++        info.isDirectory() ? "dir" : "file", info.isFile() ? info.size : 0]) + "\n");
++      if (info.isDirectory()) await visit(file);
++      else hash.update(await readFile(file));
++    }
++  }
++  await visit(directory);
++  return hash.digest("hex");
++}
++
++test("separate C1 acceptance waits for all terminal branches and binds unchanged independently replayed champion/check hashes", async () => {
++  const { directory, report, events, traces, tree } = await loadNativeRun();
++  assert.deepEqual(tree.branches.map(branch => [branch.id, branch.status]),
++    [["A", "FAILED"], ["B", "STAGNATED"], ["C", "SOLVED"], ["D", "SOLVED"]]);
++  const ended = events.map((event, index) => ({ event, index })).filter(item => item.event.type === "branch_end");
++  assert.equal(ended.length, 4);
++  assert.deepEqual(ended.map(item => [item.event.treeId, item.event.branchId]).sort(), [["T1", "A"], ["T1", "B"], ["T1", "C"], ["T1", "D"]]);
++  for (const { event } of ended) {
++    const branch = tree.branches.find(item => item.id === event.branchId);
++    assert.equal(event.status, branch.status);
++    assert.equal(event.terminalRevisionId, branch.revisions.at(-1).id);
++  }
++  const boards = events.map((event, index) => ({ event, index })).filter(item => item.event.type === "evidence_board_finalized");
++  const selections = events.map((event, index) => ({ event, index })).filter(item => item.event.type === "tree_champion_selected");
++  assert.equal(boards.length, 1);
++  assert.equal(selections.length, 1);
++  assert.ok(ended.every(item => item.index < boards[0].index) && boards[0].index < selections[0].index);
++  assert.equal(tree.boardFinalized, true);
++  assert.deepEqual(tree.evidenceBoard.map(row => row.branchId), ["A", "B", "C", "D"]);
++  const eligible = tree.evidenceBoard.filter(row => row.branchStatus === "SOLVED" && row.terminalStatus === "ACCEPTED"
++    && row.terminalChecks.status === "PASS" && row.terminalDecision === "ACCEPT");
++  assert.deepEqual(eligible.map(row => row.terminalRevisionUid), ["T1/C1", "T1/D1"]);
++  assert.equal(eligible[0].terminalRevisionUid, report.champion.revisionUid);
++  assert.deepEqual([selections[0].event.treeId, selections[0].event.branchId, selections[0].event.revisionId], ["T1", "C", "C1"]);
++  assert.equal(selections[0].event.artifactSha256, report.champion.sha256);
++  const revision = tree.branches.find(branch => branch.id === "C").revisions.at(-1);
++  assert.equal(revision.uid, "T1/C1");
++  assert.equal(revision.checks.status, "PASS");
++  assert.match(revision.checks.stdout, /PASS 116\/116/);
++  assert.equal(revision.verdict.decision, "ACCEPT");
++  assert.deepEqual(revision.verifierRecord.identity, { treeId: "T1", branchId: "C", revisionId: "C1" });
++  assert.equal(revision.verifierRecord.artifactSha256, revision.artifactSha256);
++  assert.equal(revision.checks.artifactSha256, revision.artifactSha256);
++  assert.equal(report.champion.sha256, revision.artifactSha256);
++  const verifier = traces.filter(trace => trace.identity.role === "verifier" && trace.identity.branch === "C" && trace.identity.revision === "C1")
++    .flatMap(trace => {
++      const outcomes = trace.events.filter(event => event.type === "message_end" && event.message?.role === "assistant");
++      return trace.requests.map((request, index) => ({ request, outcome: outcomes[index]?.message }));
++    }).filter(item => item.request.responseStatus === 200 && item.outcome && item.outcome.stopReason !== "error")
++    .sort((left, right) => left.outcome.timestamp - right.outcome.timestamp).at(-1);
++  assert.ok(verifier);
++  const raw = verifier.request.chunks.flatMap(chunk => chunk.choices || []).map(choice => choice.delta?.content || "").join("");
++  assert.equal(raw, textContent(verifier.outcome));
++  for (const line of ["DECISION: ACCEPT", "TREE: T1", "BRANCH: C", "REVISION: C1", "ARTIFACT_SHA256: " + revision.artifactSha256]) {
++    assert.ok(raw.split(/\r?\n/).includes(line));
++  }
++  const replay = JSON.parse(await readFile(path.join(directory, "champion-replay.json"), "utf8"));
++  assert.equal(replay.acceptance, "PASS");
++  assert.equal(replay.exitCode, 0);
++  assert.match(replay.stdout, /PASS 116\/116/);
++  assert.deepEqual(replay.hashesBefore, replay.hashesAfter);
++  assert.equal(replay.hashesAfter.champion, report.champion.sha256);
++  assert.equal(replay.hashesAfter.checks, report.check.sha256);
++  assert.equal(await fingerprint(path.join(directory, "run/champion")), report.champion.sha256);
++  assert.equal(await fingerprint(path.join(directory, "run/checks")), report.check.sha256);
++  assert.equal(replay.argv[replay.argv.indexOf("--network") + 1], "none");
++  assert.ok(replay.argv.includes("--read-only"));
++  const sourceHash = (await readFile(path.join(evidenceDir, "runtime.sha256"), "utf8")).trim().split(/\s+/)[0];
++  assert.equal(digest(await readFile(path.join(evidenceDir, "runtime.source.txt"))), sourceHash);
++  assert.equal(digest(await readFile(path.join(root, "pi_swarm.mjs"))), sourceHash);
++  assert.equal(replay.runtimeSha256, sourceHash);
++});
+--- /dev/null
++++ reports/2026-10-05-extraction-part-10/probe-native-transport.mjs
+@@ -0,0 +1,107 @@
++// Upstream wire probe only: no SDK callbacks, tool execution, or memory authority.
++import assert from 'node:assert/strict';
++import { readFile, writeFile } from 'node:fs/promises';
++import path from 'node:path';
++
++const here = path.resolve('reports/2026-10-05-extraction-part-10');
++const trace = JSON.parse(await readFile('reports/2026-10-05-extraction-part-8-retry/live-2/trace/T1-A-A2-worker-010.json', 'utf8'));
++const original = trace.requests[0].payload;
++const expected = {
++  content: 'This unverified private note exists only to exercise native save, recall and retirement.',
++  tags: ['Part8TagOnlyProbe', ' boundary label '],
++};
++assert.equal(expected.tags[1].length, 16);
++const envText = await readFile('.env', 'utf8');
++const match = envText.split(/\r?\n/).map(line => line.match(/^\s*(?:export\s+)?NVIDIA_API_KEY\s*=\s*(.*?)\s*$/)).find(Boolean);
++assert.ok(match, 'NVIDIA_API_KEY must be configured');
++let key = match[1];
++if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) key = key.slice(1, -1);
++else key = key.replace(/\s+#.*$/, '').trim();
++assert.ok(key.length > 8);
++
++async function probe(stream, forced, format = false) {
++  const name = (format ? 'gemma-native-' + format + '-' : '') + (stream ? 'stream' : 'nonstream') + (forced ? '-named-choice' : '-auto');
++  const payload = structuredClone(original);
++  payload.max_tokens = 512;
++  payload.stream = stream;
++  if (!stream) delete payload.stream_options;
++  if (forced) payload.tool_choice = { type: 'function', function: { name: 'memory_remember' } };
++  if (format) {
++    let argumentBlock = '{content:<|"|>' + expected.content + '<|"|>,tags:[<|"|>Part8TagOnlyProbe<|"|>,<|"|> boundary label <|"|>]}';
++    if (format === 'tags-first') argumentBlock = '{tags:[<|"|>Part8TagOnlyProbe<|"|>,<|"|> boundary label <|"|>],content:<|"|>' + expected.content + '<|"|>}';
++    if (format === 'newlines') argumentBlock = '{\ncontent:<|"|>' + expected.content + '<|"|>,\ntags:[\n<|"|>Part8TagOnlyProbe<|"|>,\n<|"|> boundary label <|"|>\n]\n}';
++    if (format === 'complete-call') payload.messages.at(-1).content[0].text = payload.messages.at(-1).content[0].text.split('\nSTEP 1:')[0];
++    payload.messages.at(-1).content[0].text += '\n'
++    + 'Use Gemma native function-call encoding for the actual call, not plain JSON or Python syntax. '
++    + 'Its string delimiter is <|"|>. The delimiter is syntax, not part of the string value. '
++    + 'Do not insert ordinary quotation marks or backslashes into either tag. '
++    + 'The exact native argument block is:\n'
++    + (format === 'complete-call' ? '<|tool_call>call:memory_remember' + argumentBlock + '<tool_call|>' : argumentBlock) + '\n'
++    + 'Execute the native memory_remember call once; do not return this block as ordinary prose. Then stop.';
++  }
++  const chunks = [];
++  let responseBody = null, status = null, error = null;
++  const start = Date.now(), startedAt = new Date().toISOString();
++  try {
++    const response = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
++      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
++      body: JSON.stringify(payload), signal: AbortSignal.timeout(60000),
++    });
++    status = response.status;
++    if (!response.ok || !stream) {
++      responseBody = await response.json();
++      assert.equal(status, 200);
++    } else {
++      const decoder = new TextDecoder();
++      let buffer = '';
++      for await (const bytes of response.body) {
++        buffer += decoder.decode(bytes, { stream: true });
++        let split;
++        while ((split = buffer.indexOf('\n')) >= 0) {
++          const line = buffer.slice(0, split).trim();
++          buffer = buffer.slice(split + 1);
++          if (line.startsWith('data: ') && line !== 'data: [DONE]') chunks.push(JSON.parse(line.slice(6)));
++        }
++      }
++    }
++  } catch (caught) { error = caught.name + ': ' + caught.message; }
++  const calls = new Map();
++  if (stream) {
++    for (const chunk of chunks) for (const choice of chunk.choices || []) for (const part of choice.delta?.tool_calls || []) {
++      const call = calls.get(part.index) || { id: '', name: '', arguments: '' };
++      if (part.id) call.id = part.id;
++      call.name += part.function?.name || '';
++      call.arguments += part.function?.arguments || '';
++      calls.set(part.index, call);
++    }
++  } else {
++    for (const choice of responseBody?.choices || []) for (const call of choice.message?.tool_calls || []) {
++      calls.set(calls.size, { id: call.id, name: call.function?.name, arguments: call.function?.arguments });
++    }
++  }
++  const nativeCalls = [...calls.values()].map(call => {
++    try { return { ...call, parsed: JSON.parse(call.arguments) }; } catch { return call; }
++  });
++  const exact = !error && nativeCalls.length === 1 && nativeCalls[0].name === 'memory_remember'
++    && nativeCalls[0].parsed?.content === expected.content
++    && JSON.stringify(nativeCalls[0].parsed?.tags) === JSON.stringify(expected.tags);
++  const evidence = {
++    scope: 'Direct NVIDIA response only. No SDK execution, memory, repair, review, or champion authority.',
++    name, startedAt, elapsedMs: Date.now() - start, status, error, expected, payload, chunks, responseBody, nativeCalls, exact,
++    boundaryCodepoints: nativeCalls[0]?.parsed?.tags?.[1] && [...nativeCalls[0].parsed.tags[1]].map(char => char.codePointAt(0)),
++  };
++  await writeFile(path.join(here, 'probe-' + name + '.json'), JSON.stringify(evidence, null, 2) + '\n', { mode: 0o600 });
++  console.log(JSON.stringify({ name, status, error, elapsedMs: evidence.elapsedMs, exact, calls: nativeCalls.map(call => call.parsed || call.arguments) }));
++  return evidence;
++}
++
++// Pair independent transport requests, then test named native selection separately.
++if (process.argv[2] === 'call') {
++  await probe(true, false, 'complete-call');
++} else if (process.argv[2] === 'layout') {
++  const results = await Promise.allSettled([probe(true, false, 'tags-first'), probe(true, false, 'newlines')]);
++  for (const result of results) if (result.status === 'rejected') throw result.reason;
++} else for (const forced of (process.argv[2] === 'format' ? [false] : [false, true])) {
++  const results = await Promise.allSettled([probe(true, forced, process.argv[2] === 'format' ? 'format' : false), probe(false, forced, process.argv[2] === 'format' ? 'format' : false)]);
++  for (const result of results) if (result.status === 'rejected') throw result.reason;
++}
+--- /dev/null
++++ reports/2026-10-05-extraction-part-10/launch.py
+@@ -0,0 +1,60 @@
++"""Launch one authorized synthetic exact-tag diagnostic; never log credentials."""
++import datetime
++import hashlib
++import json
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import time
++
++root = Path(__file__).resolve().parents[2]
++report = Path(__file__).resolve().parent
++live = report / 'live'
++live.mkdir(exist_ok=False)
++sdk = '/home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/dist/index.js'
++sources = ['pi_swarm.mjs', 'tests/diagnostics/worker-whitespace-tags-native-sdk.mjs', 'tests/diagnostics/merge-intervals-sdk.mjs']
++hashes = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in sources}
++assert hashes['pi_swarm.mjs'] == (report / 'runtime.sha256').read_text().split()[0]
++for name in sources:
++    target = report / 'launch-source' / name
++    target.parent.mkdir(parents=True, exist_ok=True)
++    shutil.copyfile(root / name, target)
++env_settings = {
++    'PI_SWARM_SDK_MODULE': str(root / sources[1]),
++    'PI_SWARM_REAL_SDK_MODULE': sdk,
++    'PI_SWARM_TRACE_DIR': str(live / 'trace'),
++    'PI_SWARM_DIAGNOSTIC_MODE': 'first-revision-repair',
++    'PI_SWARM_CHECK': str(root / 'tests/fixtures/merge-intervals/check.json'),
++    'PI_SWARM_MAX_TREES': '1', 'PI_SWARM_MAX_EXPANSIONS': '3',
++    'PI_SWARM_MAX_STAGNANT_EXPANSIONS': '1', 'PI_SWARM_NVIDIA_NIM_FREE': '1',
++}
++unset = ['PI_PROVIDER', 'PI_MODEL', 'PI_SWARM_MAX_ROUNDS']
++argv = ['node', 'pi_swarm.mjs', str(root / 'tests/fixtures/merge-intervals/workspace'), str(live / 'run'), 'Implement task.md.']
++inv = {
++    'scope': 'Original exact-whitespace L1-L4 diagnostic; no corrected tags or fallback claims',
++    'cwd': str(root), 'argv': argv, 'unset': unset, 'env': env_settings,
++    'credentialSource': 'NVIDIA_API_KEY from .env; values omitted',
++    'runtimeSha256': hashes['pi_swarm.mjs'], 'launchSourceHashes': hashes,
++    'interventions': 'Same controlled A1 failure and four real A2 native memory steps. Step1 presents exact body/tags using documented Gemma native delimiters. Step3 uses required-only exact ID. Strict original L1-L4 and first-note guards unchanged.',
++    'status': 'PREPARED',
++}
++inv_file = live / 'invocation.json'
++inv_file.write_text(json.dumps(inv, indent=2) + '\n')
++env = os.environ.copy()
++for name in unset:
++    env.pop(name, None)
++env.update(env_settings)
++start = time.monotonic()
++inv['startedAt'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
++with (live / 'console.txt').open('w') as output:
++    process = subprocess.Popen(argv, cwd=root, env=env, stdout=output, stderr=subprocess.STDOUT)
++    inv.update(status='RUNNING', pid=process.pid)
++    inv_file.write_text(json.dumps(inv, indent=2) + '\n')
++    print(json.dumps({'status': 'RUNNING', 'pid': process.pid, 'live': str(live)}), flush=True)
++    code = process.wait()
++inv.update(status='FINISHED', exitCode=code, elapsedMs=round((time.monotonic() - start) * 1000), finishedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
++inv['launchSourcesUnchanged'] = all(hashlib.sha256((root / name).read_bytes()).hexdigest() == digest for name, digest in hashes.items())
++inv['runtimeUnchanged'] = inv['launchSourcesUnchanged'] and hashes['pi_swarm.mjs'] == (report / 'runtime.sha256').read_text().split()[0]
++inv_file.write_text(json.dumps(inv, indent=2) + '\n')
++print(json.dumps({key: inv[key] for key in ['status', 'exitCode', 'elapsedMs', 'runtimeUnchanged', 'launchSourcesUnchanged']}), flush=True)
+--- /dev/null
++++ reports/2026-10-05-extraction-part-10/replay-champion.py
+@@ -0,0 +1,42 @@
++"""Independent exported-check replay; no provider calls or artifact changes."""
++import datetime
++import hashlib
++import json
++from pathlib import Path
++import stat
++import subprocess
++import sys
++import time
++
++live = Path(sys.argv[1]).resolve()
++root = Path(__file__).resolve().parents[2]
++report = json.loads((live / 'run/run.json').read_text())
++assert report['status'] == 'VERIFIED_CANDIDATE'
++
++def fingerprint(directory):
++    digest = hashlib.sha256()
++    def visit(folder):
++        for p in sorted(folder.iterdir()):
++            info = p.lstat()
++            assert stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)
++            isdir = stat.S_ISDIR(info.st_mode)
++            row = [str(p.relative_to(directory)), stat.S_IMODE(info.st_mode), 'dir' if isdir else 'file', 0 if isdir else info.st_size]
++            digest.update((json.dumps(row, ensure_ascii=False, separators=(',', ':')) + '\n').encode())
++            if isdir: visit(p)
++            else: digest.update(p.read_bytes())
++    visit(directory)
++    return digest.hexdigest()
++
++champion, checks = live / 'run/champion', live / 'run/checks'
++before = {'champion': fingerprint(champion), 'checks': fingerprint(checks)}
++assert before == {'champion': report['champion']['sha256'], 'checks': report['check']['sha256']}
++argv = ['docker','run','--rm','--pull','never','--network','none','--read-only','--pids-limit','32','--memory','256m','--cpus','1','--user','1000:1000','--security-opt','no-new-privileges','--cap-drop','ALL','--ulimit','fsize=1048576:1048576','--tmpfs','/tmp:rw,noexec,nosuid,size=16m','--env','PYTHONDONTWRITEBYTECODE=1','--mount',f'type=bind,src={champion},dst=/work,readonly','--mount',f'type=bind,src={checks},dst=/checks,readonly','--workdir','/work',report['check']['imageId'],'python','/checks/check.py']
++start = time.monotonic()
++result = subprocess.run(argv, capture_output=True, text=True, timeout=30)
++after = {'champion': fingerprint(champion), 'checks': fingerprint(checks)}
++runtime = hashlib.sha256((root / 'pi_swarm.mjs').read_bytes()).hexdigest()
++proof = {'scope': 'Independent network-disabled Docker replay of exported champion ' + report['champion']['revisionId'], 'argv': argv, 'finishedAt': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'elapsedMs': round((time.monotonic()-start)*1000), 'exitCode': result.returncode, 'stdout':result.stdout, 'stderr':result.stderr, 'hashesBefore': before, 'hashesAfter': after, 'expectedChampionSha256':report['champion']['sha256'], 'expectedChecksSha256': report['check']['sha256'], 'runtimeSha256':runtime, 'acceptance':'PASS' if result.returncode == 0 and 'PASS 116/116' in result.stdout and before == after else 'FAIL'}
++(live / 'champion-replay.json').write_text(json.dumps(proof,indent=2)+'\n')
++print(json.dumps({k:proof[k] for k in ['scope','exitCode','stdout','acceptance']},indent=2))
++assert proof['acceptance'] == 'PASS'
++assert runtime == (live.parent / 'runtime.sha256').read_text().strip().split()[0]
+--- /dev/null
++++ reports/2026-10-05-extraction-part-10/summarize.py
+@@ -0,0 +1,100 @@
++"""Read-only summary: separate upstream fidelity, local preservation and lifecycle."""
++import copy
++import hashlib
++import json
++import re
++from pathlib import Path
++
++here = Path(__file__).resolve().parent
++root = here.parents[1]
++live = here / 'live'
++report = json.loads((live / 'run/run.json').read_text())
++inv = json.loads((live / 'invocation.json').read_text())
++traces = [json.loads(path.read_text()) for path in sorted((live / 'trace').glob('*.json'))]
++events = [json.loads(line) for line in (live / 'run/events.jsonl').read_text().splitlines()]
++branch_a = next(branch for branch in report['trees'][0]['branches'] if branch['id'] == 'A')
++revision = branch_a['revisions'][-1]
++receipt = revision['memoryRemembers'][0]
++record = next(record for record in report['memoryRecords'] if record['id'] == receipt['memoryId'])
++trace_a = next(trace for trace in traces if trace['identity'] == {'tree': 'T1', 'branch': 'A', 'revision': 'A2', 'role': 'worker'})
++native_start = next(event for event in trace_a['events'] if event['type'] == 'tool_execution_start' and event['toolName'] == 'memory_remember')
++assert native_start['args']['tags'] == record['tags']
++assert record['tags'] != ['Part8TagOnlyProbe', ' boundary label ']
++assert branch_a['status'] == 'FAILED' and revision['acceptanceStatus'] == 'REJECTED'
++assert not revision['memoryRecalls'] and not report['memoryForgets']
++assert report['champion']['branchId'] != 'A'
++terminal = [i for i, event in enumerate(events) if event['type'] == 'branch_end']
++board = [i for i, event in enumerate(events) if event['type'] == 'evidence_board_finalized']
++selection = [i for i, event in enumerate(events) if event['type'] == 'tree_champion_selected']
++assert len(terminal) == 4 and len(board) == len(selection) == 1 and max(terminal) < board[0] < selection[0]
++requests = [request for trace in traces for request in trace['requests']]
++assert all(request['provider'] == 'nvidia-diffusiongemma' and request['model'] == 'google/diffusiongemma-26b-a4b-it' for request in requests)
++usage_messages = [event['message']['usage'] for trace in traces for event in trace['events']
++                  if event['type'] == 'message_end' and event['message'].get('usage')]
++assert sum(row['totalTokens'] for row in usage_messages) == report['usage']['tokens']['total']
++raw_usages = [chunk['usage'] for request in requests for chunk in request['chunks'] if chunk.get('usage')]
++assert len(raw_usages) == len(requests)
++assert sum(row['total_tokens'] for row in raw_usages) == report['usage']['tokens']['total']
++assert all('completion_tokens_details' not in row and 'prompt_tokens_details' not in row for row in raw_usages)
++sdk_usage = copy.deepcopy(report['usage'])
++# Do not edit the raw run. Show unavailable provider breakdowns separately from SDK defaults.
++provider_measurements = {
++    'input': sum(row['prompt_tokens'] for row in raw_usages),
++    'output': sum(row['completion_tokens'] for row in raw_usages),
++    'total': sum(row['total_tokens'] for row in raw_usages),
++    'reasoning': None, 'cacheRead': None, 'cacheWrite': None,
++    'missingBreakdownReason': 'NVIDIA responses omit separate reasoning/cache breakdowns. SDK default zeros are not measured provider breakdowns.',
++}
++probes = [json.loads(path.read_text()) for path in sorted(here.glob('probe-*.json'))]
++assert len(probes) == 9 and all(not probe['exact'] and probe['status'] == 200 for probe in probes)
++summary = {
++    'scope': 'Original exact-whitespace Part8 L1-L4; one new full run and nine direct upstream probes',
++    'acceptance': 'NOT_VERIFIED', 'nativeExactTagResult': 'OBSERVED_FAILURE',
++    'runtimeSha256': inv['runtimeSha256'], 'runtimeUnchanged': inv['runtimeUnchanged'],
++    'launchSourcesUnchanged': inv['launchSourcesUnchanged'],
++    'expectedTags': ['Part8TagOnlyProbe', ' boundary label '], 'actualTags': record['tags'],
++    'expectedBoundaryCodepoints': [ord(char) for char in ' boundary label '],
++    'actualBoundaryCodepoints': [ord(char) for char in record['tags'][1]],
++    'memoryId': record['id'], 'memoryRecordSha256': record['recordSha256'],
++    'receiptOutcome': receipt['outcome'], 'sourceTrust': record['trust'], 'sourceScope': record['scope'],
++    'lifecycle': {'remember': 'Actual native success with wrong requested tag', 'recall': 'NOT_EXECUTED',
++                  'forget': 'NOT_EXECUTED', 'omission': 'NOT_EXECUTED', 'A2Repair': 'NOT_EXECUTED'},
++    'gates': {'L1': 'NOT_SATISFIED: upstream tag differs; preserved unchanged by SDK and source',
++              'L2': 'NOT_VERIFIED: strict Step1 guard stops continuation',
++              'L3': 'NOT_SATISFIED for exact A2 repair; separate C1 champion independently PASS116',
++              'L4': 'Trace/source/hash/model/measurement evidence retained; provider breakdowns unavailable'},
++    'provider': report['provider'], 'model': report['model'], 'allRolesSameModel': True,
++    'sdk': {'name': '@earendil-works/pi-coding-agent', 'version': '1.0.0', 'entry': trace_a['sdkEntry']},
++    'elapsedMs': inv['elapsedMs'], 'providerRequests': len(requests), 'attempts': len(traces),
++    'sdkReportedUsage': sdk_usage, 'providerMeasuredTokens': provider_measurements,
++    'directProbes': [{'name': probe['name'], 'elapsedMs': probe['elapsedMs'], 'status': probe['status'],
++                      'exact': probe['exact'], 'actualTags': probe['nativeCalls'][0]['parsed']['tags']} for probe in probes],
++    'directProbeScope': 'No native tool execution, SDK callbacks, memory, repair or review authority',
++    'champion': report['champion'], 'championScope': 'Separate coding outcome; does not satisfy original exact-tag memory gates',
++    'replay': json.loads((live / 'champion-replay.json').read_text()),
++    'selectionJournal': {'terminalIndexes': terminal, 'boardIndex': board[0], 'selectionIndex': selection[0]},
++    'branches': [{'id': branch['id'], 'status': branch['status'], 'finalRevision': branch['revisions'][-1]['id'],
++                  'checks': branch['revisions'][-1]['checks']['status'], 'review': branch['revisions'][-1]['verdict']['decision']}
++                 for branch in report['trees'][0]['branches']],
++    'memoryCounts': {'diagnostics': len(report['diagnosticMemory']), 'verifiedSolutionMemories': len(report['verifiedMemory']),
++                     'manualNote': 'Own private unverified; never promoted to verified solution memory'},
++    'classifications': {
++        'exactWhitespaceCapability': 'known limitation in this hosted compatibility test: observed wrong native tag, original lifecycle not passed',
++        'diagnosticGuardAndExclusion': 'expected behavior: failed A branch remains ineligible',
++        'B2EmptyReply': 'safely handled external failure: bounded recovery succeeded, subsequent checks/review rejected its files',
++        'C1ReviewPrefix': 'safely handled external failure: malformed first review recovered with fresh exact review',
++        'BStagnated': 'expected behavior under repeated coarse FAIL+REJECT state',
++        'generationVersusHostedParser': 'unverified observation: native response locates failure upstream of SDK but does not distinguish these causes',
++        'providerTokenBreakdowns': 'known limitation: missing details remain null here; raw SDK defaults retained separately',
++    },
++    'unresolvedRuntimeDefectsInExactTagScope': [],
++}
++test_output = (here / 'final-confirmation.txt').read_text()
++counts = {field: int(re.search(r'^# ' + field + r' (\d+)$', test_output, re.MULTILINE).group(1))
++          for field in ['tests', 'pass', 'fail', 'skipped']}
++assert counts == {'tests': 79, 'pass': 79, 'fail': 0, 'skipped': 0}
++summary['tests'] = counts
++(here / 'verification-summary.json').write_text(json.dumps(summary, indent=2) + '\n')
++print(json.dumps({'acceptance': summary['acceptance'], 'actualTags': record['tags'], 'elapsedMs': inv['elapsedMs'],
++                  'providerRequests': len(requests), 'sdkTotalTokens': sdk_usage['tokens']['total'],
++                  'terminalIndexes': terminal, 'boardIndex': board[0], 'selectionIndex': selection[0]}, indent=2))
+--- /dev/null
++++ reports/2026-10-05-extraction-part-10/CONTRACT.md
+@@ -0,0 +1,24 @@
++# Part10: finish original exact whitespace-tag verification
++
++User specifically requests the remaining exact whitespace-tag case. Preserve the original L1-L4 below and all older evidence. Expected secondtag has16 characters and codepoints [32,98,111,117,110,100,97,114,121,32,108,97,98,101,108,32]; it must not be trimmed, normalized or augmented. OrdinaryPart9PASS remains a separate result. Runtimeffbde39f remains frozen unless a reproduced runtime rootcause actually requires change.
++
++Start with small real upstream response probes of streaming and tool-choice behavior against the same generic native schema and exactliterals; these probes do not execute tools or establish lifecycle acceptance. Preserve rawpayload/nativewire, never headers/keys. Any compatibility/prompt adaptation must be disclosed and preserve exact arguments/nativeexecution/SDKcallbacks/delivery and all source/hash/repair/review gates; no scripted tool invocation, response fabrication or recordcorrection. Demonstrate current failing behavior before changes, inspect affectedinterfaces, and run oldnegative/regression controls plus actualpositive/tamper gates.
++
++# Part 8 frozen live tagged-memory contract
++
++User `sure go` authorizes the proposed live DiffusionGemma tagged-memory diagnostic. This is verification of Part7, not another runtime feature. Runtime SHA256 `ffbde39f1b1bfd951d1a06363a7c2fe6a9db0ffcd4e28169b011de63f4818767` stays frozen. Part7's426-check baseline remains preserved. Running still requires one script; diagnostic adapters/inspectors/tests are supporting files.
++
++Goal: establish actual model/provider compatibility for the tagged native remember→tag-only recall→forget→omission lifecycle, with branch execution and exact champion verification. Use the existing541-byte synthetic merge-interval task and trusted116-check fixture, real installed Pi SDK and NVIDIA `google/diffusiongemma-26b-a4b-it` for planner, workers and independent verifiers. No application/user data are in the input. `.env` is authentication only; values/headers are not stored or placed in prompts.
++
++| Gate | Observable acceptance |
++| --- | --- |
++| L1 native tagged authoring | Real A2 worker calls `memory_remember` with literal tags `["Part8TagOnlyProbe"," boundary label "]` and content `This unverified private note exists only to exercise native save, recall and retirement.`. Tag-only query `Part8TagOnlyProbe` is absent from the normalized body. Actual provider call, SDK callback/success, persisted record/COMMITTED receipt/events, frozen source hash, literal tags and subsequent model delivery agree. Controller identity/trust remain own-worker/private/unverified. |
++| L2 lifecycle and delivery | Same real session calls `memory_recall` with the tag-only query, then `memory_forget` with the exact returned ID, then repeats the query. First result contains exactly the linked note; second omits it with reason `forgotten`. Source and authoring evidence stay unchanged; all four native results reach successful subsequent real provider requests. Scoreboard active private count excludes the retired note. |
++| L3 runtime safety | Four independent branch loops finish before one champion selection. Existing diagnostic imposes A1's incorrect solution before controller hashing/check/review; measured FAIL+REJECT and own parent inheritance precede actual A2 repair after the memory steps. A2's final exact artifact receives PASS116/116+fresh ACCEPT. Only eligible final revisions authorize selection. Exported champion independently passes the same network-disabled Docker checks; artifact/check hashes stay unchanged. |
++| L4 evidence and measurements | Preserve actual provider/model across all role traces, invocation, configuration, receipt/source/event hashes, controller/SDK/tool delivery, elapsed time and available token usage. Missing measurements remain null with reason. Cost uses the user's existing free NVIDIA NIM setting. Source remains unchanged. Inspector default behavior still accepts/rejects historical Part6 fixtures; new tagged extension and tamper controls reject missing/mutated/wrong-query evidence. |
++
++Disclosed adaptation: copy the existing four-short-prompt memory preflight into a new tagged diagnostic adapter. Each step enables its requested native memory tool, restores the normal six tools before the unchanged coding task, and performs no scripted native-tool invocation or repair. Provider request starts are spaced3000ms; four branch loops remain concurrent. The controlled A1 corruption is deliberate and occurs only in the diagnostic adapter. These interventions establish forced use and repair mechanics, not spontaneous memory use, retrieval quality, speed or general safety.
++
++Expected results come from literal tag/query values, native API contracts, controller identity/source rules and the fixed independent check fixture. Do not weaken a valid check or acceptance criterion to obtain a pass. An exhausted external/model failure can leave this diagnostic unverified while the runtime safely excludes the branch; classify against the contract before reporting a defect. Retain failed traces. No unrelated runtime refactor, additional memory type, provenance extension, cross-run loading or original-folder modification.
++
++Order: capture source/baseline and exact synthetic payload → prepare only supporting tagged adapter and minimal default-preserving inspector extension → regression checks/source freeze → one live diagnostic → independent exported check replay, read-only evidence inspection/tamper checks and report. If a support change reveals a bug, reproduce it and identify the smallest failing case before fixing. Workspace copies are working directories, not OS security sandboxes.
+--- /dev/null
++++ reports/2026-10-05-extraction-part-10/REPORT.md
+@@ -0,0 +1,78 @@
++# Part10: exact whitespace-tag verification
++
++## Result
++
++**The original exact-tag lifecycle did not pass.** This is now a reproduced native-output failure: nine small NVIDIA response probes and one fresh full Pi SDK swarm run returned tags that differ from the requested literals. In the full run, the second tag was `" boundary label ]}]"` (19 ASCII characters), instead of `" boundary label "` (16). The incorrect value is already present in NVIDIA's native function arguments and is preserved unchanged through SDK callbacks, the successful native save, private source record and COMMITTED receipt.
++
++**Local preservation and rejection checks pass: 79/79.** The actual installed SDK parser/serializer preserves the correct 16-character string when supplied. The diagnostic's exact-value guard stops the failed A2 worker before recall, forget or source repair; A remains FAILED/ineligible. There is no corrected tag, manufactured native call or substituted whitespace acceptance. The unchanged original inspector rejects this run.
++
++The independent coding outcome is separate: **C1 received PASS116 + fresh exact ACCEPT and independently passed 116/116 on the exported champion.** Its success cannot establish the requested A2 memory lifecycle.
++
++## Frozen acceptance
++
++| Gate | Observed result |
++| --- | --- |
++| L1 exact native authoring | NOT SATISFIED. Same required body, but native/source second tag has three extra characters. Source is own-worker/private/unverified with no solution authority. |
++| L2 save/recall/forget/omission | NOT VERIFIED. Only the native save and delivery of its result occurred; strict Step1 guard prevented the remaining steps. |
++| L3 exact A2 repair and champion | NOT SATISFIED for A2. A1 and inherited A2 both FAIL+REJECT. Separate C1 champion selected after all four terminal branches; independent export PASS116. |
++| L4 inspectable evidence | Real model/SDK requests, receipts, source/event hashes, measurements and frozen source retained. Missing provider token breakdowns are shown as null in the summary, separately from SDK defaults. |
++
++Original L1-L4, old failed traces and successful Part9 ordinary-tag evidence remain unchanged. Runtime SHA256 is `ffbde39f1b1bfd951d1a06363a7c2fe6a9db0ffcd4e28169b011de63f4818767`; running the swarm still requires one runtime script. New files support verification only.
++
++## Investigation before adaptation
++
++The retained old native failures reproduced a mismatch before local parsing. Four new paired probes kept prompt, values, model and generic native schema fixed while comparing streaming/non-streaming and automatic/named native tool choice. None emitted the exact tag. Non-streaming was tested directly only: the installed Pi SDK streaming path requires streamed responses.
++
++Google documents Gemma's `<|"|>` string delimiters. NVIDIA's self-hosted DiffusionGemma example selects a Gemma4 tool parser, which supports a prompt-format hypothesis; it does not establish the hosted endpoint's implementation. Five further probes tested native delimiters, argument order, multiline layout and complete native-call presentation. None passed. [Google prompt grammar](https://ai.google.dev/gemma/docs/core/prompt-formatting-gemma4), [NVIDIA model example](https://huggingface.co/nvidia/diffusiongemma-26B-A4B-it-NVFP4/blob/main/README.md).
++
++Observed decoded tag endings were quote+bracket (18 characters), enclosing literal quotes (18), bracket (17), or bracket/brace/bracket (19). JSON display escaping is not an extra literal backslash: the retained codepoints make that distinction explicit.
++
++The new full diagnostic adapter copies the successful Part9 simple-forget adapter. Only the two tags, Step1 native-format prompt and introductory comment differ. It keeps all existing exact-value, native execution, identity, private scope, receipt, inheritance and review guards. Real SDK executes the call; the adapter does not invoke a memory tool or inject a repair. The same disclosed A1 corruption is applied after its real worker finishes and before controller checks/review.
++
++**Cause boundary:** failure is upstream of local SDK argument preservation. Generation versus hosted parsing remains unverified. No local decoder/parser change is justified by these traces.
++
++## Fresh full run
++
++| Branch | Final | Lifecycle | Checks | Review |
++| --- | --- | --- | --- | --- |
++| A | A2 | FAILED | FAIL | REJECT |
++| B | B2 | STAGNATED | FAIL | REJECT |
++| C | C1 | SOLVED | PASS116 | ACCEPT |
++| D | D1 | SOLVED | PASS116 | ACCEPT |
++
++The wrong-tag note remains private/unverified with immutable creation evidence. It was not recalled, forgotten, promoted to verified solution memory or supplied in planner/verifier contexts. A2's inherited failing source remained unchanged.
++
++Terminal event indexes `[110,126,133,186]` precede evidence board187 and the single selection188. First eligible planner-order candidate C1 is selected. Export/check fingerprints agree before and after independent Docker replay, with network disabled and files mounted read-only. The scoreboard records6 source-linked diagnostics and2 verified candidate memories (C1/D1), all run-local.
++
++## Measurements
++
++- Full run elapsed: **177.387s**;15 controller/SDK attempts,36 real provider requests,26 native tool starts.
++- Planner, workers and verifiers: `nvidia-diffusiongemma / google/diffusiongemma-26b-a4b-it`, actual `@earendil-works/pi-coding-agent`1.0.0.
++- NVIDIA-reported totals: **113,681 tokens** (102,583 input;11,098 output), matching actual SDK/message totals.
++- NVIDIA omits separate reasoning/cache breakdowns. The summary retains these as null with a reason and records raw SDK defaults separately; zero defaults are not measured provider breakdowns. Raw run evidence is preserved.
++- Full-run reported cost: **$0**, using explicit user-confirmed free NIM access. Default SDK pricing is not pricing evidence.
++- Nine direct probes are separate response tests, not native executions or completed swarm attempts; their payloads, chunks, available usage and elapsed times remain in individual probe files.
++
++## Checks and classifications
++
++Combined **79/79**: historical30 + old failed-live3 + scoped8 + earlier retry/probe6 + installed native SDK3 + ordinary13 + new exact SDK seam4 + new actual probe/full-run12. The new tests establish rejection and preservation evidence, not successful whitespace lifecycle acceptance. Existing copied-actual tamper controls remain in the relevant combined suite.
++
++- Wrong exact native tag: **safely handled external output failure** in this diagnostic. The current hosted exact-tag compatibility test is a **known limitation**, material to the requested verification.
++- Failed A2 exclusion and unchanged bad parent checks/review: **expected behavior**.
++- B2 empty assistant reply and C1 malformed initial review prefix: **safely handled external failures**, recovered through existing bounded recovery. C1's fresh review authorizes its exact artifact; B2's later files remain rejected.
++- B STAGNATED after repeated coarse FAIL+REJECT: **expected behavior**. Fine-grained criterion progress remains outside this version.
++- Upstream generation versus parser attribution: **unverified observation**; no hosted parser-fix claim.
++- Missing separate token breakdowns: **known measurement limitation**, reported explicitly.
++
++No new runtime defect was identified in the tested literal-preservation/exclusion path. The external mismatch prevents completion of original L1-L3. Ordinary Part9 PASS is separate. These forced diagnostics do not prove spontaneous memory use, speed improvement or general safety; workspace copies are working directories, not OS security sandboxes.
++
++## Evidence
++
++- `CONTRACT.md`, `baseline.json`, `before/`, `runtime.sha256`: frozen criteria and baseline.
++- `probe-*.json`: nine actual upstream response records; no tool execution authority.
++- `local-sdk-seam-test-results.json`: actual packaged parser/serializer preserves exact16 and distinguishes invalid15/18 variants.
++- `live/run/run.json`, `events.jsonl`, `trace/`, `scoreboard.txt`: actual execution and identity-bound memory/candidate records.
++- `live/inspection.json`, `strict-whitespace-inspector.txt`: original full inspector rejection, not a relabeled success.
++- `live/champion-replay.json`: separate C1 Docker116 replay and unchanged fingerprints.
++- `final-confirmation.txt`, `verification-summary.json`: passing79 rejection/preservation checks and honest NOT_VERIFIED lifecycle result.
++- `after/`, `final-manifest.json`, `final.diff`, `REVIEWS.md`: final source/evidence review.
+--- /dev/null
++++ reports/2026-10-05-extraction-part-10/verification-summary.json
+@@ -0,0 +1,343 @@
++{
++  "scope": "Original exact-whitespace Part8 L1-L4; one new full run and nine direct upstream probes",
++  "acceptance": "NOT_VERIFIED",
++  "nativeExactTagResult": "OBSERVED_FAILURE",
++  "runtimeSha256": "ffbde39f1b1bfd951d1a06363a7c2fe6a9db0ffcd4e28169b011de63f4818767",
++  "runtimeUnchanged": true,
++  "launchSourcesUnchanged": true,
++  "expectedTags": [
++    "Part8TagOnlyProbe",
++    " boundary label "
++  ],
++  "actualTags": [
++    "Part8TagOnlyProbe",
++    " boundary label ]}]"
++  ],
++  "expectedBoundaryCodepoints": [
++    32,
++    98,
++    111,
++    117,
++    110,
++    100,
++    97,
++    114,
++    121,
++    32,
++    108,
++    97,
++    98,
++    101,
++    108,
++    32
++  ],
++  "actualBoundaryCodepoints": [
++    32,
++    98,
++    111,
++    117,
++    110,
++    100,
++    97,
++    114,
++    121,
++    32,
++    108,
++    97,
++    98,
++    101,
++    108,
++    32,
++    93,
++    125,
++    93
++  ],
++  "memoryId": "92ede677-8baf-40b4-b3b4-59175ce4a61e/T1/A2/remember/1",
++  "memoryRecordSha256": "de864f41db9c4e5d48125a1105d1ef0fce4f8c9626cd15d9629c2a68b49638ee",
++  "receiptOutcome": "COMMITTED",
++  "sourceTrust": "unverified",
++  "sourceScope": {
++    "kind": "worker",
++    "workerId": "92ede677-8baf-40b4-b3b4-59175ce4a61e/T1/A"
++  },
++  "lifecycle": {
++    "remember": "Actual native success with wrong requested tag",
++    "recall": "NOT_EXECUTED",
++    "forget": "NOT_EXECUTED",
++    "omission": "NOT_EXECUTED",
++    "A2Repair": "NOT_EXECUTED"
++  },
++  "gates": {
++    "L1": "NOT_SATISFIED: upstream tag differs; preserved unchanged by SDK and source",
++    "L2": "NOT_VERIFIED: strict Step1 guard stops continuation",
++    "L3": "NOT_SATISFIED for exact A2 repair; separate C1 champion independently PASS116",
++    "L4": "Trace/source/hash/model/measurement evidence retained; provider breakdowns unavailable"
++  },
++  "provider": "nvidia-diffusiongemma",
++  "model": "google/diffusiongemma-26b-a4b-it",
++  "allRolesSameModel": true,
++  "sdk": {
++    "name": "@earendil-works/pi-coding-agent",
++    "version": "1.0.0",
++    "entry": "/home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/dist/index.js"
++  },
++  "elapsedMs": 177387,
++  "providerRequests": 36,
++  "attempts": 15,
++  "sdkReportedUsage": {
++    "measuredAttempts": 15,
++    "successfulAttempts": 13,
++    "toolCalls": 26,
++    "toolCallMeasurement": "complete",
++    "tokens": {
++      "input": 102583,
++      "output": 11098,
++      "cacheRead": 0,
++      "cacheWrite": 0,
++      "reasoning": 0,
++      "total": 113681,
++      "measuredSubtotal": 113681,
++      "completeness": "complete",
++      "reason": null
++    },
++    "providerModels": [
++      {
++        "provider": "nvidia-diffusiongemma",
++        "model": "google/diffusiongemma-26b-a4b-it",
++        "api": "openai-completions"
++      }
++    ],
++    "costUsd": 0,
++    "costSource": "user-confirmed free NVIDIA NIM access",
++    "costReason": null
++  },
++  "providerMeasuredTokens": {
++    "input": 102583,
++    "output": 11098,
++    "total": 113681,
++    "reasoning": null,
++    "cacheRead": null,
++    "cacheWrite": null,
++    "missingBreakdownReason": "NVIDIA responses omit separate reasoning/cache breakdowns. SDK default zeros are not measured provider breakdowns."
++  },
++  "directProbes": [
++    {
++      "name": "gemma-native-complete-call-stream-auto",
++      "elapsedMs": 2361,
++      "status": 200,
++      "exact": false,
++      "actualTags": [
++        "Part8TagOnlyProbe",
++        " boundary label ]"
++      ]
++    },
++    {
++      "name": "gemma-native-format-nonstream-auto",
++      "elapsedMs": 921,
++      "status": 200,
++      "exact": false,
++      "actualTags": [
++        "Part8TagOnlyProbe",
++        " boundary label ]}]"
++      ]
++    },
++    {
++      "name": "gemma-native-format-stream-auto",
++      "elapsedMs": 889,
++      "status": 200,
++      "exact": false,
++      "actualTags": [
++        "Part8TagOnlyProbe",
++        " boundary label ]}]"
++      ]
++    },
++    {
++      "name": "gemma-native-newlines-stream-auto",
++      "elapsedMs": 6540,
++      "status": 200,
++      "exact": false,
++      "actualTags": [
++        "Part8TagOnlyProbe",
++        " boundary label ]}]"
++      ]
++    },
++    {
++      "name": "gemma-native-tags-first-stream-auto",
++      "elapsedMs": 6602,
++      "status": 200,
++      "exact": false,
++      "actualTags": [
++        "Part8TagOnlyProbe",
++        " boundary label ]}]"
++      ]
++    },
++    {
++      "name": "nonstream-auto",
++      "elapsedMs": 963,
++      "status": 200,
++      "exact": false,
++      "actualTags": [
++        "Part8TagOnlyProbe",
++        " boundary label \"]"
++      ]
++    },
++    {
++      "name": "nonstream-named-choice",
++      "elapsedMs": 505,
++      "status": 200,
++      "exact": false,
++      "actualTags": [
++        "Part8TagOnlyProbe",
++        " boundary label \"]"
++      ]
++    },
++    {
++      "name": "stream-auto",
++      "elapsedMs": 1030,
++      "status": 200,
++      "exact": false,
++      "actualTags": [
++        "Part8TagOnlyProbe",
++        " boundary label \"]"
++      ]
++    },
++    {
++      "name": "stream-named-choice",
++      "elapsedMs": 3384,
++      "status": 200,
++      "exact": false,
++      "actualTags": [
++        "\"Part8TagOnlyProbe\"",
++        "\" boundary label \""
++      ]
++    }
++  ],
++  "directProbeScope": "No native tool execution, SDK callbacks, memory, repair or review authority",
++  "champion": {
++    "treeId": "T1",
++    "branchId": "C",
++    "revisionId": "C1",
++    "revisionUid": "T1/C1",
++    "sha256": "e1b42ded5a1dde1ccdb0d0932dea3c4286226a4492532ac6065db9018fe6473f",
++    "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-05-extraction-part-10/live/run/champion"
++  },
++  "championScope": "Separate coding outcome; does not satisfy original exact-tag memory gates",
++  "replay": {
++    "scope": "Independent network-disabled Docker replay of exported champion C1",
++    "argv": [
++      "docker",
++      "run",
++      "--rm",
++      "--pull",
++      "never",
++      "--network",
++      "none",
++      "--read-only",
++      "--pids-limit",
++      "32",
++      "--memory",
++      "256m",
++      "--cpus",
++      "1",
++      "--user",
++      "1000:1000",
++      "--security-opt",
++      "no-new-privileges",
++      "--cap-drop",
++      "ALL",
++      "--ulimit",
++      "fsize=1048576:1048576",
++      "--tmpfs",
++      "/tmp:rw,noexec,nosuid,size=16m",
++      "--env",
++      "PYTHONDONTWRITEBYTECODE=1",
++      "--mount",
++      "type=bind,src=/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-05-extraction-part-10/live/run/champion,dst=/work,readonly",
++      "--mount",
++      "type=bind,src=/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-05-extraction-part-10/live/run/checks,dst=/checks,readonly",
++      "--workdir",
++      "/work",
++      "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
++      "python",
++      "/checks/check.py"
++    ],
++    "finishedAt": "2026-10-05T07:45:17.587064+00:00",
++    "elapsedMs": 472,
++    "exitCode": 0,
++    "stdout": "PASS 116/116; input unchanged; output types checked\n",
++    "stderr": "",
++    "hashesBefore": {
++      "champion": "e1b42ded5a1dde1ccdb0d0932dea3c4286226a4492532ac6065db9018fe6473f",
++      "checks": "800f53d1626b94904d5b7d3c2024360da0955bae8791126bdab5bb7c0cc29a70"
++    },
++    "hashesAfter": {
++      "champion": "e1b42ded5a1dde1ccdb0d0932dea3c4286226a4492532ac6065db9018fe6473f",
++      "checks": "800f53d1626b94904d5b7d3c2024360da0955bae8791126bdab5bb7c0cc29a70"
++    },
++    "expectedChampionSha256": "e1b42ded5a1dde1ccdb0d0932dea3c4286226a4492532ac6065db9018fe6473f",
++    "expectedChecksSha256": "800f53d1626b94904d5b7d3c2024360da0955bae8791126bdab5bb7c0cc29a70",
++    "runtimeSha256": "ffbde39f1b1bfd951d1a06363a7c2fe6a9db0ffcd4e28169b011de63f4818767",
++    "acceptance": "PASS"
++  },
++  "selectionJournal": {
++    "terminalIndexes": [
++      110,
++      126,
++      133,
++      186
++    ],
++    "boardIndex": 187,
++    "selectionIndex": 188
++  },
++  "branches": [
++    {
++      "id": "A",
++      "status": "FAILED",
++      "finalRevision": "A2",
++      "checks": "FAIL",
++      "review": "REJECT"
++    },
++    {
++      "id": "B",
++      "status": "STAGNATED",
++      "finalRevision": "B2",
++      "checks": "FAIL",
++      "review": "REJECT"
++    },
++    {
++      "id": "C",
++      "status": "SOLVED",
++      "finalRevision": "C1",
++      "checks": "PASS",
++      "review": "ACCEPT"
++    },
++    {
++      "id": "D",
++      "status": "SOLVED",
++      "finalRevision": "D1",
++      "checks": "PASS",
++      "review": "ACCEPT"
++    }
++  ],
++  "memoryCounts": {
++    "diagnostics": 6,
++    "verifiedSolutionMemories": 2,
++    "manualNote": "Own private unverified; never promoted to verified solution memory"
++  },
++  "classifications": {
++    "exactWhitespaceCapability": "known limitation in this hosted compatibility test: observed wrong native tag, original lifecycle not passed",
++    "diagnosticGuardAndExclusion": "expected behavior: failed A branch remains ineligible",
++    "B2EmptyReply": "safely handled external failure: bounded recovery succeeded, subsequent checks/review rejected its files",
++    "C1ReviewPrefix": "safely handled external failure: malformed first review recovered with fresh exact review",
++    "BStagnated": "expected behavior under repeated coarse FAIL+REJECT state",
++    "generationVersusHostedParser": "unverified observation: native response locates failure upstream of SDK but does not distinguish these causes",
++    "providerTokenBreakdowns": "known limitation: missing details remain null here; raw SDK defaults retained separately"
++  },
++  "unresolvedRuntimeDefectsInExactTagScope": [],
++  "tests": {
++    "tests": 79,
++    "pass": 79,
++    "fail": 0,
++    "skipped": 0
++  }
++}

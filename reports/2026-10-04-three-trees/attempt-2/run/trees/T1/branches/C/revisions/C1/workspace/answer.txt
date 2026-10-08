@@ -1,0 +1,11 @@
+The `merge_intervals` function follows a functional programming paradigm to merge overlapping or adjacent closed intervals.
+
+1. **Sorting**: The input intervals are first sorted by their start points. This ensures that as we process them, we only need to compare the current interval with the last merged interval produced.
+2. **Functional Reduction**: Instead of using an explicit `for` loop with a mutable state variable, the implementation uses `functools.reduce`.
+   - The **accumulator (`acc`)** maintains the list of merged intervals found so far.
+   - For each **current** interval in the sorted list:
+     - If the start of the current interval is less than or equal to the end of the last interval in the accumulator (`next_start <= last_end`), they overlap or touch.
+     - In this case, a new merged interval is created by taking the start of the last interval and the maximum of both ends. The accumulator is updated by replacing the last element.
+     - If they do not overlap or touch, the current interval is simply appended to the accumulator.
+3. **Immutability**: The function avoids mutating the input list or its elements. It creates new lists through concatenation (`acc[:-1] + [merged]` or `acc + [tuple(current)]`), adhering to functional programming principles.
+4. **Complexity**: The time complexity is O(n \log n) due to the sorting step, while the reduction itself is O(n). The space complexity is O(n) to store the result.

@@ -1,0 +1,27 @@
+# Analysis of Edge Cases in merge_intervals
+
+The implementation of `merge_intervals` was designed to be robust against various scenarios. Below is an analysis of how specific edge cases are handled:
+
+## 1. Zero-width Intervals
+A zero-width interval is one where `start == end`, e.g., `[2, 2]`.
+- If it falls within an existing interval (e.g., `[[1, 3], [2, 2]]`), the logic `next_start <= current_end` (2 <= 3) is true, and `max(3, 2)` keeps the interval end at 3.
+- If it is adjacent to an interval (e.g., `[[1, 2], [2, 2]]`), `next_start <= current_end` (2 <= 2) is true, merging them into `(1, 2)`.
+- If it is isolated (e.g., `[[1, 2], [4, 4]]`), it is treated as a separate interval.
+
+## 2. Deeply Nested Intervals
+Nested intervals occur when one interval is completely contained within another, e.g., `[[1, 10], [2, 5]]`.
+- The algorithm uses `current_end = max(current_end, next_end)`.
+- When processing `[2, 5]` after `[1, 10]`, `max(10, 5)` correctly maintains `10`, ensuring the outer boundary is preserved.
+
+## 3. Duplicate Endpoints
+Duplicate endpoints occur when multiple intervals share a boundary, e.g., `[[1, 5], [5, 10]]`.
+- The sorting ensures these are adjacent.
+- The condition `next_start <= current_end` (5 <= 5) evaluates to true, causing the intervals to merge into `(1, 10)`.
+
+## 4. Duplicate Intervals
+If the input contains identical intervals, e.g., `[[1, 5], [1, 5]]`.
+- Sorting keeps them together.
+- The second interval is merged into the first because `1 <= 5`, and `max(5, 5)` remains 5.
+
+## 5. Negative Endpoints
+The logic relies on numerical comparisons and the `max()` function, which work correctly with negative integers (e.g., `[[-10, -5], [-7, -2]]` merges to `(-10, -2)`).

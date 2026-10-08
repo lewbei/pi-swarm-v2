@@ -1,0 +1,14 @@
+The `merge_intervals` function follows these steps:
+1. Input Validation: If the input list is empty, it returns an empty list immediately.
+2. Sorting: The input intervals are sorted by their start points. This ensures that any intervals that could be merged are adjacent to each other in the sorted list.
+3. Merging logic:
+   - We iterate through the sorted intervals.
+   - If the `merged` list is empty, or the current interval's start is greater than the end of the last merged interval, there is no overlap. The current interval is added as a new tuple.
+   - If the current interval's start is less than or equal to the end of the last merged interval, they overlap or are adjacent. We update the end of the last interval in `merged` to be the maximum of its current end and the current interval's end.
+
+This implementation handles various edge cases:
+- Empty input: Handled by the initial check.
+- Nested intervals: Handled by the `max(last_end, end)` logic.
+- Zero-width intervals (e.g., [2, 2]): Handled correctly by the comparison logic.
+- Shared endpoints (e.g., [1, 2] and [2, 4]): Handled by the `start <= merged[-1][1]` condition.
+- Negative endpoints: Handled naturally by integer comparison.

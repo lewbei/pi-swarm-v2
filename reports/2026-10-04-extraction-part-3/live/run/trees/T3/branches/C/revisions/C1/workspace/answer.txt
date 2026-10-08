@@ -1,0 +1,12 @@
+The implementation uses a min-heap to process intervals based on their start times. 
+
+1. **Heap Initialization**: We first push all input intervals into a min-heap. This ensures that we retrieve intervals in increasing order of their start times.
+2. **Streaming Process**: We extract the first interval from the heap to initialize the current interval being tracked.
+3. **Merging Logic**: We repeatedly extract the next interval from the heap:
+   - If the next interval's start time is less than or equal to the current interval's end time, it means they overlap or touch. We update the current interval's end time to be the maximum of the current end time and the next interval's end time.
+   - If they do not overlap or touch, the current interval is complete. We append it to the result list and update the current interval to the one we just extracted.
+4. **Finalization**: After the heap is empty, the last tracked interval is appended to the results.
+
+Complexity:
+- Time: O(N log N), where N is the number of intervals, due to heap operations (push and pop).
+- Space: O(N) to store the heap and the result list.

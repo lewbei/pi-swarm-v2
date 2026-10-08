@@ -1,0 +1,12 @@
+The implementation of `merge_intervals` follows an optimized single-pass strategy after an initial sort.
+
+### Approach
+1. **Sorting**: The input is first sorted by the start point. This ensures that as we iterate through the list, we only need to compare the current interval with the "active" merged interval to determine if they overlap.
+2. **Generator Pattern**: I used an internal generator `merge_generator` to handle the merging logic. This separates the traversal logic from the collection construction, allowing for memory-efficient processing of intervals one by one. 
+3. **Merging Logic**:
+   - We iterate through the sorted intervals.
+   - If the next interval's start is less than or equal to the current interval's end, they overlap or touch. We update the current interval's end to the maximum of the two ends.
+   - If they do not overlap, the current interval is yielded, and we start a new one.
+4. **Complexity**:
+   - **Time**: $O(N \log N)$ due to the initial sorting. The subsequent merging pass is $O(N)$.
+   - **Space**: $O(N)$ to store the sorted copy and the result list. The generator logic itself uses $O(1)$ auxiliary space beyond the input/output.

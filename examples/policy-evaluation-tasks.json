@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "tasks": [
+    {
+      "id": "intervals",
+      "workspace": "policy-evaluation/intervals/workspace",
+      "check": "policy-evaluation/intervals/check.json",
+      "task": "# Interval subtraction\n\nImplement `subtract_intervals(intervals, removed)` in `solution.py` using only the Python standard library. Write a short explanation in `answer.txt`.\n\nBoth arguments are lists of integer half-open intervals `[start, end)`, represented by pairs, with `start <= end`. Inputs satisfy these constraints. Ignore empty intervals. Return the union of `intervals` minus the union of `removed` as a list of tuples `(start, end)`.\n\nThe result must be canonical: sorted by start, nonempty, disjoint, and with touching pieces merged. Duplicate and nested intervals have their usual union meaning. Negative endpoints and arbitrarily large integer endpoints must work. Do not enumerate the integers or points inside an interval; running time must depend on the number of input intervals, not their lengths. Preserve both input lists and their pairs.\n\nExamples:\n\n- `subtract_intervals([[1, 8]], [[3, 5]]) == [(1, 3), (5, 8)]`\n- `subtract_intervals([[1, 3], [3, 7]], [[2, 5]]) == [(1, 2), (5, 7)]`\n- `subtract_intervals([[0, 2]], [[2, 4]]) == [(0, 2)]`\n- `subtract_intervals([[4, 4]], []) == []`\n\nDo not read or modify files outside your assigned workspace."
+    },
+    {
+      "id": "topological",
+      "workspace": "policy-evaluation/topological/workspace",
+      "check": "policy-evaluation/topological/check.json",
+      "task": "Implement stable_toposort(nodes, edges) in solution.py.\n\nnodes is a list of unique strings, in any input order. edges is a list of\ntwo-item sequences (u, v), where u and v are in nodes. Each edge requires u\nto appear before v. Ignore duplicate edges.\n\nReturn the lexicographically smallest valid topological ordering as a list\nof the original node strings. Use Python's ordinary string ordering. Include\nevery node exactly once, including disconnected nodes. Empty nodes return [].\nIf the graph contains any cycle, including a self-loop, raise ValueError.\n\nDo not mutate nodes, edges, or any edge sequence, including when raising\nValueError. All inputs meet the stated node and edge requirements; behavior\nfor other inputs is unspecified.\n\nExplain the implementation in answer.txt."
+    }
+  ]
+}

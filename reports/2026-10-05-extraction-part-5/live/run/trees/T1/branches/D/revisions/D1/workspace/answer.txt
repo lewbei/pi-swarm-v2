@@ -1,0 +1,13 @@
+The `merge_intervals` function implements an efficient sorting-based approach to merge intervals:
+
+1. **Edge Case**: If the input is empty, it returns an empty list immediately.
+2. **Sorting**: It creates a copy of the intervals sorted by their start points. This ensures that any intervals that can be merged will be adjacent in the sorted list.
+3. **One-pass Merging**:
+   - We iterate through the sorted intervals once.
+   - If the `merged` list is empty, or if the current interval starts after the end of the last merged interval, there's no overlap. We add the current interval as a new entry in `merged`.
+   - If the current interval starts before or exactly where the last merged interval ends, they overlap or touch. We update the end of the last merged interval to be the maximum of its current end and the current interval's end.
+4. **Formatting**: Finally, it converts the internal list representations into tuples to satisfy the return requirement.
+
+Complexity:
+- **Time**: O(N log N) due to sorting, where N is the number of intervals. The merging pass itself is O(N).
+- **Space**: O(N) to store the sorted copy and the result.

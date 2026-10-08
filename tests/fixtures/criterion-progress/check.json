@@ -1,0 +1,10 @@
+{
+  "image": "python:3.11-slim",
+  "files": "./checks",
+  "command": ["python", "/checks/check_suite.py"],
+  "timeoutMs": 20000,
+  "criteria": [
+    { "id": "increment", "command": ["python", "/checks/check_increment.py"] },
+    { "id": "double", "command": ["python", "/checks/check_double.py"] }
+  ]
+}

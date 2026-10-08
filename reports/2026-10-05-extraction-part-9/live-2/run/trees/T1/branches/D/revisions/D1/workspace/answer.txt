@@ -1,0 +1,19 @@
+# Interval Merging Implementation
+
+## Logic
+The goal is to merge a list of closed intervals [start, end]. Intervals merge if they overlap or share an endpoint (e.g., [1, 2] and [2, 4]).
+
+1. **Sorting**: The first step is to sort the intervals by their start points. This ensures that any intervals that could potentially be merged are adjacent in our sorted list.
+2. **Linear Scan**: we iterate through the sorted intervals and maintain a list of `merged` intervals.
+   - If the `merged` list is empty or the current interval's start is strictly greater than the end of the last interval in `merged`, there is no overlap or adjacency. We append the current interval to `merged`.
+   - If the current interval's start is less than or equal to the end of the last interval in `merged`, they overlap or are adjacent. We update the end point of the last interval in `merged` to be the maximum of its current end and the current interval's end.
+3. **Output**: Finally, we convert the list of lists into tuples as required.
+
+## Complexity Analysis
+
+- **Time Complexity**: O(n log n), where *n* is the number of intervals.
+  - The sorting step takes O(n log n).
+  - The subsequent linear scan through the intervals takes O(n).
+- **Space Complexity**: O(n).
+  - In the worst case (where no intervals merge), we store all n intervals in the result list.
+  - The sorting algorithm also takes O(n) space depending on the implementation (e.g., Timsort in Python).

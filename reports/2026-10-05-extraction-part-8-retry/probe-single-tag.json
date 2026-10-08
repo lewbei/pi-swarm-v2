@@ -1,0 +1,131 @@
+{
+  "scope": "Upstream argument generation probe only; no native execution or memory/solution authority",
+  "name": "single-tag",
+  "startedAt": "2026-10-05T06:24:36.395Z",
+  "elapsedMs": 1709,
+  "status": 200,
+  "error": null,
+  "payload": {
+    "model": "google/diffusiongemma-26b-a4b-it",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Call memory_remember once with content equal to probe and tags equal to the array of one string alpha. Then stop."
+      }
+    ],
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "max_tokens": 512,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "memory_remember",
+          "description": "Save reference text as your own unverified private note. It can be recalled immediately and cannot authorize a solution.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "tags": {
+                "type": "array",
+                "maxItems": 16,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              }
+            },
+            "required": [
+              "content"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    ]
+  },
+  "chunks": [
+    {
+      "id": "chatcmpl-aee07f0005dffa64",
+      "object": "chat.completion.chunk",
+      "created": 1791181477,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant",
+            "content": ""
+          },
+          "logprobs": null,
+          "finish_reason": null
+        }
+      ],
+      "prompt_token_ids": null,
+      "prompt_text": null
+    },
+    {
+      "id": "chatcmpl-aee07f0005dffa64",
+      "object": "chat.completion.chunk",
+      "created": 1791181477,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-8f154d752db506c9",
+                "type": "function",
+                "index": 0,
+                "function": {
+                  "name": "memory_remember",
+                  "arguments": "{\"content\": \"probe\", \"tags\": [\"alpha\"]}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls",
+          "stop_reason": 50,
+          "token_ids": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-aee07f0005dffa64",
+      "object": "chat.completion.chunk",
+      "created": 1791181477,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [],
+      "usage": {
+        "prompt_tokens": 126,
+        "total_tokens": 147,
+        "completion_tokens": 21
+      },
+      "system_fingerprint": "vllm-0.21.0-d9f6bf25"
+    }
+  ],
+  "nativeCalls": [
+    {
+      "id": "chatcmpl-tool-8f154d752db506c9",
+      "name": "memory_remember",
+      "arguments": "{\"content\": \"probe\", \"tags\": [\"alpha\"]}",
+      "parsed": {
+        "content": "probe",
+        "tags": [
+          "alpha"
+        ]
+      }
+    }
+  ],
+  "exact": false
+}

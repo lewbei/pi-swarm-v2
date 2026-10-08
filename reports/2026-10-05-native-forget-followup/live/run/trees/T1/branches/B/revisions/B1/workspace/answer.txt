@@ -1,0 +1,13 @@
+The `merge_intervals` function is implemented using a functional approach with recursion.
+
+1. **Sorting**: The input is first sorted by the start point. This ensures that we only need to compare the current interval with the next one in the list to determine overlap.
+2. **Recursion**: The helper `_merge_recursive` processes the sorted list:
+   - If the list is empty, it returns the last accumulated interval.
+   - If the next interval starts before or at the end of the current interval, they overlap or touch. The function calls itself with a new merged interval (the max of the two end points).
+   - If there is no overlap, the current interval is added to the result, and the function recurses with the next interval as the new "current".
+3. **Immutability**: The function does not mutate the input list. Instead, it creates new tuples and lists throughout the process.
+4. **Edge Cases**:
+   - Empty input returns an empty list immediately.
+   - Nested intervals are handled by the `max(curr_end, next_end)` logic.
+   - Zero-width intervals (e.g., [1, 1]) are treated correctly as any closed interval.
+   - Negative endpoints are handled naturally by the comparison logic.

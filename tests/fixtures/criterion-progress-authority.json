@@ -1,0 +1,4202 @@
+{
+  "schemaVersion": 2,
+  "worldSchemaVersion": 1,
+  "explorationActionSchemaVersion": 1,
+  "explorationPolicy": {
+    "schemaVersion": 1,
+    "id": "fixed-four-branch-v1",
+    "revision": 0,
+    "definition": {
+      "branchCount": 4,
+      "concurrentBranches": 4,
+      "maxTrees": 1,
+      "maxExpansions": 3,
+      "maxStagnantExpansions": 1,
+      "progressHistoryStates": 8,
+      "assignments": "one frozen planner assignment per branch per tree",
+      "revisionMode": "independent own-parent revisions",
+      "selection": "first terminal PASS + ACCEPT branch in planner assignment order",
+      "finalization": "wait for all four branches to terminate",
+      "limitsApplied": "after current revision evaluation",
+      "stopping": [
+        "verified champion",
+        "maximum trees",
+        "repeated tree outcome",
+        "one review-only tree without checks",
+        "planning or shared infrastructure failure",
+        "trusted-check snapshot change"
+      ]
+    },
+    "sha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3"
+  },
+  "policyImprovement": {
+    "schemaVersion": 1,
+    "enabled": false
+  },
+  "policyEvaluations": [],
+  "policyUpdates": [],
+  "runtimeSha256": "bcf0d0a1b7fcd44cdba84c7bc22ecead631e7d975d5cf21d8d7bf6d1fc90f965",
+  "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+  "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+  "memorySchemaVersion": 1,
+  "memoryRecords": [
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "Implemented the assigned current revision.",
+      "contentSha256": "b3a9df9323fd0077b3b2e26e61431a366d7535e0533565c04198b41f5878a3a3",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "C",
+        "revisionId": "C1",
+        "revisionUid": "T1/C1",
+        "parentRevisionId": "C0",
+        "parentRevisionUid": "T1/C0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:40.966Z",
+      "updatedAt": "2026-10-06T03:26:40.966Z",
+      "recordSha256": "61e69fa9e9f9d609d24a25d67454ea19ca67993491bd3ba3655c56d3cea998c0"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "VERIFIER ACCEPT\n\nCHECKS PASS:\nPASS full suite\n",
+      "contentSha256": "739474a155d15b7a4c0c9f2e288c949b147607c4420e831ac81e0674c0faa0ea",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "C",
+        "revisionId": "C1",
+        "revisionUid": "T1/C1",
+        "parentRevisionId": "C0",
+        "parentRevisionUid": "T1/C0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:40.966Z",
+      "updatedAt": "2026-10-06T03:26:40.966Z",
+      "recordSha256": "4792bdca1d5ee61aa634f6c7e1992ed3acfb4d20fe6d2bbac1badae18826a69a"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "Implemented the assigned current revision.",
+      "contentSha256": "b3a9df9323fd0077b3b2e26e61431a366d7535e0533565c04198b41f5878a3a3",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "B",
+        "revisionId": "B1",
+        "revisionUid": "T1/B1",
+        "parentRevisionId": "B0",
+        "parentRevisionUid": "T1/B0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:41.042Z",
+      "updatedAt": "2026-10-06T03:26:41.042Z",
+      "recordSha256": "fda6b85d3c7500a31b450c0450fd9441988c738e71793dce32b5aad1230340e6"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "VERIFIER ACCEPT\n\nCHECKS PASS:\nPASS full suite\n",
+      "contentSha256": "739474a155d15b7a4c0c9f2e288c949b147607c4420e831ac81e0674c0faa0ea",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "B",
+        "revisionId": "B1",
+        "revisionUid": "T1/B1",
+        "parentRevisionId": "B0",
+        "parentRevisionUid": "T1/B0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:41.042Z",
+      "updatedAt": "2026-10-06T03:26:41.042Z",
+      "recordSha256": "c4bdad6961c90e9473213050a468b311d2c4f6e7e5b55fe6f2982c977839e40e"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "Implemented the assigned current revision.",
+      "contentSha256": "b3a9df9323fd0077b3b2e26e61431a366d7535e0533565c04198b41f5878a3a3",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "D",
+        "revisionId": "D1",
+        "revisionUid": "T1/D1",
+        "parentRevisionId": "D0",
+        "parentRevisionUid": "T1/D0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:41.075Z",
+      "updatedAt": "2026-10-06T03:26:41.075Z",
+      "recordSha256": "93c9e77440f6b09ef49ca8e925282c9ee7accb2ef2f06827311f4a0476dd81ce"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "VERIFIER ACCEPT\n\nCHECKS PASS:\nPASS full suite\n",
+      "contentSha256": "739474a155d15b7a4c0c9f2e288c949b147607c4420e831ac81e0674c0faa0ea",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "D",
+        "revisionId": "D1",
+        "revisionUid": "T1/D1",
+        "parentRevisionId": "D0",
+        "parentRevisionUid": "T1/D0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:41.075Z",
+      "updatedAt": "2026-10-06T03:26:41.075Z",
+      "recordSha256": "c5efd738ff9b0e4b198c34481fc9f95fc5ed38b7fd7780c5ba51399eb9961165"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A1/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "Implemented the assigned current revision.",
+      "contentSha256": "b3a9df9323fd0077b3b2e26e61431a366d7535e0533565c04198b41f5878a3a3",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A1",
+        "revisionUid": "T1/A1",
+        "parentRevisionId": "A0",
+        "parentRevisionUid": "T1/A0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:41.097Z",
+      "updatedAt": "2026-10-06T03:26:41.097Z",
+      "recordSha256": "3471d10be37699114f26bcf94e88be7c991c5acb2f62ef8d8d2cfed04df21363"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A1/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "VERIFIER REJECT:\nBLOCKER: At least one executable requirement fails.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check_suite.py\", line 8, in <module>\n    assert increment(value) == value + 1, \"increment requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: increment requirement fails\n",
+      "contentSha256": "f2b51cd1268245567fae849397fdebaa1990fbd1626509cd5716fa3754c31583",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A1",
+        "revisionUid": "T1/A1",
+        "parentRevisionId": "A0",
+        "parentRevisionUid": "T1/A0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:41.097Z",
+      "updatedAt": "2026-10-06T03:26:41.097Z",
+      "recordSha256": "18a25b72a050df4c2f8a14156598882897027046b921b6eaeecdefbda8011f29"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A2/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "Implemented the assigned current revision.",
+      "contentSha256": "b3a9df9323fd0077b3b2e26e61431a366d7535e0533565c04198b41f5878a3a3",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A2",
+        "revisionUid": "T1/A2",
+        "parentRevisionId": "A1",
+        "parentRevisionUid": "T1/A1",
+        "parentArtifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+        "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:42.366Z",
+      "updatedAt": "2026-10-06T03:26:42.366Z",
+      "recordSha256": "656f0e264f0c8539c52ed7ef099888033827a89d20a0f7010fbdf7a9b13066f3"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A2/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "VERIFIER REJECT:\nBLOCKER: At least one executable requirement fails.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check_suite.py\", line 9, in <module>\n    assert double(value) == value * 2, \"double requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: double requirement fails\n",
+      "contentSha256": "22ba24bed1c4f3cde7e658620255fa913174f5a66969647f5703dfc31dac0553",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A2",
+        "revisionUid": "T1/A2",
+        "parentRevisionId": "A1",
+        "parentRevisionUid": "T1/A1",
+        "parentArtifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+        "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:42.366Z",
+      "updatedAt": "2026-10-06T03:26:42.366Z",
+      "recordSha256": "08da7a6004b3c472b8ce1c9468e115082aae04e3b057fd6486d48bef87f42f17"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A3/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "Implemented the assigned current revision.",
+      "contentSha256": "b3a9df9323fd0077b3b2e26e61431a366d7535e0533565c04198b41f5878a3a3",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A3",
+        "revisionUid": "T1/A3",
+        "parentRevisionId": "A2",
+        "parentRevisionUid": "T1/A2",
+        "parentArtifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:43.613Z",
+      "updatedAt": "2026-10-06T03:26:43.613Z",
+      "recordSha256": "6e8a1c38670ac98d159dc4e88d02902bea4e93e06cf85fe6cf22a5469c00bc1d"
+    },
+    {
+      "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A3/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "VERIFIER ACCEPT\n\nCHECKS PASS:\nPASS full suite\n",
+      "contentSha256": "739474a155d15b7a4c0c9f2e288c949b147607c4420e831ac81e0674c0faa0ea",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A3",
+        "revisionUid": "T1/A3",
+        "parentRevisionId": "A2",
+        "parentRevisionUid": "T1/A2",
+        "parentArtifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef"
+      },
+      "createdAt": "2026-10-06T03:26:43.613Z",
+      "updatedAt": "2026-10-06T03:26:43.613Z",
+      "recordSha256": "bf164dc0fa307d923c0e72aba41da166e8253d6331fddb1dfb325a9d8b55b3bb"
+    },
+    {
+      "id": "01467f6f2df69fee266573cf3d473b95e6ef1d242abc627df161ecdc81035940",
+      "type": "info",
+      "scope": {
+        "kind": "global"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "Exact terminal revision T1/A3 for task dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f passed supplied checks bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef and its independent verifier accepted artifact dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0. Evidence supports only this exact task, artifact and check snapshot.",
+      "contentSha256": "1785657bdd90b46a1a05073f9d87fefb1a2a7d752e2ef8c0c27bd9852745c642",
+      "trust": "verified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [
+        "implement",
+        "two",
+        "independent",
+        "functions",
+        "in",
+        "solution",
+        "py",
+        "using",
+        "only",
+        "the",
+        "python",
+        "standard",
+        "library",
+        "increment",
+        "value",
+        "returns",
+        "1",
+        "for",
+        "every",
+        "integer",
+        "double",
+        "2",
+        "write",
+        "a",
+        "short",
+        "explanation",
+        "answer",
+        "txt",
+        "do",
+        "not",
+        "read",
+        "or"
+      ],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A3",
+        "revisionUid": "T1/A3",
+        "parentRevisionId": "A2",
+        "parentRevisionUid": "T1/A2",
+        "parentArtifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+        "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A3/info",
+        "sourceMemorySha256": "6e8a1c38670ac98d159dc4e88d02902bea4e93e06cf85fe6cf22a5469c00bc1d",
+        "evidenceSha256": "a220e955c6ba47395dcd2e4d1f8666f1355e6ed2a9a2d992cc4fe0ddb8c754d8"
+      },
+      "createdAt": "2026-10-06T03:26:43.624Z",
+      "updatedAt": "2026-10-06T03:26:43.624Z",
+      "recordSha256": "4cb6cd2bfdf0edc007083cd4e336fd6ab0857957cfd0813294a8c3504fa8543c"
+    },
+    {
+      "id": "f2ba7d9d13b33e68faaf269b14b8a7ad7153545ba46509b64c333270aa070d38",
+      "type": "info",
+      "scope": {
+        "kind": "global"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "Exact terminal revision T1/B1 for task dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f passed supplied checks bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef and its independent verifier accepted artifact dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0. Evidence supports only this exact task, artifact and check snapshot.",
+      "contentSha256": "74b864e0a1c4ee9d14811358d4d833698aec302c1727b9d78df71e9e00a417ea",
+      "trust": "verified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [
+        "implement",
+        "two",
+        "independent",
+        "functions",
+        "in",
+        "solution",
+        "py",
+        "using",
+        "only",
+        "the",
+        "python",
+        "standard",
+        "library",
+        "increment",
+        "value",
+        "returns",
+        "1",
+        "for",
+        "every",
+        "integer",
+        "double",
+        "2",
+        "write",
+        "a",
+        "short",
+        "explanation",
+        "answer",
+        "txt",
+        "do",
+        "not",
+        "read",
+        "or"
+      ],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "B",
+        "revisionId": "B1",
+        "revisionUid": "T1/B1",
+        "parentRevisionId": "B0",
+        "parentRevisionUid": "T1/B0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+        "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/info",
+        "sourceMemorySha256": "fda6b85d3c7500a31b450c0450fd9441988c738e71793dce32b5aad1230340e6",
+        "evidenceSha256": "1662df988754586d365320c0fe27889b2c8afb42c1aeda13fd5eb17a7fee2727"
+      },
+      "createdAt": "2026-10-06T03:26:43.624Z",
+      "updatedAt": "2026-10-06T03:26:43.624Z",
+      "recordSha256": "012c877014899803d4af80211c3775f4f69b5da00a0f35ee78e78fdd672c9643"
+    },
+    {
+      "id": "647a778751f7758756da1b0e04bac9b17a1bb8a0b443baedd76921c9c8687fee",
+      "type": "info",
+      "scope": {
+        "kind": "global"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "Exact terminal revision T1/C1 for task dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f passed supplied checks bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef and its independent verifier accepted artifact dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0. Evidence supports only this exact task, artifact and check snapshot.",
+      "contentSha256": "0ab6c041dbda4f3032af3370b56449001b5ae75054af8b294391d631a317f31a",
+      "trust": "verified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [
+        "implement",
+        "two",
+        "independent",
+        "functions",
+        "in",
+        "solution",
+        "py",
+        "using",
+        "only",
+        "the",
+        "python",
+        "standard",
+        "library",
+        "increment",
+        "value",
+        "returns",
+        "1",
+        "for",
+        "every",
+        "integer",
+        "double",
+        "2",
+        "write",
+        "a",
+        "short",
+        "explanation",
+        "answer",
+        "txt",
+        "do",
+        "not",
+        "read",
+        "or"
+      ],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "C",
+        "revisionId": "C1",
+        "revisionUid": "T1/C1",
+        "parentRevisionId": "C0",
+        "parentRevisionUid": "T1/C0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+        "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/info",
+        "sourceMemorySha256": "61e69fa9e9f9d609d24a25d67454ea19ca67993491bd3ba3655c56d3cea998c0",
+        "evidenceSha256": "0e13c6aa499cdf8e7097c270009218f612af928c00a16eaf67ee3a3644e92788"
+      },
+      "createdAt": "2026-10-06T03:26:43.624Z",
+      "updatedAt": "2026-10-06T03:26:43.624Z",
+      "recordSha256": "3d15ab0199def1bd0f49f23d926c98f7d3ad5432a552b586c702ab6c4c9010f8"
+    },
+    {
+      "id": "21a7aa51ad1214cde184a5895c46e0d380e751c776e2015acb75744ee9d5bbdf",
+      "type": "info",
+      "scope": {
+        "kind": "global"
+      },
+      "sourceTaskId": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "content": "Exact terminal revision T1/D1 for task dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f passed supplied checks bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef and its independent verifier accepted artifact dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0. Evidence supports only this exact task, artifact and check snapshot.",
+      "contentSha256": "9cf83891da34bb0e658e692c6adcbffb3ecea5814e9a7ce782e5b2ee5a9320ee",
+      "trust": "verified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [
+        "implement",
+        "two",
+        "independent",
+        "functions",
+        "in",
+        "solution",
+        "py",
+        "using",
+        "only",
+        "the",
+        "python",
+        "standard",
+        "library",
+        "increment",
+        "value",
+        "returns",
+        "1",
+        "for",
+        "every",
+        "integer",
+        "double",
+        "2",
+        "write",
+        "a",
+        "short",
+        "explanation",
+        "answer",
+        "txt",
+        "do",
+        "not",
+        "read",
+        "or"
+      ],
+      "provenance": {
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "branchId": "D",
+        "revisionId": "D1",
+        "revisionUid": "T1/D1",
+        "parentRevisionId": "D0",
+        "parentRevisionUid": "T1/D0",
+        "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+        "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "checkEvidenceSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+        "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/info",
+        "sourceMemorySha256": "93c9e77440f6b09ef49ca8e925282c9ee7accb2ef2f06827311f4a0476dd81ce",
+        "evidenceSha256": "548d8bab86e7d02416162db6a5290c268341e4c7ca0201ae9e9039f2cd47a6ec"
+      },
+      "createdAt": "2026-10-06T03:26:43.624Z",
+      "updatedAt": "2026-10-06T03:26:43.624Z",
+      "recordSha256": "4801a2163c20ae0f6bf5d128765cabe9b06e64ae0eaeb3f586003c327e38426f"
+    }
+  ],
+  "memoryForgetSchemaVersion": 1,
+  "memoryForgets": [],
+  "memoryRememberSchemaVersion": 1,
+  "status": "VERIFIED_CANDIDATE",
+  "startedAt": "2026-10-06T03:26:39.001Z",
+  "finishedAt": "2026-10-06T03:26:43.663Z",
+  "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/tests/fixtures/criterion-progress/workspace",
+  "task": "Implement two independent functions in solution.py using only the Python standard library.\n\n- increment(value) returns value + 1 for every integer value.\n- double(value) returns value * 2 for every integer value.\n\nWrite a short explanation in answer.txt. Do not read or modify files outside your assigned workspace.",
+  "provider": "mock",
+  "model": "mock",
+  "verifierScope": "isolated supplied checks, then a separate read-only Pi verifier for each exact revision",
+  "workspaceCopies": "not an OS security boundary",
+  "check": {
+    "image": "python:3.11-slim",
+    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+    "command": [
+      "python",
+      "/checks/check_suite.py"
+    ],
+    "files": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/checks",
+    "sha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+    "timeoutMs": 20000,
+    "criteria": [
+      {
+        "id": "increment",
+        "command": [
+          "python",
+          "/checks/check_increment.py"
+        ]
+      },
+      {
+        "id": "double",
+        "command": [
+          "python",
+          "/checks/check_double.py"
+        ]
+      }
+    ],
+    "criteriaManifestSha256": "fa9c7738531864e071f039caa51653401335c6e3473400a60eb48a234ffe5694"
+  },
+  "trees": [
+    {
+      "id": "T1",
+      "index": 1,
+      "status": "VERIFIED_CHAMPION",
+      "startedAt": "2026-10-06T03:26:39.050Z",
+      "finishedAt": "2026-10-06T03:26:43.624Z",
+      "plannerCalls": 1,
+      "plannerAttempts": [
+        {
+          "label": "T1 planner",
+          "number": 1,
+          "startedAt": "2026-10-06T03:26:39.053Z",
+          "finishedAt": "2026-10-06T03:26:39.067Z",
+          "status": "SUCCEEDED",
+          "elapsedMs": 14,
+          "toolCalls": 0,
+          "usage": {
+            "tokens": {
+              "input": 10,
+              "output": 5,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "reasoning": null,
+              "total": 15,
+              "measuredSubtotal": 15,
+              "completeness": "complete",
+              "reason": null
+            },
+            "costUsd": null,
+            "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+          },
+          "error": null,
+          "request": {
+            "scope": "session.prompt input",
+            "promptSha256": "00fe79eee44e9a0d4f0a745f2b7dba7adb777839e7873eec13b8916177b2488f",
+            "promptBytes": 1221,
+            "cwd": "/tmp/pi-swarm-ogRHKA/baseline",
+            "tools": [
+              "read",
+              "grep",
+              "find",
+              "ls"
+            ],
+            "configuredProvider": "mock",
+            "configuredModel": "mock",
+            "configuredThinking": null,
+            "promptSubmitted": true,
+            "providerMessages": "not captured"
+          },
+          "provider": "mock",
+          "model": "mock",
+          "api": "mock-events"
+        }
+      ],
+      "plannerRepairAttempts": [],
+      "plan": {
+        "summary": "Two measured independent requirements.",
+        "assignments": [
+          {
+            "branch": 1,
+            "strategy": "criterion-A",
+            "instruction": "Implement both requirements.",
+            "focus": [
+              "increment",
+              "double"
+            ]
+          },
+          {
+            "branch": 2,
+            "strategy": "criterion-B",
+            "instruction": "Implement both requirements.",
+            "focus": [
+              "increment",
+              "double"
+            ]
+          },
+          {
+            "branch": 3,
+            "strategy": "criterion-C",
+            "instruction": "Implement both requirements.",
+            "focus": [
+              "increment",
+              "double"
+            ]
+          },
+          {
+            "branch": 4,
+            "strategy": "criterion-D",
+            "instruction": "Implement both requirements.",
+            "focus": [
+              "increment",
+              "double"
+            ]
+          }
+        ]
+      },
+      "memoryReceipt": {
+        "promptRole": "planner",
+        "querySha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+        "eligibleMemoryIds": [],
+        "suppliedIds": [],
+        "suppliedVerifiedIds": [],
+        "suppliedDiagnosticIds": [],
+        "omitted": [],
+        "omittedByLimit": [],
+        "omittedByBudget": [],
+        "contextUtf8Bytes": 0,
+        "promptSectionSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "authorizationOmitted": [],
+        "privateMemoryOmitted": [],
+        "priorOutcomeCount": 0,
+        "priorOutcomeOmitted": [],
+        "scope": "run-local; exact task hash, source revision, artifact, and checks are recorded"
+      },
+      "branches": [
+        {
+          "id": "A",
+          "treeId": "T1",
+          "assignment": {
+            "branch": 1,
+            "strategy": "criterion-A",
+            "instruction": "Implement both requirements.",
+            "focus": [
+              "increment",
+              "double"
+            ]
+          },
+          "status": "SOLVED",
+          "startedAt": "2026-10-06T03:26:39.073Z",
+          "finishedAt": "2026-10-06T03:26:43.618Z",
+          "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A",
+          "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09",
+          "seed": {
+            "id": "A0",
+            "uid": "T1/A0",
+            "parentRevisionId": null,
+            "workspace": "/tmp/pi-swarm-ogRHKA/baseline",
+            "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "status": "UNCHANGED_ORIGINAL_BASELINE"
+          },
+          "revisions": [
+            {
+              "explorationActionId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/1",
+              "id": "A1",
+              "uid": "T1/A1",
+              "treeId": "T1",
+              "branchId": "A",
+              "revisionIndex": 1,
+              "parentRevisionId": "A0",
+              "parentRevisionUid": "T1/A0",
+              "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/A/revisions/A1/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-06T03:26:39.075Z",
+              "finishedAt": "2026-10-06T03:26:41.097Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implemented the assigned current revision.",
+              "workerAttempts": [
+                {
+                  "label": "T1/A/A1 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:39.080Z",
+                  "finishedAt": "2026-10-06T03:26:39.083Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 3,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "0628307cde68920e017c27d6f62f3018f831b09b33f438732bdaa0cadd49d3be",
+                    "promptBytes": 2100,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/A/revisions/A1/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+                "fileCount": 3,
+                "bytes": 531,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "FAIL",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check_suite.py"
+                ],
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+                "exitCode": 1,
+                "stdout": "",
+                "stderr": "Traceback (most recent call last):\n  File \"/checks/check_suite.py\", line 8, in <module>\n    assert increment(value) == value + 1, \"increment requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: increment requirement fails\n",
+                "error": null,
+                "durationMs": 1997,
+                "exitCodeSource": "suite",
+                "suiteEvidence": {
+                  "status": "FAIL",
+                  "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                  "command": [
+                    "python",
+                    "/checks/check_suite.py"
+                  ],
+                  "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                  "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+                  "exitCode": 1,
+                  "stdout": "",
+                  "stderr": "Traceback (most recent call last):\n  File \"/checks/check_suite.py\", line 8, in <module>\n    assert increment(value) == value + 1, \"increment requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: increment requirement fails\n",
+                  "error": null,
+                  "durationMs": 835
+                },
+                "criteriaCatalog": [
+                  {
+                    "id": "increment",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ]
+                  },
+                  {
+                    "id": "double",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ]
+                  }
+                ],
+                "criteriaManifestSha256": "fa9c7738531864e071f039caa51653401335c6e3473400a60eb48a234ffe5694",
+                "criteria": [
+                  {
+                    "id": "increment",
+                    "status": "FAIL",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+                    "exitCode": 1,
+                    "stdout": "",
+                    "stderr": "Traceback (most recent call last):\n  File \"/checks/check_increment.py\", line 7, in <module>\n    assert increment(value) == value + 1, \"increment requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: increment requirement fails\n",
+                    "error": null,
+                    "durationMs": 601,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "A",
+                      "revisionId": "A1"
+                    },
+                    "sourceArtifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534"
+                  },
+                  {
+                    "id": "double",
+                    "status": "FAIL",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+                    "exitCode": 1,
+                    "stdout": "",
+                    "stderr": "Traceback (most recent call last):\n  File \"/checks/check_double.py\", line 7, in <module>\n    assert double(value) == value * 2, \"double requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: double requirement fails\n",
+                    "error": null,
+                    "durationMs": 559,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "A",
+                      "revisionId": "A1"
+                    },
+                    "sourceArtifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534"
+                  }
+                ],
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "A",
+                  "revisionId": "A1"
+                },
+                "sourceArtifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: REJECT\nTREE: T1\nBRANCH: A\nREVISION: A1\nARTIFACT_SHA256: 44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534\nEVIDENCE: Current executable evidence reviewed for both requirements.\nBLOCKER: At least one executable requirement fails.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "A",
+                  "revisionId": "A1"
+                },
+                "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+                "reviewArtifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "decision": "REJECT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/A/A1 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/A/A1 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:41.092Z",
+                  "finishedAt": "2026-10-06T03:26:41.095Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 3,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "748939cc8ef5768ecb89409627805afc01ccd9dc3e55978cdfc7f9c95e4c3c51",
+                    "promptBytes": 6967,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/A/revisions/A1/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "REJECT",
+                "treeId": "T1",
+                "branchId": "A",
+                "revisionId": "A1",
+                "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+                "evidence": [
+                  "Current executable evidence reviewed for both requirements."
+                ],
+                "blockers": [
+                  "At least one executable requirement fails."
+                ]
+              },
+              "status": "REJECTED",
+              "acceptanceStatus": "REJECTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [],
+                "privateMemoryOmitted": [],
+                "suppliedRevisionDiagnosis": null,
+                "error": null,
+                "suppliedRevisionId": "A0",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "B",
+                  "C",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER REJECT:\nBLOCKER: At least one executable requirement fails.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check_suite.py\", line 8, in <module>\n    assert increment(value) == value + 1, \"increment requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: increment requirement fails\n",
+              "privateMemoryIds": [
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A1/info",
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A1/episode"
+              ],
+              "privateDiagnosticMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A1/episode"
+            },
+            {
+              "explorationActionId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/5",
+              "id": "A2",
+              "uid": "T1/A2",
+              "treeId": "T1",
+              "branchId": "A",
+              "revisionIndex": 2,
+              "parentRevisionId": "A1",
+              "parentRevisionUid": "T1/A1",
+              "parentArtifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/A/revisions/A2/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-06T03:26:41.101Z",
+              "finishedAt": "2026-10-06T03:26:42.366Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implemented the assigned current revision.",
+              "workerAttempts": [
+                {
+                  "label": "T1/A/A2 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:41.104Z",
+                  "finishedAt": "2026-10-06T03:26:41.107Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 3,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "9796684a71238afa72d5735bdf47b5b1c0bca2cc7e5687e13d4c8430b4524c3e",
+                    "promptBytes": 2360,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/A/revisions/A2/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+                "fileCount": 3,
+                "bytes": 539,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "FAIL",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check_suite.py"
+                ],
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+                "exitCode": 1,
+                "stdout": "",
+                "stderr": "Traceback (most recent call last):\n  File \"/checks/check_suite.py\", line 9, in <module>\n    assert double(value) == value * 2, \"double requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: double requirement fails\n",
+                "error": null,
+                "durationMs": 1248,
+                "exitCodeSource": "suite",
+                "suiteEvidence": {
+                  "status": "FAIL",
+                  "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                  "command": [
+                    "python",
+                    "/checks/check_suite.py"
+                  ],
+                  "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                  "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+                  "exitCode": 1,
+                  "stdout": "",
+                  "stderr": "Traceback (most recent call last):\n  File \"/checks/check_suite.py\", line 9, in <module>\n    assert double(value) == value * 2, \"double requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: double requirement fails\n",
+                  "error": null,
+                  "durationMs": 451
+                },
+                "criteriaCatalog": [
+                  {
+                    "id": "increment",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ]
+                  },
+                  {
+                    "id": "double",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ]
+                  }
+                ],
+                "criteriaManifestSha256": "fa9c7738531864e071f039caa51653401335c6e3473400a60eb48a234ffe5694",
+                "criteria": [
+                  {
+                    "id": "increment",
+                    "status": "PASS",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+                    "exitCode": 0,
+                    "stdout": "PASS increment\n",
+                    "stderr": "",
+                    "error": null,
+                    "durationMs": 393,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "A",
+                      "revisionId": "A2"
+                    },
+                    "sourceArtifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc"
+                  },
+                  {
+                    "id": "double",
+                    "status": "FAIL",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+                    "exitCode": 1,
+                    "stdout": "",
+                    "stderr": "Traceback (most recent call last):\n  File \"/checks/check_double.py\", line 7, in <module>\n    assert double(value) == value * 2, \"double requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: double requirement fails\n",
+                    "error": null,
+                    "durationMs": 403,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "A",
+                      "revisionId": "A2"
+                    },
+                    "sourceArtifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc"
+                  }
+                ],
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "A",
+                  "revisionId": "A2"
+                },
+                "sourceArtifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: REJECT\nTREE: T1\nBRANCH: A\nREVISION: A2\nARTIFACT_SHA256: e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc\nEVIDENCE: Current executable evidence reviewed for both requirements.\nBLOCKER: At least one executable requirement fails.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "A",
+                  "revisionId": "A2"
+                },
+                "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+                "reviewArtifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "decision": "REJECT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/A/A2 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/A/A2 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:42.361Z",
+                  "finishedAt": "2026-10-06T03:26:42.364Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 3,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "dc508846b8c3314c7758c1c3499b5966ce6fee033cdf8f649a87e00ef3fd02bd",
+                    "promptBytes": 6212,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/A/revisions/A2/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "REJECT",
+                "treeId": "T1",
+                "branchId": "A",
+                "revisionId": "A2",
+                "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+                "evidence": [
+                  "Current executable evidence reviewed for both requirements."
+                ],
+                "blockers": [
+                  "At least one executable requirement fails."
+                ]
+              },
+              "status": "REJECTED",
+              "acceptanceStatus": "REJECTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [
+                  "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A1/episode"
+                ],
+                "privateMemoryOmitted": [
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A1/info",
+                    "reason": "private_info_not_requested"
+                  }
+                ],
+                "suppliedRevisionDiagnosis": "VERIFIER REJECT:\nBLOCKER: At least one executable requirement fails.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check_suite.py\", line 8, in <module>\n    assert increment(value) == value + 1, \"increment requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: increment requirement fails\n",
+                "error": null,
+                "suppliedRevisionId": "A1",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "B",
+                  "C",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER REJECT:\nBLOCKER: At least one executable requirement fails.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check_suite.py\", line 9, in <module>\n    assert double(value) == value * 2, \"double requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: double requirement fails\n",
+              "privateMemoryIds": [
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A2/info",
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A2/episode"
+              ],
+              "privateDiagnosticMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A2/episode"
+            },
+            {
+              "explorationActionId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/6",
+              "id": "A3",
+              "uid": "T1/A3",
+              "treeId": "T1",
+              "branchId": "A",
+              "revisionIndex": 3,
+              "parentRevisionId": "A2",
+              "parentRevisionUid": "T1/A2",
+              "parentArtifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/A/revisions/A3/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-06T03:26:42.370Z",
+              "finishedAt": "2026-10-06T03:26:43.613Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implemented the assigned current revision.",
+              "workerAttempts": [
+                {
+                  "label": "T1/A/A3 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:42.373Z",
+                  "finishedAt": "2026-10-06T03:26:42.375Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 2,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "87ce5928022b75743e34d47d0a374493c98cd2c5612e7d9c093c8501d2c0bd4a",
+                    "promptBytes": 2348,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/A/revisions/A3/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "fileCount": 3,
+                "bytes": 547,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "PASS",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check_suite.py"
+                ],
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "exitCode": 0,
+                "stdout": "PASS full suite\n",
+                "stderr": "",
+                "error": null,
+                "durationMs": 1226,
+                "exitCodeSource": "suite",
+                "suiteEvidence": {
+                  "status": "PASS",
+                  "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                  "command": [
+                    "python",
+                    "/checks/check_suite.py"
+                  ],
+                  "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "exitCode": 0,
+                  "stdout": "PASS full suite\n",
+                  "stderr": "",
+                  "error": null,
+                  "durationMs": 444
+                },
+                "criteriaCatalog": [
+                  {
+                    "id": "increment",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ]
+                  },
+                  {
+                    "id": "double",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ]
+                  }
+                ],
+                "criteriaManifestSha256": "fa9c7738531864e071f039caa51653401335c6e3473400a60eb48a234ffe5694",
+                "criteria": [
+                  {
+                    "id": "increment",
+                    "status": "PASS",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                    "exitCode": 0,
+                    "stdout": "PASS increment\n",
+                    "stderr": "",
+                    "error": null,
+                    "durationMs": 388,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "A",
+                      "revisionId": "A3"
+                    },
+                    "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+                  },
+                  {
+                    "id": "double",
+                    "status": "PASS",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                    "exitCode": 0,
+                    "stdout": "PASS double\n",
+                    "stderr": "",
+                    "error": null,
+                    "durationMs": 393,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "A",
+                      "revisionId": "A3"
+                    },
+                    "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+                  }
+                ],
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "A",
+                  "revisionId": "A3"
+                },
+                "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: ACCEPT\nTREE: T1\nBRANCH: A\nREVISION: A3\nARTIFACT_SHA256: dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0\nEVIDENCE: Current executable evidence reviewed for both requirements.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "A",
+                  "revisionId": "A3"
+                },
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "reviewArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "decision": "ACCEPT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/A/A3 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/A/A3 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:43.609Z",
+                  "finishedAt": "2026-10-06T03:26:43.611Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 2,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "60e9245f684bb6e41dd777359f4e390be8d91f2490fb0669cee93843e3980c78",
+                    "promptBytes": 5547,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/A/revisions/A3/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "ACCEPT",
+                "treeId": "T1",
+                "branchId": "A",
+                "revisionId": "A3",
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "evidence": [
+                  "Current executable evidence reviewed for both requirements."
+                ],
+                "blockers": []
+              },
+              "status": "ACCEPTED",
+              "acceptanceStatus": "ACCEPTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [
+                  "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A2/episode"
+                ],
+                "privateMemoryOmitted": [
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A1/info",
+                    "reason": "private_info_not_requested"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A1/episode",
+                    "reason": "not_exact_parent_episode"
+                  },
+                  {
+                    "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A2/info",
+                    "reason": "private_info_not_requested"
+                  }
+                ],
+                "suppliedRevisionDiagnosis": "VERIFIER REJECT:\nBLOCKER: At least one executable requirement fails.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check_suite.py\", line 9, in <module>\n    assert double(value) == value * 2, \"double requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: double requirement fails\n",
+                "error": null,
+                "suppliedRevisionId": "A2",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "B",
+                  "C",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER ACCEPT\n\nCHECKS PASS:\nPASS full suite\n",
+              "privateMemoryIds": [
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A3/info",
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A3/episode"
+              ],
+              "privateDiagnosticMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A3/episode"
+            }
+          ],
+          "terminalRevisionId": "A3",
+          "reason": "exact_revision_passed_checks_and_review",
+          "progressHistory": [
+            "{\"checks\":\"FAIL\",\"exitCode\":1,\"decision\":\"REJECT\",\"workerFailed\":false,\"verifierFailed\":false,\"criteria\":{\"satisfiedCriterionIds\":[],\"failedCheckIds\":[\"double\",\"increment\"],\"unresolvedItemIds\":[\"double\",\"increment\"]}}",
+            "{\"checks\":\"FAIL\",\"exitCode\":1,\"decision\":\"REJECT\",\"workerFailed\":false,\"verifierFailed\":false,\"criteria\":{\"satisfiedCriterionIds\":[\"increment\"],\"failedCheckIds\":[\"double\"],\"unresolvedItemIds\":[\"double\"]}}",
+            "{\"checks\":\"PASS\",\"exitCode\":null,\"decision\":\"ACCEPT\",\"workerFailed\":false,\"verifierFailed\":false,\"criteria\":{\"satisfiedCriterionIds\":[\"double\",\"increment\"],\"failedCheckIds\":[],\"unresolvedItemIds\":[]}}"
+          ],
+          "memoryReceipt": {
+            "suppliedMemoryIds": [],
+            "omittedMemoryIds": [],
+            "siblingBranchesOmitted": [
+              "B",
+              "C",
+              "D"
+            ]
+          },
+          "explorationReservation": null,
+          "stagnantExpansionCount": 0,
+          "explorationStopId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/7"
+        },
+        {
+          "id": "B",
+          "treeId": "T1",
+          "assignment": {
+            "branch": 2,
+            "strategy": "criterion-B",
+            "instruction": "Implement both requirements.",
+            "focus": [
+              "increment",
+              "double"
+            ]
+          },
+          "status": "SOLVED",
+          "startedAt": "2026-10-06T03:26:39.073Z",
+          "finishedAt": "2026-10-06T03:26:41.047Z",
+          "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B",
+          "assignmentSha256": "134616004f134b120524fc9a0f954b18b7884df29cf422e8571255386444c4bc",
+          "seed": {
+            "id": "B0",
+            "uid": "T1/B0",
+            "parentRevisionId": null,
+            "workspace": "/tmp/pi-swarm-ogRHKA/baseline",
+            "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "status": "UNCHANGED_ORIGINAL_BASELINE"
+          },
+          "revisions": [
+            {
+              "explorationActionId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/1",
+              "id": "B1",
+              "uid": "T1/B1",
+              "treeId": "T1",
+              "branchId": "B",
+              "revisionIndex": 1,
+              "parentRevisionId": "B0",
+              "parentRevisionUid": "T1/B0",
+              "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/B/revisions/B1/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-06T03:26:39.076Z",
+              "finishedAt": "2026-10-06T03:26:41.042Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implemented the assigned current revision.",
+              "workerAttempts": [
+                {
+                  "label": "T1/B/B1 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:39.082Z",
+                  "finishedAt": "2026-10-06T03:26:39.089Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 7,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "ef206760800794291b26bf06d8257638d89af9a94111f9e8c3ba26bed64227d3",
+                    "promptBytes": 2100,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/B/revisions/B1/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "fileCount": 3,
+                "bytes": 547,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "PASS",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check_suite.py"
+                ],
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "exitCode": 0,
+                "stdout": "PASS full suite\n",
+                "stderr": "",
+                "error": null,
+                "durationMs": 1940,
+                "exitCodeSource": "suite",
+                "suiteEvidence": {
+                  "status": "PASS",
+                  "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                  "command": [
+                    "python",
+                    "/checks/check_suite.py"
+                  ],
+                  "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "exitCode": 0,
+                  "stdout": "PASS full suite\n",
+                  "stderr": "",
+                  "error": null,
+                  "durationMs": 721
+                },
+                "criteriaCatalog": [
+                  {
+                    "id": "increment",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ]
+                  },
+                  {
+                    "id": "double",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ]
+                  }
+                ],
+                "criteriaManifestSha256": "fa9c7738531864e071f039caa51653401335c6e3473400a60eb48a234ffe5694",
+                "criteria": [
+                  {
+                    "id": "increment",
+                    "status": "PASS",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                    "exitCode": 0,
+                    "stdout": "PASS increment\n",
+                    "stderr": "",
+                    "error": null,
+                    "durationMs": 586,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "B",
+                      "revisionId": "B1"
+                    },
+                    "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+                  },
+                  {
+                    "id": "double",
+                    "status": "PASS",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                    "exitCode": 0,
+                    "stdout": "PASS double\n",
+                    "stderr": "",
+                    "error": null,
+                    "durationMs": 629,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "B",
+                      "revisionId": "B1"
+                    },
+                    "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+                  }
+                ],
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "B",
+                  "revisionId": "B1"
+                },
+                "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: ACCEPT\nTREE: T1\nBRANCH: B\nREVISION: B1\nARTIFACT_SHA256: dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0\nEVIDENCE: Current executable evidence reviewed for both requirements.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "B",
+                  "revisionId": "B1"
+                },
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "reviewArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "decision": "ACCEPT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/B/B1 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/B/B1 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:41.037Z",
+                  "finishedAt": "2026-10-06T03:26:41.040Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 3,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "19a54bf0db5c335c1d10ee0bdeeb247558a27f8c3e855ad7123f03a2256ddff7",
+                    "promptBytes": 6053,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/B/revisions/B1/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "ACCEPT",
+                "treeId": "T1",
+                "branchId": "B",
+                "revisionId": "B1",
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "evidence": [
+                  "Current executable evidence reviewed for both requirements."
+                ],
+                "blockers": []
+              },
+              "status": "ACCEPTED",
+              "acceptanceStatus": "ACCEPTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [],
+                "privateMemoryOmitted": [],
+                "suppliedRevisionDiagnosis": null,
+                "error": null,
+                "suppliedRevisionId": "B0",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "A",
+                  "C",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER ACCEPT\n\nCHECKS PASS:\nPASS full suite\n",
+              "privateMemoryIds": [
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/info",
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/episode"
+              ],
+              "privateDiagnosticMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/episode"
+            }
+          ],
+          "terminalRevisionId": "B1",
+          "reason": "exact_revision_passed_checks_and_review",
+          "progressHistory": [
+            "{\"checks\":\"PASS\",\"exitCode\":null,\"decision\":\"ACCEPT\",\"workerFailed\":false,\"verifierFailed\":false,\"criteria\":{\"satisfiedCriterionIds\":[\"double\",\"increment\"],\"failedCheckIds\":[],\"unresolvedItemIds\":[]}}"
+          ],
+          "memoryReceipt": {
+            "suppliedMemoryIds": [],
+            "omittedMemoryIds": [],
+            "siblingBranchesOmitted": [
+              "A",
+              "C",
+              "D"
+            ]
+          },
+          "explorationReservation": null,
+          "stagnantExpansionCount": 0,
+          "explorationStopId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/3"
+        },
+        {
+          "id": "C",
+          "treeId": "T1",
+          "assignment": {
+            "branch": 3,
+            "strategy": "criterion-C",
+            "instruction": "Implement both requirements.",
+            "focus": [
+              "increment",
+              "double"
+            ]
+          },
+          "status": "SOLVED",
+          "startedAt": "2026-10-06T03:26:39.073Z",
+          "finishedAt": "2026-10-06T03:26:40.976Z",
+          "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C",
+          "assignmentSha256": "5b8592a984d86793a63c2899ec92f448458f9fba9047b01d8a638a939ffd5f0e",
+          "seed": {
+            "id": "C0",
+            "uid": "T1/C0",
+            "parentRevisionId": null,
+            "workspace": "/tmp/pi-swarm-ogRHKA/baseline",
+            "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "status": "UNCHANGED_ORIGINAL_BASELINE"
+          },
+          "revisions": [
+            {
+              "explorationActionId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/1",
+              "id": "C1",
+              "uid": "T1/C1",
+              "treeId": "T1",
+              "branchId": "C",
+              "revisionIndex": 1,
+              "parentRevisionId": "C0",
+              "parentRevisionUid": "T1/C0",
+              "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/C/revisions/C1/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-06T03:26:39.076Z",
+              "finishedAt": "2026-10-06T03:26:40.966Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implemented the assigned current revision.",
+              "workerAttempts": [
+                {
+                  "label": "T1/C/C1 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:39.083Z",
+                  "finishedAt": "2026-10-06T03:26:39.089Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 6,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "d05971ebc4bf4367582be944b569531facfd45b531e492ff4f8f9a42b0f57542",
+                    "promptBytes": 2100,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/C/revisions/C1/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "fileCount": 3,
+                "bytes": 547,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "PASS",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check_suite.py"
+                ],
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "exitCode": 0,
+                "stdout": "PASS full suite\n",
+                "stderr": "",
+                "error": null,
+                "durationMs": 1857,
+                "exitCodeSource": "suite",
+                "suiteEvidence": {
+                  "status": "PASS",
+                  "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                  "command": [
+                    "python",
+                    "/checks/check_suite.py"
+                  ],
+                  "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "exitCode": 0,
+                  "stdout": "PASS full suite\n",
+                  "stderr": "",
+                  "error": null,
+                  "durationMs": 657
+                },
+                "criteriaCatalog": [
+                  {
+                    "id": "increment",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ]
+                  },
+                  {
+                    "id": "double",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ]
+                  }
+                ],
+                "criteriaManifestSha256": "fa9c7738531864e071f039caa51653401335c6e3473400a60eb48a234ffe5694",
+                "criteria": [
+                  {
+                    "id": "increment",
+                    "status": "PASS",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                    "exitCode": 0,
+                    "stdout": "PASS increment\n",
+                    "stderr": "",
+                    "error": null,
+                    "durationMs": 612,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "C",
+                      "revisionId": "C1"
+                    },
+                    "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+                  },
+                  {
+                    "id": "double",
+                    "status": "PASS",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                    "exitCode": 0,
+                    "stdout": "PASS double\n",
+                    "stderr": "",
+                    "error": null,
+                    "durationMs": 586,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "C",
+                      "revisionId": "C1"
+                    },
+                    "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+                  }
+                ],
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "C",
+                  "revisionId": "C1"
+                },
+                "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: ACCEPT\nTREE: T1\nBRANCH: C\nREVISION: C1\nARTIFACT_SHA256: dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0\nEVIDENCE: Current executable evidence reviewed for both requirements.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "C",
+                  "revisionId": "C1"
+                },
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "reviewArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "decision": "ACCEPT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/C/C1 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/C/C1 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:40.957Z",
+                  "finishedAt": "2026-10-06T03:26:40.963Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 6,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "f62ba7a02b7ac2323643979a8eabbf6c863eae59db5dc79d400945ad67385da5",
+                    "promptBytes": 6053,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/C/revisions/C1/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "ACCEPT",
+                "treeId": "T1",
+                "branchId": "C",
+                "revisionId": "C1",
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "evidence": [
+                  "Current executable evidence reviewed for both requirements."
+                ],
+                "blockers": []
+              },
+              "status": "ACCEPTED",
+              "acceptanceStatus": "ACCEPTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [],
+                "privateMemoryOmitted": [],
+                "suppliedRevisionDiagnosis": null,
+                "error": null,
+                "suppliedRevisionId": "C0",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "A",
+                  "B",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER ACCEPT\n\nCHECKS PASS:\nPASS full suite\n",
+              "privateMemoryIds": [
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/info",
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/episode"
+              ],
+              "privateDiagnosticMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/episode"
+            }
+          ],
+          "terminalRevisionId": "C1",
+          "reason": "exact_revision_passed_checks_and_review",
+          "progressHistory": [
+            "{\"checks\":\"PASS\",\"exitCode\":null,\"decision\":\"ACCEPT\",\"workerFailed\":false,\"verifierFailed\":false,\"criteria\":{\"satisfiedCriterionIds\":[\"double\",\"increment\"],\"failedCheckIds\":[],\"unresolvedItemIds\":[]}}"
+          ],
+          "memoryReceipt": {
+            "suppliedMemoryIds": [],
+            "omittedMemoryIds": [],
+            "siblingBranchesOmitted": [
+              "A",
+              "B",
+              "D"
+            ]
+          },
+          "explorationReservation": null,
+          "stagnantExpansionCount": 0,
+          "explorationStopId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/2"
+        },
+        {
+          "id": "D",
+          "treeId": "T1",
+          "assignment": {
+            "branch": 4,
+            "strategy": "criterion-D",
+            "instruction": "Implement both requirements.",
+            "focus": [
+              "increment",
+              "double"
+            ]
+          },
+          "status": "SOLVED",
+          "startedAt": "2026-10-06T03:26:39.073Z",
+          "finishedAt": "2026-10-06T03:26:41.080Z",
+          "workerId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D",
+          "assignmentSha256": "30a39699e92bbc75447672f3a773633f407c9b38d44be05bb40a100739daec10",
+          "seed": {
+            "id": "D0",
+            "uid": "T1/D0",
+            "parentRevisionId": null,
+            "workspace": "/tmp/pi-swarm-ogRHKA/baseline",
+            "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "status": "UNCHANGED_ORIGINAL_BASELINE"
+          },
+          "revisions": [
+            {
+              "explorationActionId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/1",
+              "id": "D1",
+              "uid": "T1/D1",
+              "treeId": "T1",
+              "branchId": "D",
+              "revisionIndex": 1,
+              "parentRevisionId": "D0",
+              "parentRevisionUid": "T1/D0",
+              "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/D/revisions/D1/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-06T03:26:39.076Z",
+              "finishedAt": "2026-10-06T03:26:41.075Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implemented the assigned current revision.",
+              "workerAttempts": [
+                {
+                  "label": "T1/D/D1 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:39.084Z",
+                  "finishedAt": "2026-10-06T03:26:39.090Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 6,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "d94d7efd048d16cfef55a2a183e2ae23162c7d459dcc7fcc67534d70e88cc048",
+                    "promptBytes": 2100,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/D/revisions/D1/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "fileCount": 3,
+                "bytes": 547,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "PASS",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check_suite.py"
+                ],
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "exitCode": 0,
+                "stdout": "PASS full suite\n",
+                "stderr": "",
+                "error": null,
+                "durationMs": 1971,
+                "exitCodeSource": "suite",
+                "suiteEvidence": {
+                  "status": "PASS",
+                  "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                  "command": [
+                    "python",
+                    "/checks/check_suite.py"
+                  ],
+                  "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "exitCode": 0,
+                  "stdout": "PASS full suite\n",
+                  "stderr": "",
+                  "error": null,
+                  "durationMs": 758
+                },
+                "criteriaCatalog": [
+                  {
+                    "id": "increment",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ]
+                  },
+                  {
+                    "id": "double",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ]
+                  }
+                ],
+                "criteriaManifestSha256": "fa9c7738531864e071f039caa51653401335c6e3473400a60eb48a234ffe5694",
+                "criteria": [
+                  {
+                    "id": "increment",
+                    "status": "PASS",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_increment.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                    "exitCode": 0,
+                    "stdout": "PASS increment\n",
+                    "stderr": "",
+                    "error": null,
+                    "durationMs": 609,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "D",
+                      "revisionId": "D1"
+                    },
+                    "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+                  },
+                  {
+                    "id": "double",
+                    "status": "PASS",
+                    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                    "command": [
+                      "python",
+                      "/checks/check_double.py"
+                    ],
+                    "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                    "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                    "exitCode": 0,
+                    "stdout": "PASS double\n",
+                    "stderr": "",
+                    "error": null,
+                    "durationMs": 602,
+                    "identity": {
+                      "treeId": "T1",
+                      "branchId": "D",
+                      "revisionId": "D1"
+                    },
+                    "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+                  }
+                ],
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "D",
+                  "revisionId": "D1"
+                },
+                "sourceArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: ACCEPT\nTREE: T1\nBRANCH: D\nREVISION: D1\nARTIFACT_SHA256: dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0\nEVIDENCE: Current executable evidence reviewed for both requirements.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "D",
+                  "revisionId": "D1"
+                },
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "reviewArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+                "decision": "ACCEPT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/D/D1 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/D/D1 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-06T03:26:41.071Z",
+                  "finishedAt": "2026-10-06T03:26:41.073Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 2,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "9605211398cf672a2aa95d96749cd00ebc94fa93abac8cceab3a392f1be41996",
+                    "promptBytes": 6053,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/D/revisions/D1/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "ACCEPT",
+                "treeId": "T1",
+                "branchId": "D",
+                "revisionId": "D1",
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "evidence": [
+                  "Current executable evidence reviewed for both requirements."
+                ],
+                "blockers": []
+              },
+              "status": "ACCEPTED",
+              "acceptanceStatus": "ACCEPTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [],
+                "privateMemoryOmitted": [],
+                "suppliedRevisionDiagnosis": null,
+                "error": null,
+                "suppliedRevisionId": "D0",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "A",
+                  "B",
+                  "C"
+                ]
+              },
+              "diagnosis": "VERIFIER ACCEPT\n\nCHECKS PASS:\nPASS full suite\n",
+              "privateMemoryIds": [
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/info",
+                "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/episode"
+              ],
+              "privateDiagnosticMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/episode"
+            }
+          ],
+          "terminalRevisionId": "D1",
+          "reason": "exact_revision_passed_checks_and_review",
+          "progressHistory": [
+            "{\"checks\":\"PASS\",\"exitCode\":null,\"decision\":\"ACCEPT\",\"workerFailed\":false,\"verifierFailed\":false,\"criteria\":{\"satisfiedCriterionIds\":[\"double\",\"increment\"],\"failedCheckIds\":[],\"unresolvedItemIds\":[]}}"
+          ],
+          "memoryReceipt": {
+            "suppliedMemoryIds": [],
+            "omittedMemoryIds": [],
+            "siblingBranchesOmitted": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "explorationReservation": null,
+          "stagnantExpansionCount": 0,
+          "explorationStopId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/4"
+        }
+      ],
+      "evidenceBoard": [
+        {
+          "branchId": "A",
+          "branchStatus": "SOLVED",
+          "terminalRevisionId": "A3",
+          "terminalRevisionUid": "T1/A3",
+          "revisionIds": [
+            "A1",
+            "A2",
+            "A3"
+          ],
+          "terminalStatus": "ACCEPTED",
+          "terminalChecks": {
+            "status": "PASS",
+            "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "sourceRevisionId": "A3",
+            "verifierTreeId": "T1",
+            "verifierBranchId": "A",
+            "verifierRevisionId": "A3",
+            "verifierArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+          },
+          "terminalDecision": "ACCEPT"
+        },
+        {
+          "branchId": "B",
+          "branchStatus": "SOLVED",
+          "terminalRevisionId": "B1",
+          "terminalRevisionUid": "T1/B1",
+          "revisionIds": [
+            "B1"
+          ],
+          "terminalStatus": "ACCEPTED",
+          "terminalChecks": {
+            "status": "PASS",
+            "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "sourceRevisionId": "B1",
+            "verifierTreeId": "T1",
+            "verifierBranchId": "B",
+            "verifierRevisionId": "B1",
+            "verifierArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+          },
+          "terminalDecision": "ACCEPT"
+        },
+        {
+          "branchId": "C",
+          "branchStatus": "SOLVED",
+          "terminalRevisionId": "C1",
+          "terminalRevisionUid": "T1/C1",
+          "revisionIds": [
+            "C1"
+          ],
+          "terminalStatus": "ACCEPTED",
+          "terminalChecks": {
+            "status": "PASS",
+            "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "sourceRevisionId": "C1",
+            "verifierTreeId": "T1",
+            "verifierBranchId": "C",
+            "verifierRevisionId": "C1",
+            "verifierArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+          },
+          "terminalDecision": "ACCEPT"
+        },
+        {
+          "branchId": "D",
+          "branchStatus": "SOLVED",
+          "terminalRevisionId": "D1",
+          "terminalRevisionUid": "T1/D1",
+          "revisionIds": [
+            "D1"
+          ],
+          "terminalStatus": "ACCEPTED",
+          "terminalChecks": {
+            "status": "PASS",
+            "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "sourceRevisionId": "D1",
+            "verifierTreeId": "T1",
+            "verifierBranchId": "D",
+            "verifierRevisionId": "D1",
+            "verifierArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+          },
+          "terminalDecision": "ACCEPT"
+        }
+      ],
+      "boardFinalized": true,
+      "champion": {
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A3",
+        "revisionUid": "T1/A3",
+        "sha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+        "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/branches/A/revisions/A3/workspace"
+      },
+      "explorationPolicy": {
+        "schemaVersion": 1,
+        "id": "fixed-four-branch-v1",
+        "revision": 0,
+        "definition": {
+          "branchCount": 4,
+          "concurrentBranches": 4,
+          "maxTrees": 1,
+          "maxExpansions": 3,
+          "maxStagnantExpansions": 1,
+          "progressHistoryStates": 8,
+          "assignments": "one frozen planner assignment per branch per tree",
+          "revisionMode": "independent own-parent revisions",
+          "selection": "first terminal PASS + ACCEPT branch in planner assignment order",
+          "finalization": "wait for all four branches to terminate",
+          "limitsApplied": "after current revision evaluation",
+          "stopping": [
+            "verified champion",
+            "maximum trees",
+            "repeated tree outcome",
+            "one review-only tree without checks",
+            "planning or shared infrastructure failure",
+            "trusted-check snapshot change"
+          ]
+        },
+        "sha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3"
+      },
+      "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+      "explorationActionSchemaVersion": 1,
+      "explorationActions": [
+        {
+          "schemaVersion": 1,
+          "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/1",
+          "sequence": 1,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": null,
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "baselineSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "A0",
+                  "revisionUid": "T1/A0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "134616004f134b120524fc9a0f954b18b7884df29cf422e8571255386444c4bc",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "B0",
+                  "revisionUid": "T1/B0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "5b8592a984d86793a63c2899ec92f448458f9fba9047b01d8a638a939ffd5f0e",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "C0",
+                  "revisionUid": "T1/C0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "30a39699e92bbc75447672f3a773633f407c9b38d44be05bb40a100739daec10",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "D0",
+                  "revisionUid": "T1/D0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "22794d82811ad9e3e0a17925b38758e3dc12ff057bd4c120f43f0a5584d578e4"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "observationSha256": "22794d82811ad9e3e0a17925b38758e3dc12ff057bd4c120f43f0a5584d578e4",
+            "type": "BATCH",
+            "targets": [
+              {
+                "branchId": "A",
+                "parentRevisionUid": "T1/A0",
+                "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                "nextRevisionIndex": 1,
+                "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09"
+              },
+              {
+                "branchId": "B",
+                "parentRevisionUid": "T1/B0",
+                "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                "nextRevisionIndex": 1,
+                "assignmentSha256": "134616004f134b120524fc9a0f954b18b7884df29cf422e8571255386444c4bc"
+              },
+              {
+                "branchId": "C",
+                "parentRevisionUid": "T1/C0",
+                "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                "nextRevisionIndex": 1,
+                "assignmentSha256": "5b8592a984d86793a63c2899ec92f448458f9fba9047b01d8a638a939ffd5f0e"
+              },
+              {
+                "branchId": "D",
+                "parentRevisionUid": "T1/D0",
+                "parentArtifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                "nextRevisionIndex": 1,
+                "assignmentSha256": "30a39699e92bbc75447672f3a773633f407c9b38d44be05bb40a100739daec10"
+              }
+            ]
+          },
+          "sha256": "49f54c3981e8927778b657a4b8aca8c466c6547f0cc84efb7fabf5c5584d3d18"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/2",
+          "sequence": 2,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "49f54c3981e8927778b657a4b8aca8c466c6547f0cc84efb7fabf5c5584d3d18",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "baselineSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A0",
+                  "revisionUid": "T1/A0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "134616004f134b120524fc9a0f954b18b7884df29cf422e8571255386444c4bc",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B0",
+                  "revisionUid": "T1/B0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "5b8592a984d86793a63c2899ec92f448458f9fba9047b01d8a638a939ffd5f0e",
+                "status": "SOLVED",
+                "finished": false,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C1",
+                  "revisionUid": "T1/C1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": true,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "30a39699e92bbc75447672f3a773633f407c9b38d44be05bb40a100739daec10",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D0",
+                  "revisionUid": "T1/D0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "fd1c7644df9c968090225b69493f147171607348196f5f278f5a1e2f9429bf65"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "observationSha256": "fd1c7644df9c968090225b69493f147171607348196f5f278f5a1e2f9429bf65",
+            "type": "STOP",
+            "scope": "branch",
+            "reason": "exact_revision_passed_checks_and_review",
+            "target": {
+              "branchId": "C",
+              "headRevisionUid": "T1/C1",
+              "headArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+            }
+          },
+          "sha256": "af6dbc49d35f8756f535f9fea07d47685a554d05a288a88e671a4f995d4f6607"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/3",
+          "sequence": 3,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "af6dbc49d35f8756f535f9fea07d47685a554d05a288a88e671a4f995d4f6607",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "baselineSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A0",
+                  "revisionUid": "T1/A0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "134616004f134b120524fc9a0f954b18b7884df29cf422e8571255386444c4bc",
+                "status": "SOLVED",
+                "finished": false,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B1",
+                  "revisionUid": "T1/B1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": true,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "5b8592a984d86793a63c2899ec92f448458f9fba9047b01d8a638a939ffd5f0e",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C1",
+                  "revisionUid": "T1/C1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "30a39699e92bbc75447672f3a773633f407c9b38d44be05bb40a100739daec10",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D0",
+                  "revisionUid": "T1/D0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "919af8feedb5a8e2fb206a25494f0dea0beedaf8d05c09b476859cac663d1803"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "observationSha256": "919af8feedb5a8e2fb206a25494f0dea0beedaf8d05c09b476859cac663d1803",
+            "type": "STOP",
+            "scope": "branch",
+            "reason": "exact_revision_passed_checks_and_review",
+            "target": {
+              "branchId": "B",
+              "headRevisionUid": "T1/B1",
+              "headArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+            }
+          },
+          "sha256": "34385dcd7d2ee21c576a34f077c22645a4b277869083defdaf50510ccbe450fe"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/4",
+          "sequence": 4,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "34385dcd7d2ee21c576a34f077c22645a4b277869083defdaf50510ccbe450fe",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "baselineSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A0",
+                  "revisionUid": "T1/A0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "134616004f134b120524fc9a0f954b18b7884df29cf422e8571255386444c4bc",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B1",
+                  "revisionUid": "T1/B1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "5b8592a984d86793a63c2899ec92f448458f9fba9047b01d8a638a939ffd5f0e",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C1",
+                  "revisionUid": "T1/C1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "30a39699e92bbc75447672f3a773633f407c9b38d44be05bb40a100739daec10",
+                "status": "SOLVED",
+                "finished": false,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D1",
+                  "revisionUid": "T1/D1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": true,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "7262fdf80b01067e1b6b8f2f2c8be8ff02fe23bdb15fbbd3a076a680d448deae"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "observationSha256": "7262fdf80b01067e1b6b8f2f2c8be8ff02fe23bdb15fbbd3a076a680d448deae",
+            "type": "STOP",
+            "scope": "branch",
+            "reason": "exact_revision_passed_checks_and_review",
+            "target": {
+              "branchId": "D",
+              "headRevisionUid": "T1/D1",
+              "headArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+            }
+          },
+          "sha256": "34830370d385285b2f4ee598d20b87b6a1ee6b1a8748e14e00069a3bf99c6d06"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/5",
+          "sequence": 5,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "34830370d385285b2f4ee598d20b87b6a1ee6b1a8748e14e00069a3bf99c6d06",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "baselineSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "A1",
+                  "revisionUid": "T1/A1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "134616004f134b120524fc9a0f954b18b7884df29cf422e8571255386444c4bc",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B1",
+                  "revisionUid": "T1/B1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "5b8592a984d86793a63c2899ec92f448458f9fba9047b01d8a638a939ffd5f0e",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C1",
+                  "revisionUid": "T1/C1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "30a39699e92bbc75447672f3a773633f407c9b38d44be05bb40a100739daec10",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D1",
+                  "revisionUid": "T1/D1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "51a3126ff931ebb132f694e4de87cc6691dbe718bc743682d37f8fad1b3ef019"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "observationSha256": "51a3126ff931ebb132f694e4de87cc6691dbe718bc743682d37f8fad1b3ef019",
+            "type": "CONTINUE",
+            "targets": [
+              {
+                "branchId": "A",
+                "parentRevisionUid": "T1/A1",
+                "parentArtifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+                "nextRevisionIndex": 2,
+                "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09"
+              }
+            ]
+          },
+          "sha256": "564cfb8d354df47de0172a71d015dcdc4d774ec9c74fed7c9f68ad4368e32df7"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/6",
+          "sequence": 6,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "564cfb8d354df47de0172a71d015dcdc4d774ec9c74fed7c9f68ad4368e32df7",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "baselineSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "A2",
+                  "revisionUid": "T1/A2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "134616004f134b120524fc9a0f954b18b7884df29cf422e8571255386444c4bc",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B1",
+                  "revisionUid": "T1/B1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "5b8592a984d86793a63c2899ec92f448458f9fba9047b01d8a638a939ffd5f0e",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C1",
+                  "revisionUid": "T1/C1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "30a39699e92bbc75447672f3a773633f407c9b38d44be05bb40a100739daec10",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D1",
+                  "revisionUid": "T1/D1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "67c20cd5eaa53c290727245e4fdc6b0d9370d2c3b9f9ade7d3dcbcf68223da91"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "observationSha256": "67c20cd5eaa53c290727245e4fdc6b0d9370d2c3b9f9ade7d3dcbcf68223da91",
+            "type": "CONTINUE",
+            "targets": [
+              {
+                "branchId": "A",
+                "parentRevisionUid": "T1/A2",
+                "parentArtifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+                "nextRevisionIndex": 3,
+                "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09"
+              }
+            ]
+          },
+          "sha256": "d2cfc5c1f16427baab089b4d42705f49be4302455b5dca0878bff235f6a77c7c"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/action/7",
+          "sequence": 7,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "d2cfc5c1f16427baab089b4d42705f49be4302455b5dca0878bff235f6a77c7c",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "baselineSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+            "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09",
+                "status": "SOLVED",
+                "finished": false,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A3",
+                  "revisionUid": "T1/A3",
+                  "revisionIndex": 3,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": true,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "134616004f134b120524fc9a0f954b18b7884df29cf422e8571255386444c4bc",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B1",
+                  "revisionUid": "T1/B1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "5b8592a984d86793a63c2899ec92f448458f9fba9047b01d8a638a939ffd5f0e",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C1",
+                  "revisionUid": "T1/C1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "30a39699e92bbc75447672f3a773633f407c9b38d44be05bb40a100739daec10",
+                "status": "SOLVED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D1",
+                  "revisionUid": "T1/D1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                  "completed": true,
+                  "checkStatus": "PASS",
+                  "decision": "ACCEPT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "exact_revision_passed_checks_and_review"
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "9490e158e79a5588085b173ef9e5d6ed915a8217b3f0d7aac3fa2026a58621c5"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+            "treeId": "T1",
+            "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+            "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+            "observationSha256": "9490e158e79a5588085b173ef9e5d6ed915a8217b3f0d7aac3fa2026a58621c5",
+            "type": "STOP",
+            "scope": "branch",
+            "reason": "exact_revision_passed_checks_and_review",
+            "target": {
+              "branchId": "A",
+              "headRevisionUid": "T1/A3",
+              "headArtifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0"
+            }
+          },
+          "sha256": "393db7918a54717c2475abb882044c9f58d7b80a1bf2c7f77326912716345678"
+        }
+      ],
+      "memorySection": "",
+      "plannerResponse": "{\"summary\":\"Two measured independent requirements.\",\"assignments\":[{\"branch\":1,\"strategy\":\"criterion-A\",\"instruction\":\"Implement both requirements.\",\"focus\":[\"increment\",\"double\"]},{\"branch\":2,\"strategy\":\"criterion-B\",\"instruction\":\"Implement both requirements.\",\"focus\":[\"increment\",\"double\"]},{\"branch\":3,\"strategy\":\"criterion-C\",\"instruction\":\"Implement both requirements.\",\"focus\":[\"increment\",\"double\"]},{\"branch\":4,\"strategy\":\"criterion-D\",\"instruction\":\"Implement both requirements.\",\"focus\":[\"increment\",\"double\"]}]}",
+      "finalizationStartedAt": "2026-10-06T03:26:43.621Z",
+      "finalizedAt": "2026-10-06T03:26:43.623Z",
+      "memoryPromotions": [
+        {
+          "branchId": "A",
+          "revisionId": "A3",
+          "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A3/info",
+          "memoryId": "01467f6f2df69fee266573cf3d473b95e6ef1d242abc627df161ecdc81035940",
+          "decision": "PROMOTED",
+          "reason": "exact_terminal_pass_accept"
+        },
+        {
+          "branchId": "B",
+          "revisionId": "B1",
+          "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/info",
+          "memoryId": "f2ba7d9d13b33e68faaf269b14b8a7ad7153545ba46509b64c333270aa070d38",
+          "decision": "PROMOTED",
+          "reason": "exact_terminal_pass_accept"
+        },
+        {
+          "branchId": "C",
+          "revisionId": "C1",
+          "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/info",
+          "memoryId": "647a778751f7758756da1b0e04bac9b17a1bb8a0b443baedd76921c9c8687fee",
+          "decision": "PROMOTED",
+          "reason": "exact_terminal_pass_accept"
+        },
+        {
+          "branchId": "D",
+          "revisionId": "D1",
+          "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/info",
+          "memoryId": "21a7aa51ad1214cde184a5895c46e0d380e751c776e2015acb75744ee9d5bbdf",
+          "decision": "PROMOTED",
+          "reason": "exact_terminal_pass_accept"
+        }
+      ],
+      "worldReceipt": {
+        "schemaVersion": 1,
+        "path": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/trees/T1/world.json",
+        "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+        "treeId": "T1",
+        "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+        "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+        "payloadSha256": "b7dbfd2929b8621e667f5d81177549f4ed4f8ae3a4a03e5a950d85cdbb9f1a85",
+        "sha256": "d353f36f808d58ed0c23523fcf118560d3870958fb8f593a88f0039c29f7ae76"
+      }
+    }
+  ],
+  "diagnosticMemory": [
+    {
+      "id": "391065af269e562888b4d39fc79a26a266478a6eaa9e45a7c5f06f6817a15de1",
+      "kind": "diagnostic_observation",
+      "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "treeId": "T1",
+      "source": {
+        "branchId": "A",
+        "revisionId": "A1"
+      },
+      "artifactSha256": "44656dc0d9f7975cb463ad566b8e6d32a036a85177d5fa6aa9518f927a7d1534",
+      "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+      "checkStatus": "FAIL",
+      "exitCode": 1,
+      "summary": "Traceback (most recent call last):\n  File \"/checks/check_suite.py\", line 8, in <module>\n    assert increment(value) == value + 1, \"increment requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: increment requirement fails\n",
+      "evidenceSha256": "b58a8335a64c8fc8108a2c0838bb85530d72ede06cd815102523722d4b2cc268",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "a038cac862c40b3b9f94f72c9112d943d204694faaa69b149373062c5b68d3a2",
+      "kind": "diagnostic_observation",
+      "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "treeId": "T1",
+      "source": {
+        "branchId": "A",
+        "revisionId": "A2"
+      },
+      "artifactSha256": "e53631b089913ebb3180c0289c98efaac3cd0b940fe8506f880867304b06f0dc",
+      "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+      "checkStatus": "FAIL",
+      "exitCode": 1,
+      "summary": "Traceback (most recent call last):\n  File \"/checks/check_suite.py\", line 9, in <module>\n    assert double(value) == value * 2, \"double requirement fails\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: double requirement fails\n",
+      "evidenceSha256": "4d32aa25fc063211d4dbd5aedfa413c9b8084927b5ab747914f975508e4ddf6b",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "92527aeae22eecba0a536f1d752a0ff88da81f72e1516292d988df27a8b958b8",
+      "kind": "diagnostic_observation",
+      "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "treeId": "T1",
+      "source": {
+        "branchId": "A",
+        "revisionId": "A3"
+      },
+      "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+      "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+      "checkStatus": "PASS",
+      "exitCode": 0,
+      "summary": "PASS full suite\n",
+      "evidenceSha256": "a220e955c6ba47395dcd2e4d1f8666f1355e6ed2a9a2d992cc4fe0ddb8c754d8",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "b849b23e54f1200a8daf4dedd543073895fd46460865a091f755fc21fbf26aa5",
+      "kind": "diagnostic_observation",
+      "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "treeId": "T1",
+      "source": {
+        "branchId": "B",
+        "revisionId": "B1"
+      },
+      "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+      "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+      "checkStatus": "PASS",
+      "exitCode": 0,
+      "summary": "PASS full suite\n",
+      "evidenceSha256": "1662df988754586d365320c0fe27889b2c8afb42c1aeda13fd5eb17a7fee2727",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "f4aed05c6113b408245768c7adec21d6360532db4e286cfac2d71802860f5619",
+      "kind": "diagnostic_observation",
+      "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "treeId": "T1",
+      "source": {
+        "branchId": "C",
+        "revisionId": "C1"
+      },
+      "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+      "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+      "checkStatus": "PASS",
+      "exitCode": 0,
+      "summary": "PASS full suite\n",
+      "evidenceSha256": "0e13c6aa499cdf8e7097c270009218f612af928c00a16eaf67ee3a3644e92788",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "63721361996727b34822f91e83872291917ff2f28b061bf39eb34b19cd77b0a2",
+      "kind": "diagnostic_observation",
+      "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "treeId": "T1",
+      "source": {
+        "branchId": "D",
+        "revisionId": "D1"
+      },
+      "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+      "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+      "checkStatus": "PASS",
+      "exitCode": 0,
+      "summary": "PASS full suite\n",
+      "evidenceSha256": "548d8bab86e7d02416162db6a5290c268341e4c7ca0201ae9e9039f2cd47a6ec",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    }
+  ],
+  "verifiedMemory": [
+    {
+      "id": "01467f6f2df69fee266573cf3d473b95e6ef1d242abc627df161ecdc81035940",
+      "kind": "verified_solution_candidate",
+      "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "treeId": "T1",
+      "source": {
+        "branchId": "A",
+        "revisionId": "A3"
+      },
+      "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+      "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+      "checkStatus": "PASS",
+      "decision": "ACCEPT",
+      "summary": "Exact terminal revision passed supplied checks and its independent verifier accepted it.",
+      "scope": "Evidence applies only to this exact task hash, artifact hash, and check snapshot; not a proof for all inputs",
+      "memoryRecordSha256": "4cb6cd2bfdf0edc007083cd4e336fd6ab0857957cfd0813294a8c3504fa8543c",
+      "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/A3/info"
+    },
+    {
+      "id": "f2ba7d9d13b33e68faaf269b14b8a7ad7153545ba46509b64c333270aa070d38",
+      "kind": "verified_solution_candidate",
+      "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "treeId": "T1",
+      "source": {
+        "branchId": "B",
+        "revisionId": "B1"
+      },
+      "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+      "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+      "checkStatus": "PASS",
+      "decision": "ACCEPT",
+      "summary": "Exact terminal revision passed supplied checks and its independent verifier accepted it.",
+      "scope": "Evidence applies only to this exact task hash, artifact hash, and check snapshot; not a proof for all inputs",
+      "memoryRecordSha256": "012c877014899803d4af80211c3775f4f69b5da00a0f35ee78e78fdd672c9643",
+      "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/B1/info"
+    },
+    {
+      "id": "647a778751f7758756da1b0e04bac9b17a1bb8a0b443baedd76921c9c8687fee",
+      "kind": "verified_solution_candidate",
+      "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "treeId": "T1",
+      "source": {
+        "branchId": "C",
+        "revisionId": "C1"
+      },
+      "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+      "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+      "checkStatus": "PASS",
+      "decision": "ACCEPT",
+      "summary": "Exact terminal revision passed supplied checks and its independent verifier accepted it.",
+      "scope": "Evidence applies only to this exact task hash, artifact hash, and check snapshot; not a proof for all inputs",
+      "memoryRecordSha256": "3d15ab0199def1bd0f49f23d926c98f7d3ad5432a552b586c702ab6c4c9010f8",
+      "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/C1/info"
+    },
+    {
+      "id": "21a7aa51ad1214cde184a5895c46e0d380e751c776e2015acb75744ee9d5bbdf",
+      "kind": "verified_solution_candidate",
+      "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+      "treeId": "T1",
+      "source": {
+        "branchId": "D",
+        "revisionId": "D1"
+      },
+      "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+      "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+      "checkStatus": "PASS",
+      "decision": "ACCEPT",
+      "summary": "Exact terminal revision passed supplied checks and its independent verifier accepted it.",
+      "scope": "Evidence applies only to this exact task hash, artifact hash, and check snapshot; not a proof for all inputs",
+      "memoryRecordSha256": "4801a2163c20ae0f6bf5d128765cabe9b06e64ae0eaeb3f586003c327e38426f",
+      "sourceMemoryId": "f25a2bb8-f467-4a0c-854d-f6e83b617747/T1/D1/info"
+    }
+  ],
+  "config": {
+    "maxTrees": 1,
+    "maxExpansions": 3,
+    "maxStagnantExpansions": 1,
+    "concurrentBranches": 4,
+    "treesSource": "PI_SWARM_MAX_TREES",
+    "nvidiaNimFree": true
+  },
+  "usage": {
+    "measuredAttempts": 13,
+    "successfulAttempts": 13,
+    "toolCalls": 0,
+    "toolCallMeasurement": "complete",
+    "tokens": {
+      "input": 130,
+      "output": 65,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "reasoning": null,
+      "total": 195,
+      "measuredSubtotal": 195,
+      "completeness": "complete",
+      "reason": null
+    },
+    "providerModels": [
+      {
+        "provider": "mock",
+        "model": "mock",
+        "api": "mock-events"
+      }
+    ],
+    "costUsd": null,
+    "costSource": null,
+    "costReason": "provider pricing metadata was incomplete or zero-valued; zero is not treated as measured free usage"
+  },
+  "coordinator": {
+    "currentTreeId": "T1",
+    "maxTrees": 1,
+    "maxExpansions": 3,
+    "maxStagnantExpansions": 1,
+    "concurrentBranches": 4,
+    "stage": "tree_finalization",
+    "stopReason": "verified_champion_selected",
+    "explorationActions": [
+      {
+        "schemaVersion": 1,
+        "id": "f25a2bb8-f467-4a0c-854d-f6e83b617747/run/action/1",
+        "sequence": 1,
+        "stage": "ADMITTED",
+        "previousReceiptSha256": null,
+        "observation": {
+          "schemaVersion": 1,
+          "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+          "treeId": "T1",
+          "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+          "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+          "baselineSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7",
+          "checksSha256": "bbe1e9579e7ca0bd187d9d29bb7e64863be5bf84ea8e2b004817ac52b3013eef",
+          "limits": {
+            "maxTrees": 1,
+            "maxExpansions": 3,
+            "maxStagnantExpansions": 1,
+            "concurrentBranches": 4
+          },
+          "branches": [
+            {
+              "branchId": "A",
+              "assignmentSha256": "94102dc2883df66d96bc5c8872df6ac1163396f2a73174d81b322a69f4431a09",
+              "status": "SOLVED",
+              "finished": true,
+              "busy": false,
+              "canContinue": false,
+              "head": {
+                "revisionId": "A3",
+                "revisionUid": "T1/A3",
+                "revisionIndex": 3,
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "completed": true,
+                "checkStatus": "PASS",
+                "decision": "ACCEPT",
+                "workerStatus": "SUCCEEDED",
+                "verifierStatus": "SUCCEEDED"
+              },
+              "stopReady": false,
+              "stopReason": "exact_revision_passed_checks_and_review"
+            },
+            {
+              "branchId": "B",
+              "assignmentSha256": "134616004f134b120524fc9a0f954b18b7884df29cf422e8571255386444c4bc",
+              "status": "SOLVED",
+              "finished": true,
+              "busy": false,
+              "canContinue": false,
+              "head": {
+                "revisionId": "B1",
+                "revisionUid": "T1/B1",
+                "revisionIndex": 1,
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "completed": true,
+                "checkStatus": "PASS",
+                "decision": "ACCEPT",
+                "workerStatus": "SUCCEEDED",
+                "verifierStatus": "SUCCEEDED"
+              },
+              "stopReady": false,
+              "stopReason": "exact_revision_passed_checks_and_review"
+            },
+            {
+              "branchId": "C",
+              "assignmentSha256": "5b8592a984d86793a63c2899ec92f448458f9fba9047b01d8a638a939ffd5f0e",
+              "status": "SOLVED",
+              "finished": true,
+              "busy": false,
+              "canContinue": false,
+              "head": {
+                "revisionId": "C1",
+                "revisionUid": "T1/C1",
+                "revisionIndex": 1,
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "completed": true,
+                "checkStatus": "PASS",
+                "decision": "ACCEPT",
+                "workerStatus": "SUCCEEDED",
+                "verifierStatus": "SUCCEEDED"
+              },
+              "stopReady": false,
+              "stopReason": "exact_revision_passed_checks_and_review"
+            },
+            {
+              "branchId": "D",
+              "assignmentSha256": "30a39699e92bbc75447672f3a773633f407c9b38d44be05bb40a100739daec10",
+              "status": "SOLVED",
+              "finished": true,
+              "busy": false,
+              "canContinue": false,
+              "head": {
+                "revisionId": "D1",
+                "revisionUid": "T1/D1",
+                "revisionIndex": 1,
+                "artifactSha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+                "completed": true,
+                "checkStatus": "PASS",
+                "decision": "ACCEPT",
+                "workerStatus": "SUCCEEDED",
+                "verifierStatus": "SUCCEEDED"
+              },
+              "stopReady": false,
+              "stopReason": "exact_revision_passed_checks_and_review"
+            }
+          ],
+          "worldSha256": "d353f36f808d58ed0c23523fcf118560d3870958fb8f593a88f0039c29f7ae76",
+          "runStopReason": "verified_champion_selected",
+          "runStopped": false,
+          "infrastructureFailure": null,
+          "sha256": "15e5436ad35f0ffe30315bd2050b804951434a5a73a58ee8c0820ec1d9e948fa"
+        },
+        "request": {
+          "schemaVersion": 1,
+          "runId": "f25a2bb8-f467-4a0c-854d-f6e83b617747",
+          "treeId": "T1",
+          "taskSha256": "dff0681831212ef38b35f7dd5b98e30149941ea31d53f4b1b707b82b7612af8f",
+          "policySha256": "77d1d744a45a1d9ba6eaad95b582294b1b37547e79883e36062c51b2ecfd69b3",
+          "observationSha256": "15e5436ad35f0ffe30315bd2050b804951434a5a73a58ee8c0820ec1d9e948fa",
+          "type": "STOP",
+          "scope": "run",
+          "reason": "verified_champion_selected"
+        },
+        "sha256": "899a99030c4e8542194325243fe86af7d7b726503afdc1f304e515a33a48b341"
+      }
+    ],
+    "selectionRule": "first terminal PASS + ACCEPT branch in planner assignment order",
+    "memoryScope": "this run only; task and artifact hashes are recorded"
+  },
+  "champion": {
+    "treeId": "T1",
+    "branchId": "A",
+    "revisionId": "A3",
+    "revisionUid": "T1/A3",
+    "sha256": "dabac47a0de59c0de06d73cc53cc86b3b8e96370a7298cca1d99e5a64135a5d0",
+    "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/champion"
+  },
+  "error": null,
+  "outputDirectory": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-progress-and-guidance/c-tracer-green/run",
+  "baselineSha256": "467cf8dd48d82409e6677bed7b38026faacb05f418e210f6502c69c682233ae7"
+}

@@ -1,0 +1,10 @@
+The `merge_intervals` function follows these steps to ensure efficiency and correctness:
+
+1. Sorting: The input intervals are first sorted by their start points. This ensures that any potentially overlapping or adjacent intervals are adjacent in the list.
+2. Lazy Evaluation: A generator function is used to iterate through the sorted intervals. 
+   - It maintains the current interval (curr_start, curr_end).
+   - For each subsequent interval, if its start is less than or equal to the current end, they overlap or are adjacent. The current end is updated to the maximum of the current end and the new interval's end.
+   - If they do not overlap, the current interval is yielded, and a new current interval is started with the next interval.
+   - Finally, the last interval is yielded after the loop finishes.
+3. Memory Efficiency: By using a generator, we avoid creating intermediate lists during the merging process. The final result is constructed by consuming the generator only once.
+4. Complexity: The time complexity is O(N log N) due to the sorting step, and space complexity is O(N) to store the sorted intervals and the result.

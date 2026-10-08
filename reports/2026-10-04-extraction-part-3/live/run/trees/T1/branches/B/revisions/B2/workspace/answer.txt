@@ -1,0 +1,12 @@
+The `merge_intervals` function follows a functional and recursive approach to merge overlapping or adjacent intervals.
+
+1. **Preprocessing**: The input list is converted to a list of tuples and sorted by the start point. This ensures that we can process intervals sequentially.
+2. **Recursion**: A helper function `merge_recursive(idx)` processes the sorted intervals from left to right.
+3. **Base Case**: When the index reaches the last element, it returns that element in a list.
+4. **Recursive Step**: 
+   - The function calls itself for the next index (`idx + 1`).
+   - It compares the current interval with the first interval of the result returned from the recursive call.
+   - If the current interval's start is less than or equal to the next interval's end, they are merged by creating a new tuple with the current start and the maximum of the two ends.
+   - If they do not overlap, the current interval is simply prepended to the list of merged subsequent intervals.
+
+This approach maintains immutability by creating new lists and tuples instead than modifying the input.

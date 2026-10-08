@@ -1,0 +1,7 @@
+The implementation follows an iterative greedy approach:
+1. It first handles the empty input case by returning an empty list.
+2. It creates a sorted copy of the input intervals based on their start times to ensure the original input is not mutated and to simplify merging logic.
+3. It iterates through the sorted intervals. For each interval:
+   - If the 'merged' list is empty or the current interval's start is greater than the end of the last merged interval, there is no overlap. A new interval is added to 'merged'.
+   - If the current interval overlaps or is adjacent to the last merged interval, the end of the last merged interval is updated to the maximum of its current end and the current interval's end.
+4. Finally, it converts the list of merged intervals into tuples to meet the task requirements.

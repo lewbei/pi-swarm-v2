@@ -1,0 +1,244 @@
+TAP version 13
+# Subtest: the frozen live preflight satisfies R6 with native authoring, real repair and fresh exact verification
+ok 1 - the frozen live preflight satisfies R6 with native authoring, real repair and fresh exact verification
+  ---
+  duration_ms: 77.351037
+  type: 'test'
+  ...
+# Subtest: a solution native call ID cannot borrow another write's success
+ok 2 - a solution native call ID cannot borrow another write's success
+  ---
+  duration_ms: 45.225229
+  type: 'test'
+  ...
+# Subtest: an errored solution write cannot borrow the successful answer write
+ok 3 - an errored solution write cannot borrow the successful answer write
+  ---
+  duration_ms: 32.07809
+  type: 'test'
+  ...
+# Subtest: a missing SDK token measurement cannot count as measured zero
+ok 4 - a missing SDK token measurement cannot count as measured zero
+  ---
+  duration_ms: 36.919732
+  type: 'test'
+  ...
+# Subtest: a tool result appearing only in a failed provider request is not confirmed delivery
+ok 5 - a tool result appearing only in a failed provider request is not confirmed delivery
+  ---
+  duration_ms: 39.878225
+  type: 'test'
+  ...
+# Subtest: a rehashed forget ledger cannot replace the immutable source hash
+ok 6 - a rehashed forget ledger cannot replace the immutable source hash
+  ---
+  duration_ms: 35.544847
+  type: 'test'
+  ...
+# Subtest: rehashing rewritten source content cannot change its creation history
+ok 7 - rehashing rewritten source content cannot change its creation history
+  ---
+  duration_ms: 35.183468
+  type: 'test'
+  ...
+# Subtest: saved recall receipts alone cannot establish native provider delivery
+ok 8 - saved recall receipts alone cannot establish native provider delivery
+  ---
+  duration_ms: 34.009518
+  type: 'test'
+  ...
+# Subtest: consistent foreign recall bytes and receipts cannot cross worker ownership
+ok 9 - consistent foreign recall bytes and receipts cannot cross worker ownership
+  ---
+  duration_ms: 37.159694
+  type: 'test'
+  ...
+# Subtest: the inspector rejects a foreign parent revision
+ok 10 - the inspector rejects a foreign parent revision
+  ---
+  duration_ms: 30.099399
+  type: 'test'
+  ...
+# Subtest: the inspector rejects foreign check identity
+ok 11 - the inspector rejects foreign check identity
+  ---
+  duration_ms: 28.921039
+  type: 'test'
+  ...
+# Subtest: the inspector rejects stale artifact approval
+ok 12 - the inspector rejects stale artifact approval
+  ---
+  duration_ms: 27.912008
+  type: 'test'
+  ...
+# Subtest: the inspector rejects a foreign tree champion
+ok 13 - the inspector rejects a foreign tree champion
+  ---
+  duration_ms: 35.041504
+  type: 'test'
+  ...
+# Subtest: champion selection cannot precede the completed evidence board
+ok 14 - champion selection cannot precede the completed evidence board
+  ---
+  duration_ms: 28.657151
+  type: 'test'
+  ...
+# Subtest: an independent replay hash change invalidates exported champion evidence
+ok 15 - an independent replay hash change invalidates exported champion evidence
+  ---
+  duration_ms: 38.874201
+  type: 'test'
+  ...
+# Subtest: a stale actual verifier approval cannot borrow the current report ACCEPT
+ok 16 - a stale actual verifier approval cannot borrow the current report ACCEPT
+  ---
+  duration_ms: 25.87494
+  type: 'test'
+  ...
+# Subtest: the selected verifier must actually receive the current revision prompt
+ok 17 - the selected verifier must actually receive the current revision prompt
+  ---
+  duration_ms: 32.400069
+  type: 'test'
+  ...
+# Subtest: four terminal events cannot substitute a duplicated branch identity
+ok 18 - four terminal events cannot substitute a duplicated branch identity
+  ---
+  duration_ms: 25.46773
+  type: 'test'
+  ...
+# Subtest: the actual selection event must identify the recorded champion
+ok 19 - the actual selection event must identify the recorded champion
+  ---
+  duration_ms: 31.667579
+  type: 'test'
+  ...
+# Subtest: a private authored note cannot survive a missing authoring receipt
+ok 20 - a private authored note cannot survive a missing authoring receipt
+  ---
+  duration_ms: 26.668225
+  type: 'test'
+  ...
+# Subtest: a rehashed authoring receipt cannot replace its source hash
+ok 21 - a rehashed authoring receipt cannot replace its source hash
+  ---
+  duration_ms: 33.488428
+  type: 'test'
+  ...
+# Subtest: a rehashed current note cannot borrow completed artifact authority
+ok 22 - a rehashed current note cannot borrow completed artifact authority
+  ---
+  duration_ms: 34.77052
+  type: 'test'
+  ...
+# Subtest: rewritten creation and receipts cannot change actual native remember content
+not ok 23 - rewritten creation and receipts cannot change actual native remember content
+  ---
+  duration_ms: 28.498635
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/check-worker-remember-run.test.mjs:295:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /Expected values to be strictly equal/. Input:
+    
+    'AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n' +
+      '+ actual - expected\n' +
+      '\n' +
+      '  {\n' +
+      "+   content: 'Part6diagnosticreference: This unverified private note exists only to exercise native save, recall and retirement.'\n" +
+      "-   content: 'Part6diagnosticreference: This unverified private note exists only to exercise native save, recall and retirement. Tampered remembered text.'\n" +
+      '  }\n'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    generatedMessage: true
+    actual:
+      content: 'Part6diagnosticreference: This unverified private note exists only to exercise native save, recall and retirement.'
+    expected:
+      content: 'Part6diagnosticreference: This unverified private note exists only to exercise native save, recall and retirement. Tampered remembered text.'
+    operator: 'deepStrictEqual'
+    diff: 'simple'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+    +   content: 'Part6diagnosticreference: This unverified private note exists only to exercise native save, recall and retirement.'
+    -   content: 'Part6diagnosticreference: This unverified private note exists only to exercise native save, recall and retirement. Tampered remembered text.'
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    content: 'Part6diagnosticreference: This unverified private note exists only to exercise native save, recall and retirement. Tampered remembered text.'
+  actual:
+    content: 'Part6diagnosticreference: This unverified private note exists only to exercise native save, recall and retirement.'
+  operator: 'deepStrictEqual'
+  stack: |-
+    inspectWorkerRememberRun (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/check-worker-remember-run.mjs:403:14)
+    async waitForActual (node:assert:644:5)
+    async Function.rejects (node:assert:767:25)
+    async rejectsCopy (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/check-worker-remember-run.test.mjs:61:5)
+    async TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/check-worker-remember-run.test.mjs:296:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  operator: 'rejects'
+  stack: |-
+    async rejectsCopy (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/check-worker-remember-run.test.mjs:61:5)
+    async TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/check-worker-remember-run.test.mjs:296:3)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: consistent source hashes cannot give an authored note foreign worker scope
+ok 24 - consistent source hashes cannot give an authored note foreign worker scope
+  ---
+  duration_ms: 35.904363
+  type: 'test'
+  ...
+# Subtest: a manual note cannot become a verified promotion source
+ok 25 - a manual note cannot become a verified promotion source
+  ---
+  duration_ms: 28.805821
+  type: 'test'
+  ...
+# Subtest: remember wire arguments require a real native SDK callback start
+ok 26 - remember wire arguments require a real native SDK callback start
+  ---
+  duration_ms: 36.173753
+  type: 'test'
+  ...
+# Subtest: a committed receipt cannot borrow an errored remember result
+ok 27 - a committed receipt cannot borrow an errored remember result
+  ---
+  duration_ms: 27.821384
+  type: 'test'
+  ...
+# Subtest: a committed remember receipt requires successful later provider delivery
+ok 28 - a committed remember receipt requires successful later provider delivery
+  ---
+  duration_ms: 37.318343
+  type: 'test'
+  ...
+# Subtest: the verifier cannot receive private authored note data in an otherwise exact review prompt
+ok 29 - the verifier cannot receive private authored note data in an otherwise exact review prompt
+  ---
+  duration_ms: 35.375244
+  type: 'test'
+  ...
+# Subtest: the planner cannot receive private authored note data in controller context
+ok 30 - the planner cannot receive private authored note data in controller context
+  ---
+  duration_ms: 28.231428
+  type: 'test'
+  ...
+1..30
+# tests 30
+# suites 0
+# pass 29
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1038.47417

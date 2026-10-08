@@ -1,0 +1,10 @@
+The `merge_intervals` function uses a divide and conquer approach to merge overlapping and adjacent closed intervals.
+
+1. **Sorting**: The input is first sorted by the start point. This ensures that any intervals that can be merged are adjacent in the list.
+2. **Divide**: The `_divide_and_conquer` function splits the sorted list into two halves until it reaches a base case of a single or zero interval.
+3. **Conquer (Merge)**:
+   - The `_merge_two_lists` function merges two sorted lists of intervals.
+   - It iterates through both lists, maintaining a "current" interval.
+   - If the next interval's start is less than or equal to the current interval's end (handling overlap and adjacency), they are merged by updating the current end to the maximum of the two ends.
+   - Otherwise, the current interval is appended to the result, and a new current interval is started.
+4. **Complexity**: Sorting takes O(N log N), and the recursive merging process also takes O(N log N), resulting in an overall time complexity of O(N log N).

@@ -1,0 +1,96 @@
+TAP version 13
+# Subtest: retry 1 preserves actual mismatched native tags through callback, record, receipt and model delivery
+not ok 1 - retry 1 preserves actual mismatched native tags through callback, record, receipt and model delivery
+  ---
+  duration_ms: 11.987558
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/check-worker-tags-retry-evidence.test.mjs:50:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        'Part8TagOnlyProbe',
+    +   ' boundary label "]'
+    -   ' boundary label \\"]'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'Part8TagOnlyProbe'
+    1: ' boundary label \\"]'
+  actual:
+    0: 'Part8TagOnlyProbe'
+    1: ' boundary label "]'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/check-worker-tags-retry-evidence.test.mjs:54:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: retry 1 has no tagged lifecycle and cannot borrow its independent B champion's acceptance
+ok 2 - retry 1 has no tagged lifecycle and cannot borrow its independent B champion's acceptance
+  ---
+  duration_ms: 17.747714
+  type: 'test'
+  ...
+# Subtest: retry 2 preserves actual mismatched native tags through callback, record, receipt and model delivery
+not ok 3 - retry 2 preserves actual mismatched native tags through callback, record, receipt and model delivery
+  ---
+  duration_ms: 7.105794
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/check-worker-tags-retry-evidence.test.mjs:50:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      [
+        'Part8TagOnlyProbe',
+    +   ' boundary label "]'
+    -   ' boundary label \\"]'
+      ]
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    0: 'Part8TagOnlyProbe'
+    1: ' boundary label \\"]'
+  actual:
+    0: 'Part8TagOnlyProbe'
+    1: ' boundary label "]'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/check-worker-tags-retry-evidence.test.mjs:54:12)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: retry 2 has no tagged lifecycle and cannot borrow its independent B champion's acceptance
+ok 4 - retry 2 has no tagged lifecycle and cannot borrow its independent B champion's acceptance
+  ---
+  duration_ms: 11.141111
+  type: 'test'
+  ...
+# Subtest: simple-tags is correct requested argument-generation wire evidence without native execution
+ok 5 - simple-tags is correct requested argument-generation wire evidence without native execution
+  ---
+  duration_ms: 0.959054
+  type: 'test'
+  ...
+# Subtest: single-tag is correct requested argument-generation wire evidence without native execution
+ok 6 - single-tag is correct requested argument-generation wire evidence without native execution
+  ---
+  duration_ms: 0.728229
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 4
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 54.66157

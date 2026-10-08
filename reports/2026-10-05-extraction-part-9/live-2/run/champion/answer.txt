@@ -1,0 +1,9 @@
+The `merge_intervals` function implements an iterative approach to merge overlapping and adjacent intervals:
+
+1. **Empty Input**: If the input list is empty, it returns an empty list immediately.
+2. **Sorting**: It creates a new list of the input intervals sorted by their start points. This ensures that potential overlapping or adjacent intervals are adjacent in the list, without mutating the original input.
+3. **Merging Logic**:
+   - It iterates through the sorted intervals.
+   - If the `merged` list is empty or the current interval starts after the end of the last merged interval (no overlap or adjacency), the current interval is added as a new entry in `merged`.
+   - If the current interval starts before or equal to the end of the last merged interval, they overlap or are adjacent. The end of the last merged interval is updated to the maximum of its current end and the end of the current interval.
+4. **Output**: Finally, it converts the merged intervals into tuples and returns them as a list.

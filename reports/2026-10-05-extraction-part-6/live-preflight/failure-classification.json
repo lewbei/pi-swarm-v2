@@ -1,0 +1,68 @@
+{
+  "acceptance": "PASS",
+  "sourceSha256": "30b1e86e3f31e7c4038fa0dcafcf95e7077395ea410668acddc1a195a97d2bb5",
+  "measuredAttempts": 13,
+  "successfulAttempts": 11,
+  "failedAttempts": 2,
+  "totalMeasuredTokens": 106707,
+  "failedAttemptsRemainIncludedInUsage": true,
+  "failures": [
+    {
+      "classification": "safely handled external model failure",
+      "criterion": "Worker completion requires nonempty assistant text; the failed attempt did not satisfy that criterion.",
+      "revisionUid": "T1/B1",
+      "failedAttemptNumber": 1,
+      "failedTrace": "T1-B-B1-worker-003.json",
+      "failedSdkStatus": "EMPTY_REPLY",
+      "providerResponseStatus": 200,
+      "sdkStopReason": "stop",
+      "sdkFinalText": "",
+      "wireText": "",
+      "wireTextSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "failedAttemptNativeToolCalls": 0,
+      "failedAttemptMeasuredTokens": 1908,
+      "recoveryAttemptNumber": 2,
+      "recoveryTrace": "T1-B-B1-worker-006.json",
+      "recoverySdkStatus": "SUCCEEDED",
+      "freshChecks": "PASS 116/116",
+      "freshVerifierDecision": "ACCEPT",
+      "artifactSha256": "9f1836b555e5eebda376b584d7b3cb517b541030d5c3d8e8667d60fe72949e03",
+      "unresolved": false
+    },
+    {
+      "classification": "safely handled external model failure",
+      "criterion": "Worker completion requires nonempty assistant text; the failed attempt did not satisfy that criterion.",
+      "revisionUid": "T1/D1",
+      "failedAttemptNumber": 1,
+      "failedTrace": "T1-D-D1-worker-005.json",
+      "failedSdkStatus": "EMPTY_REPLY",
+      "providerResponseStatus": 200,
+      "sdkStopReason": "stop",
+      "sdkFinalText": "",
+      "wireText": "",
+      "wireTextSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "failedAttemptNativeToolCalls": 2,
+      "failedAttemptMeasuredTokens": 6892,
+      "recoveryAttemptNumber": 2,
+      "recoveryTrace": "T1-D-D1-worker-008.json",
+      "recoverySdkStatus": "SUCCEEDED",
+      "freshChecks": "PASS 116/116",
+      "freshVerifierDecision": "ACCEPT",
+      "artifactSha256": "69dd90403b4409a9801a24da8bb586ca6e0a3b8e7dff0d0b876783b9e17585ef",
+      "unresolved": false
+    }
+  ],
+  "inspectorDevelopmentCorrections": [
+    {
+      "classification": "environment restriction",
+      "evidence": "inspection-first.txt",
+      "observed": "Default sandbox blocked child Node scoreboard; reproduced empty subprocess output and spawnSync EPERM. Same retained evidence passed the authorized escalated inspector without helper or runtime changes."
+    },
+    {
+      "classification": "tamper-test construction error",
+      "redEvidence": "inspector-tests-escalated-red.txt",
+      "observed": "Removing a native start changed the complete tool-call count before the isolated callback-start assertion. Copied report count now changes consistently so the dedicated native-start guard is directly tested.",
+      "greenEvidence": "inspector-tests-green.txt"
+    }
+  ]
+}

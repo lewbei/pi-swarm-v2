@@ -1,0 +1,10 @@
+The implementation of `merge_intervals` follows a functional programming paradigm using the following principles:
+
+1. **Immutability**: The input `intervals` list is never mutated. We use `sorted()` which returns a new list. The `reducer` function returns new lists via concatenation (`acc[:-1] + [new_merged]` or `acc + [tuple(current)]`) instead of in-place modification.
+2. **Functional Reduction**: Instead of an imperative loop, we use `functools.reduce` to transform the sorted list of intervals into a merged list.
+3. **Sorting**: By sorting intervals by their start point first, we ensure that we only need to compare the current interval with the last one added to the accumulator.
+4. **Logic**:
+   - If the current interval's start is less than or equal to the last merged interval's end, they overlap or touch. We create a new merged interval with the start of the last and the maximum end of both.
+   - If there is no overlap, we simply append the current interval as a tuple to the accumulator.
+
+The output is a list of tuples, sorted by start time, as required.

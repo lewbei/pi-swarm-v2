@@ -1,0 +1,14 @@
+# Implementation Details
+
+The `merge_intervals` function takes a list of closed intervals and returns a list of merged overlapping or adjacent intervals.
+
+## Logic
+1. **Sorting**: The input intervals are first sorted by their start points. This ensures that any overlapping or adjacent intervals are adjacent in the sorted list.
+2. **Merging**: We iterate through the sorted intervals and maintain a `merged` list.
+   - If `merged` is empty or the current interval's start is greater than the end of the last interval in `merged`, there is no overlap. We append the current interval to `merged`.
+   - If the current interval's start is less than or equal to the end of the last interval in `merged`, they overlap or are adjacent. We update the end of the last merged interval to be the maximum of its current end and the current interval's end.
+3. **Output**: The final merged intervals are returned as tuples.
+
+## Complexity Analysis
+- **Time Complexity**: $O(N \log N)$, where $N$ is the number of intervals. This is dominated by the sorting step. The subsequent linear scan takes $O(N)$ time.
+- **Space Complexity**: $O(N)$. In the worst case (where no intervals overlap), we store all $N$ intervals in the result list.

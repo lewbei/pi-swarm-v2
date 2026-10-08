@@ -1,0 +1,44 @@
+{
+  "scope": "Supporting inspector only; synthetic unit fixture is not a hosted run",
+  "red": {
+    "command": "node tests/check-worker-tags-scope.test.mjs",
+    "exitCode": 1,
+    "tests": 1,
+    "pass": 0,
+    "fail": 1,
+    "output": "inspector-scope-red.txt",
+    "cause": "Global exact authored-tag expectation rejected valid unrelated own note tags."
+  },
+  "green": [
+    {
+      "command": "node tests/check-worker-tags-scope.test.mjs",
+      "tests": 8,
+      "pass": 8,
+      "fail": 0,
+      "output": "inspector-scope-controls-green.txt"
+    },
+    {
+      "command": "node tests/diagnostics/check-worker-remember-run.test.mjs",
+      "tests": 30,
+      "pass": 30,
+      "fail": 0,
+      "output": "historical-inspector-30-green.txt"
+    },
+    {
+      "command": "node tests/check-worker-tags-run.test.mjs",
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "output": "old-part8-negative-3-green.txt"
+    }
+  ],
+  "execution": "Escalated local Node subprocess permission, no network/provider calls",
+  "api": "inspectWorkerRememberRun(evidenceDir, sourceDir, expectedAuthoredTags=[], canaryMemoryId?)",
+  "correction": "Optional target selects current A2 remember/1 for exact literals and lifecycle; default and explicit third-array retain historical global expectations. Unrelated notes still bind their own schema/native args, immutable record/receipt, own scope and successful result delivery.",
+  "wrapper": "Targets runId/T1/A2/remember/1 and requires exactly one linked transition, exact frozen body/tags/query and actual tagged schema.",
+  "sha256": {
+    "tests/diagnostics/check-worker-remember-run.mjs": "398c5b6d4e6f2dd54c75214f15b939a39000f2bcb947c6b33a95710eb1534816",
+    "tests/diagnostics/check-worker-tags-run.mjs": "3f2d8ba14bb5856782572b93070756b937c84c63ab74f6ffbb6fca67c4cf3014",
+    "tests/check-worker-tags-scope.test.mjs": "e5b63c3eccb51075e1a56f87010c760ae5323fda887bf5c8904e790b22c423a6"
+  }
+}

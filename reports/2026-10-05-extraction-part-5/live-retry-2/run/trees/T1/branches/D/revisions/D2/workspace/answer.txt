@@ -1,0 +1,12 @@
+The implementation of merge_intervals uses an optimized generator-based approach to maintain memory efficiency.
+
+1. Sorting: The algorithm first creates a copy of the input intervals sorted by their start points. This ensures that we only need to process the intervals linearly and avoids mutating the original input.
+2. Generator Logic: An inner generator function `generator()` iterates through the sorted intervals.
+   - It initializes with the first interval.
+   - For each subsequent interval, it checks if the start point is less than or equal to the current interval's end point.
+   - If they overlap (or touch), it updates the current end point to be the maximum of the current end and the new interval's end.
+   - If they do not overlap, the current interval is yielded as a tuple, and the tracker is updated to the new interval.
+   - After the loop, the final tracked interval is yielded.
+3. Conversion: The `merge_intervals` function calls the generator and converts its output into a list of tuples, satisfying the requirement.
+
+This approach has a time complexity of O(N log N) due to sorting and a space complexity of O(N) for the sorted copy and the result.

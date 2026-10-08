@@ -1,0 +1,9 @@
+The `merge_intervals` function uses a recursive divide and conquer strategy to merge overlapping intervals.
+
+1. Sorting: The input intervals are first sorted by their start points. This ensures that we only need to compare adjacent intervals.
+2. Recursion: The `recursive_merge` helper function splits the sorted list into two halves until it reaches the base case (a list with one interval).
+3. Merging:
+   - The `merge_two` function combines two sorted lists of intervals.
+   - First, it merges the two sorted lists into a single sorted list of intervals.
+   - Then, it iterates through this merged list, merging intervals that overlap (where start is less than or equal to the current interval's end).
+4. This approach maintains a time complexity of O(N log N) due to the sorting and the divide and conquer structure, and a space complexity of O(N) for the recursion stack and auxiliary lists.

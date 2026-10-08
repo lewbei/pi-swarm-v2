@@ -1,0 +1,43 @@
+TAP version 13
+# Subtest: native Pi SDK recall returns only authorized own info and episode with a controller receipt
+not ok 1 - native Pi SDK recall returns only authorized own info and episode with a controller receipt
+  ---
+  duration_ms: 164.209221
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/worker-recall-sdk.test.mjs:131:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + Set(0) {}
+    - Set(2) {
+    -   '3b149bf9-58b9-4d32-894f-ebbd00ea2bca/T3/A1/episode',
+    -   '3b149bf9-58b9-4d32-894f-ebbd00ea2bca/T3/A1/info'
+    - }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/worker-recall-sdk.test.mjs:139:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: native Pi SDK rejects model-supplied worker authority before the recall callback
+ok 2 - native Pi SDK rejects model-supplied worker authority before the recall callback
+  ---
+  duration_ms: 13.834432
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 758.958305

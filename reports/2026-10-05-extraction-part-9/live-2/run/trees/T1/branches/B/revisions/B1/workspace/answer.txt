@@ -1,0 +1,15 @@
+The merge_intervals function follows these steps:
+
+1. Base Case: If the input list is empty, it returns an empty list.
+2. Sorting: It sorts the intervals by their start points. This ensures that we only need to compare each interval with the last successfully merged interval.
+3. Merging:
+   - It iterates through the sorted intervals.
+   - If the merged list is empty, or the current interval's start is greater than the end of the last merged interval, there is no overlap. A new interval is added to merged.
+   - If the current interval's start is less than or equal to the end of the last merged interval, they overlap or touch. The end of the last merged interval is updated to the maximum of its current end and the new interval's end.
+4. Formatting: Finally, it converts the internal lists into tuples as required. 
+
+This approach correctly handles:
+- Zero-width intervals (where start == end).
+- Nested intervals (by using `max(prev_end, end)`).
+- Negative coordinates (handled by sorting and comparison).
+- Adjacent intervals (where `start == prev_end`).

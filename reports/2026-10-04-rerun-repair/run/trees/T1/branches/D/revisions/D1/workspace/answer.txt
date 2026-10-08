@@ -1,0 +1,12 @@
+The `merge_intervals` implementation follows a sorting-based approach to handle overlapping and touching intervals..
+
+### Handling Edge Cases:
+1. **Complex Overlaps**: By sorting intervals by their start points, we ensure that any interval that could potentially merge with the previous one is adjacent to it in our iteration. We then use `max(last_end, end)` to handle nested or partial overlaps.
+2. **Zero-Width Intervals**: Intervals like `[1, 1]` are treated naturally. If they fall within an existing interval (e.g., `[0, 2]` and `[1, 1]`), they are absorbed via the `max` check. If they are standalone, they are merged correctly.
+3. **Deeply Nested Structures**: If an interval is completely contained within another (e.g., `[1, 10]` and `[2, 5]`), the `max(last_end, end)` logic ensures the outer boundary (10) is preserved, effectively discarding the inner interval.
+4. **Touching Intervals**: The requirement specifies that intervals sharing an endpoint (e.g., `[1, 2]` and `[2, 4]`) should merge. The condition `start <= last_end` correctly identifies this, as `2 <= 2` is true.
+5. **Negative Endpoints**: The logic relies on standard integer comparison, so negative coordinates are handled correctly.
+
+### Complexity:
+- **Time Complexity**: O(N log N) due to the sorting step, where N is the number of intervals.
+- **Space Complexity**: O(N) to store the result.

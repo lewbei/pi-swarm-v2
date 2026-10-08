@@ -1,0 +1,33 @@
+--- frozen/summarize.py
++++ summarize-final.py
+@@ -21,6 +21,13 @@
+ def native_text(attempt):
+     return ''.join(c.get('choices', [{}])[0].get('delta', {}).get('content') or ''
+                    for r in attempt['requests'] for c in r['chunks'] if c.get('choices'))
++
++def aggregate_usage(attempts):
++    available = [a['usage']['tokens'] for a in attempts if a['usage']['tokens'] is not None]
++    complete = len(available) == len(attempts)
++    return {'tokens': sum(available) if complete else None,
++            'availableTokenSubtotal': sum(a['usage']['measuredPositiveTokenSubtotal'] or 0 for a in attempts),
++            'tokenReason': None if complete else 'Not all attempts have native usage'}
+ 
+ def main():
+     frozen = read(FOLDER/'frozen.json')
+@@ -85,15 +92,13 @@
+                           'candidateDecisions':[r['candidate'] for r in rs],
+                           'reviewDecisions':[r['review']['decision'] for r in rs],
+                           'uniqueFinalTexts':len(set(raws))})
+-    available=[a['usage']['tokens'] for a in attempts if a['usage']['tokens'] is not None]
+     start=read(FOLDER/'live/started.json')['startedAt']
+     wall=(datetime.datetime.fromisoformat(done['finishedAt'].replace('Z','+00:00'))-
+           datetime.datetime.fromisoformat(start.replace('Z','+00:00'))).total_seconds()*1000
+     result={'status':'MECHANICAL_LIVE_COMPLETE','rows':rows,'current':count('current'),'candidate':count('candidate'),
+             'variation':variation,'initialReviews':24,'recoveries':done['recoveryReviews'],'attempts':len(attempts),
+             'failedAttempts':sum(a['status']!='COMPLETED' for a in attempts),
+-            'tokens':sum(available) if len(available)==len(attempts) else None,
+-            'availableTokenSubtotal':sum(available),'tokenReason':None if len(available)==len(attempts) else 'Not all attempts have native usage',
++            **aggregate_usage(attempts),
+             'providerInvocations':sum(a['usage']['providerInvocations'] for a in attempts),
+             'httpRequests':None,'httpReason':'SDK stream invocations do not measure HTTP retries',
+             'elapsedMs':round(wall),'sumAttemptElapsedMs':sum(a['elapsedMs'] for a in attempts),

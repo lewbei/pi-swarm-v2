@@ -1,0 +1,4233 @@
+{
+  "schemaVersion": 2,
+  "worldSchemaVersion": 1,
+  "explorationActionSchemaVersion": 1,
+  "explorationPolicy": {
+    "schemaVersion": 1,
+    "id": "fixed-four-branch-v1",
+    "revision": 0,
+    "definition": {
+      "branchCount": 4,
+      "concurrentBranches": 4,
+      "maxTrees": 1,
+      "maxExpansions": 3,
+      "maxStagnantExpansions": 1,
+      "progressHistoryStates": 8,
+      "assignments": "one frozen planner assignment per branch per tree",
+      "revisionMode": "independent own-parent revisions",
+      "selection": "compare terminal PASS + ACCEPT candidates on task fit, robustness, efficiency and clarity; allow ties; preserve verified candidates when comparison is undecided",
+      "finalization": "wait for all four branches to terminate",
+      "limitsApplied": "after current revision evaluation",
+      "stopping": [
+        "verified champion",
+        "verified candidates with champion undecided",
+        "maximum trees",
+        "repeated tree outcome",
+        "one review-only tree without checks",
+        "planning or shared infrastructure failure",
+        "trusted-check snapshot change"
+      ]
+    },
+    "sha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863"
+  },
+  "policyImprovement": {
+    "schemaVersion": 1,
+    "enabled": false
+  },
+  "policyEvaluations": [],
+  "policyUpdates": [],
+  "runtimeSha256": "1dc88df47589abc56ccf112618d2ef2f5cbddacd7c6214c891277638d250c384",
+  "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+  "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+  "memorySchemaVersion": 1,
+  "memoryRecords": [
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+      "contentSha256": "1752ff6e44160a3f3714d0d53dd987dea87093f5bcc4f260d6c4f884a2f253b0",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A1",
+        "revisionUid": "T1/A1",
+        "parentRevisionId": "A0",
+        "parentRevisionUid": "T1/A0",
+        "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:31.570Z",
+      "updatedAt": "2026-10-07T07:29:31.570Z",
+      "recordSha256": "6f8f73c0cfc1bf33c6110c7e0bdc3243347cdd36699446febd7e8a5deec13b37"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "contentSha256": "76411ecbd0500510ee55c8ae8a543b0506c991e0570edfd36c609a6e75490178",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A1",
+        "revisionUid": "T1/A1",
+        "parentRevisionId": "A0",
+        "parentRevisionUid": "T1/A0",
+        "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:31.570Z",
+      "updatedAt": "2026-10-07T07:29:31.570Z",
+      "recordSha256": "b3b84460afef5900c2a7080ab09b56e2b626d33efed632cdcae9f1729fc4b62f"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+      "contentSha256": "1752ff6e44160a3f3714d0d53dd987dea87093f5bcc4f260d6c4f884a2f253b0",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "B",
+        "revisionId": "B1",
+        "revisionUid": "T1/B1",
+        "parentRevisionId": "B0",
+        "parentRevisionUid": "T1/B0",
+        "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:31.643Z",
+      "updatedAt": "2026-10-07T07:29:31.643Z",
+      "recordSha256": "63da22e2e981ca7e30439efc797fec44a292fa444cf8e081f032106f8d314207"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "contentSha256": "76411ecbd0500510ee55c8ae8a543b0506c991e0570edfd36c609a6e75490178",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "B",
+        "revisionId": "B1",
+        "revisionUid": "T1/B1",
+        "parentRevisionId": "B0",
+        "parentRevisionUid": "T1/B0",
+        "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:31.643Z",
+      "updatedAt": "2026-10-07T07:29:31.643Z",
+      "recordSha256": "d0bbe36be20bf791f7f18c067d5c8e02a0966b770f3d3e17ffd6387eae21f940"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C1/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+      "contentSha256": "1752ff6e44160a3f3714d0d53dd987dea87093f5bcc4f260d6c4f884a2f253b0",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "C",
+        "revisionId": "C1",
+        "revisionUid": "T1/C1",
+        "parentRevisionId": "C0",
+        "parentRevisionUid": "T1/C0",
+        "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:31.684Z",
+      "updatedAt": "2026-10-07T07:29:31.684Z",
+      "recordSha256": "867d1bdf8ae064021d48c8ab6a6456053b8bb3a7ad232ad17a5fe921b700f3ca"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C1/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "contentSha256": "76411ecbd0500510ee55c8ae8a543b0506c991e0570edfd36c609a6e75490178",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "C",
+        "revisionId": "C1",
+        "revisionUid": "T1/C1",
+        "parentRevisionId": "C0",
+        "parentRevisionUid": "T1/C0",
+        "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:31.684Z",
+      "updatedAt": "2026-10-07T07:29:31.684Z",
+      "recordSha256": "77a9a527fb8f0077f45554b1388c624ed4edb53834c2c652a0cdad1eae2ddc56"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D1/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+      "contentSha256": "1752ff6e44160a3f3714d0d53dd987dea87093f5bcc4f260d6c4f884a2f253b0",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "D",
+        "revisionId": "D1",
+        "revisionUid": "T1/D1",
+        "parentRevisionId": "D0",
+        "parentRevisionUid": "T1/D0",
+        "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:31.687Z",
+      "updatedAt": "2026-10-07T07:29:31.687Z",
+      "recordSha256": "d09c2ca5e4d8a9430a6dafa48e09ad4c6467a6513f915420dfd52df81f9ea5b3"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D1/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "contentSha256": "76411ecbd0500510ee55c8ae8a543b0506c991e0570edfd36c609a6e75490178",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "D",
+        "revisionId": "D1",
+        "revisionUid": "T1/D1",
+        "parentRevisionId": "D0",
+        "parentRevisionUid": "T1/D0",
+        "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:31.687Z",
+      "updatedAt": "2026-10-07T07:29:31.687Z",
+      "recordSha256": "0ff5a6141f7428bd05323cf8152d9a8b4f1965eeebed0b240e1a327c3b794f72"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A2/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+      "contentSha256": "1752ff6e44160a3f3714d0d53dd987dea87093f5bcc4f260d6c4f884a2f253b0",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A2",
+        "revisionUid": "T1/A2",
+        "parentRevisionId": "A1",
+        "parentRevisionUid": "T1/A1",
+        "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:32.314Z",
+      "updatedAt": "2026-10-07T07:29:32.314Z",
+      "recordSha256": "648f7d2e90ac33e05f29277ee7a7bbc92d8c88212061593c68cde41dab699ae8"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A2/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "contentSha256": "76411ecbd0500510ee55c8ae8a543b0506c991e0570edfd36c609a6e75490178",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "A",
+        "revisionId": "A2",
+        "revisionUid": "T1/A2",
+        "parentRevisionId": "A1",
+        "parentRevisionUid": "T1/A1",
+        "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:32.314Z",
+      "updatedAt": "2026-10-07T07:29:32.314Z",
+      "recordSha256": "1c6e5830b611da5e6a5065fc77abbf45660f84553095b2f6eb83dc291bc35564"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B2/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+      "contentSha256": "1752ff6e44160a3f3714d0d53dd987dea87093f5bcc4f260d6c4f884a2f253b0",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "B",
+        "revisionId": "B2",
+        "revisionUid": "T1/B2",
+        "parentRevisionId": "B1",
+        "parentRevisionUid": "T1/B1",
+        "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:32.367Z",
+      "updatedAt": "2026-10-07T07:29:32.367Z",
+      "recordSha256": "414736b93596971fca80db8132e257449933a6bf2bd408f0d3ed989a89dc5b0b"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B2/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "contentSha256": "76411ecbd0500510ee55c8ae8a543b0506c991e0570edfd36c609a6e75490178",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "B",
+        "revisionId": "B2",
+        "revisionUid": "T1/B2",
+        "parentRevisionId": "B1",
+        "parentRevisionUid": "T1/B1",
+        "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:32.367Z",
+      "updatedAt": "2026-10-07T07:29:32.367Z",
+      "recordSha256": "608bcb63d7585416049e5eaae828fa0ca6e1fc71499c0de5038c1cd6c089b6cd"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C2/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+      "contentSha256": "1752ff6e44160a3f3714d0d53dd987dea87093f5bcc4f260d6c4f884a2f253b0",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "C",
+        "revisionId": "C2",
+        "revisionUid": "T1/C2",
+        "parentRevisionId": "C1",
+        "parentRevisionUid": "T1/C1",
+        "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:32.510Z",
+      "updatedAt": "2026-10-07T07:29:32.510Z",
+      "recordSha256": "95744a994d2245cf17cf9a7945ab79689b7e96b726d3c3aaace485e54a3039b5"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C2/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "contentSha256": "76411ecbd0500510ee55c8ae8a543b0506c991e0570edfd36c609a6e75490178",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "C",
+        "revisionId": "C2",
+        "revisionUid": "T1/C2",
+        "parentRevisionId": "C1",
+        "parentRevisionUid": "T1/C1",
+        "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:32.510Z",
+      "updatedAt": "2026-10-07T07:29:32.510Z",
+      "recordSha256": "ae7890bfee8acdc35bfe4f1a199fd816724a28cfff30b983dc27e513cdf19c5e"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D2/info",
+      "type": "info",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+      "contentSha256": "1752ff6e44160a3f3714d0d53dd987dea87093f5bcc4f260d6c4f884a2f253b0",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D",
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "D",
+        "revisionId": "D2",
+        "revisionUid": "T1/D2",
+        "parentRevisionId": "D1",
+        "parentRevisionUid": "T1/D1",
+        "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:32.525Z",
+      "updatedAt": "2026-10-07T07:29:32.525Z",
+      "recordSha256": "ba69068e8284e816fa8ead7d85b0183aff2746bf3baddb47bc2a3c585406727d"
+    },
+    {
+      "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D2/episode",
+      "type": "episode",
+      "scope": {
+        "kind": "worker",
+        "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D"
+      },
+      "sourceTaskId": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "content": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "contentSha256": "76411ecbd0500510ee55c8ae8a543b0506c991e0570edfd36c609a6e75490178",
+      "trust": "unverified",
+      "lifecycle": "active",
+      "createdByWorkerId": null,
+      "supersedesMemoryId": null,
+      "tags": [],
+      "provenance": {
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "branchId": "D",
+        "revisionId": "D2",
+        "revisionUid": "T1/D2",
+        "parentRevisionId": "D1",
+        "parentRevisionUid": "T1/D1",
+        "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+        "checkEvidenceSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0"
+      },
+      "createdAt": "2026-10-07T07:29:32.525Z",
+      "updatedAt": "2026-10-07T07:29:32.525Z",
+      "recordSha256": "1a6d4cc815fc138979484a66dc7dbc66db65cf3e3bb273f95a776b260e16c767"
+    }
+  ],
+  "memoryForgetSchemaVersion": 1,
+  "memoryForgets": [],
+  "memoryRememberSchemaVersion": 1,
+  "status": "NO_VERIFIED_CHAMPION",
+  "startedAt": "2026-10-07T07:29:30.677Z",
+  "finishedAt": "2026-10-07T07:29:32.575Z",
+  "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/tests/fixtures/planner-guidance/workspace",
+  "task": "GUIDANCE DISCOVERY TASK. Implement task.md.",
+  "provider": "mock",
+  "model": "mock",
+  "verifierScope": "isolated supplied checks, then a separate read-only Pi verifier for each exact revision",
+  "workspaceCopies": "not an OS security boundary",
+  "check": {
+    "image": "python:3.11-slim",
+    "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+    "command": [
+      "python",
+      "/checks/check.py"
+    ],
+    "files": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/checks",
+    "sha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+    "timeoutMs": 20000
+  },
+  "trees": [
+    {
+      "id": "T1",
+      "index": 1,
+      "status": "COMPLETED_NO_CHAMPION",
+      "startedAt": "2026-10-07T07:29:30.744Z",
+      "finishedAt": "2026-10-07T07:29:32.547Z",
+      "plannerCalls": 1,
+      "plannerAttempts": [
+        {
+          "label": "T1 planner",
+          "number": 1,
+          "startedAt": "2026-10-07T07:29:30.748Z",
+          "finishedAt": "2026-10-07T07:29:30.772Z",
+          "status": "SUCCEEDED",
+          "elapsedMs": 24,
+          "toolCalls": 0,
+          "usage": {
+            "tokens": {
+              "input": 10,
+              "output": 5,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "reasoning": null,
+              "total": 15,
+              "measuredSubtotal": 15,
+              "completeness": "complete",
+              "reason": null
+            },
+            "costUsd": null,
+            "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+          },
+          "error": null,
+          "request": {
+            "scope": "session.prompt input",
+            "promptSha256": "3712da826fe340ac80d2b39aebcc76a46fe02d26ddfc9ad5030a02b0a273e979",
+            "promptBytes": 840,
+            "cwd": "/tmp/pi-swarm-sWi8lV/baseline",
+            "tools": [
+              "read",
+              "grep",
+              "find",
+              "ls"
+            ],
+            "configuredProvider": "mock",
+            "configuredModel": "mock",
+            "configuredThinking": null,
+            "promptSubmitted": true,
+            "providerMessages": "not captured"
+          },
+          "provider": "mock",
+          "model": "mock",
+          "api": "mock-events"
+        }
+      ],
+      "plannerRepairAttempts": [],
+      "plan": {
+        "summary": "Controlled guidance assignment fixture.",
+        "assignments": [
+          {
+            "branch": 1,
+            "strategy": "baseline-A",
+            "instruction": "Implement the original task.",
+            "focus": [
+              "strict boundaries",
+              "duplicates",
+              "input preservation"
+            ]
+          },
+          {
+            "branch": 2,
+            "strategy": "baseline-A",
+            "instruction": "Implement the original task.",
+            "focus": [
+              "strict boundaries",
+              "duplicates",
+              "input preservation"
+            ]
+          },
+          {
+            "branch": 3,
+            "strategy": "baseline-A",
+            "instruction": "Implement the original task.",
+            "focus": [
+              "strict boundaries",
+              "duplicates",
+              "input preservation"
+            ]
+          },
+          {
+            "branch": 4,
+            "strategy": "baseline-A",
+            "instruction": "Implement the original task.",
+            "focus": [
+              "strict boundaries",
+              "duplicates",
+              "input preservation"
+            ]
+          }
+        ]
+      },
+      "memoryReceipt": {
+        "promptRole": "planner",
+        "querySha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+        "eligibleMemoryIds": [],
+        "suppliedIds": [],
+        "suppliedVerifiedIds": [],
+        "suppliedDiagnosticIds": [],
+        "omitted": [],
+        "omittedByLimit": [],
+        "omittedByBudget": [],
+        "contextUtf8Bytes": 0,
+        "promptSectionSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "authorizationOmitted": [],
+        "privateMemoryOmitted": [],
+        "priorOutcomeCount": 0,
+        "priorOutcomeOmitted": [],
+        "scope": "run-local; exact task hash, source revision, artifact, and checks are recorded"
+      },
+      "branches": [
+        {
+          "id": "A",
+          "treeId": "T1",
+          "assignment": {
+            "branch": 1,
+            "strategy": "baseline-A",
+            "instruction": "Implement the original task.",
+            "focus": [
+              "strict boundaries",
+              "duplicates",
+              "input preservation"
+            ]
+          },
+          "status": "STAGNATED",
+          "startedAt": "2026-10-07T07:29:30.783Z",
+          "finishedAt": "2026-10-07T07:29:32.326Z",
+          "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A",
+          "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+          "seed": {
+            "id": "A0",
+            "uid": "T1/A0",
+            "parentRevisionId": null,
+            "workspace": "/tmp/pi-swarm-sWi8lV/baseline",
+            "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "status": "UNCHANGED_ORIGINAL_BASELINE"
+          },
+          "revisions": [
+            {
+              "explorationActionId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/1",
+              "id": "A1",
+              "uid": "T1/A1",
+              "treeId": "T1",
+              "branchId": "A",
+              "revisionIndex": 1,
+              "parentRevisionId": "A0",
+              "parentRevisionUid": "T1/A0",
+              "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/A/revisions/A1/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-07T07:29:30.787Z",
+              "finishedAt": "2026-10-07T07:29:31.570Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+              "workerAttempts": [
+                {
+                  "label": "T1/A/A1 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:30.795Z",
+                  "finishedAt": "2026-10-07T07:29:30.800Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 5,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "e9c15ad3c15cf7b8c99b02495387eda529f85b15f5de34a13d769eaa2ac5474d",
+                    "promptBytes": 1943,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/A/revisions/A1/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "fileCount": 3,
+                "bytes": 491,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "FAIL",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check.py"
+                ],
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "exitCode": 1,
+                "stdout": "",
+                "stderr": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "durationMs": 745,
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "A",
+                  "revisionId": "A1"
+                },
+                "sourceArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: REJECT\nTREE: T1\nBRANCH: A\nREVISION: A1\nARTIFACT_SHA256: 2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc\nEVIDENCE: Exact current artifact and executable checks reviewed.\nBLOCKER: Executable task requirements fail.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "A",
+                  "revisionId": "A1"
+                },
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "decision": "REJECT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/A/A1 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/A/A1 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:31.563Z",
+                  "finishedAt": "2026-10-07T07:29:31.567Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 4,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "676aae81a297be105d203f86f3319e3d9284d3564bbc7f78bc4501e274810272",
+                    "promptBytes": 4872,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/A/revisions/A1/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "REJECT",
+                "treeId": "T1",
+                "branchId": "A",
+                "revisionId": "A1",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "evidence": [
+                  "Exact current artifact and executable checks reviewed."
+                ],
+                "blockers": [
+                  "Executable task requirements fail."
+                ]
+              },
+              "status": "REJECTED",
+              "acceptanceStatus": "REJECTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [],
+                "privateMemoryOmitted": [],
+                "suppliedRevisionDiagnosis": null,
+                "error": null,
+                "suppliedRevisionId": "A0",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "B",
+                  "C",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+              "privateMemoryIds": [
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/info",
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/episode"
+              ],
+              "privateDiagnosticMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/episode"
+            },
+            {
+              "explorationActionId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/2",
+              "id": "A2",
+              "uid": "T1/A2",
+              "treeId": "T1",
+              "branchId": "A",
+              "revisionIndex": 2,
+              "parentRevisionId": "A1",
+              "parentRevisionUid": "T1/A1",
+              "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/A/revisions/A2/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-07T07:29:31.579Z",
+              "finishedAt": "2026-10-07T07:29:32.314Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+              "workerAttempts": [
+                {
+                  "label": "T1/A/A2 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:31.585Z",
+                  "finishedAt": "2026-10-07T07:29:31.589Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 4,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "33189cf543d12af77fd4b9b6f7712d2ba34c0f7f95e63fa98b2e65c25aa9f1b0",
+                    "promptBytes": 2194,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/A/revisions/A2/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "fileCount": 3,
+                "bytes": 491,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "FAIL",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check.py"
+                ],
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "exitCode": 1,
+                "stdout": "",
+                "stderr": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "durationMs": 707,
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "A",
+                  "revisionId": "A2"
+                },
+                "sourceArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: REJECT\nTREE: T1\nBRANCH: A\nREVISION: A2\nARTIFACT_SHA256: 2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc\nEVIDENCE: Exact current artifact and executable checks reviewed.\nBLOCKER: Executable task requirements fail.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "A",
+                  "revisionId": "A2"
+                },
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "decision": "REJECT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/A/A2 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/A/A2 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:32.306Z",
+                  "finishedAt": "2026-10-07T07:29:32.311Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 5,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "7e8b51cec347b3e13d58f752fd81e622d22edc347f85d30e6c9b0f52db79125c",
+                    "promptBytes": 3566,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/A/revisions/A2/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "REJECT",
+                "treeId": "T1",
+                "branchId": "A",
+                "revisionId": "A2",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "evidence": [
+                  "Exact current artifact and executable checks reviewed."
+                ],
+                "blockers": [
+                  "Executable task requirements fail."
+                ]
+              },
+              "status": "REJECTED",
+              "acceptanceStatus": "REJECTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [
+                  "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/episode"
+                ],
+                "privateMemoryOmitted": [
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/info",
+                    "reason": "private_info_not_requested"
+                  }
+                ],
+                "suppliedRevisionDiagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "suppliedRevisionId": "A1",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "B",
+                  "C",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+              "privateMemoryIds": [
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A2/info",
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A2/episode"
+              ],
+              "privateDiagnosticMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A2/episode"
+            }
+          ],
+          "terminalRevisionId": "A2",
+          "reason": "repeated_controller_observed_problem_state",
+          "progressHistory": [
+            "{\"checks\":\"FAIL\",\"exitCode\":1,\"decision\":\"REJECT\",\"workerFailed\":false,\"verifierFailed\":false}",
+            "{\"checks\":\"FAIL\",\"exitCode\":1,\"decision\":\"REJECT\",\"workerFailed\":false,\"verifierFailed\":false}"
+          ],
+          "memoryReceipt": {
+            "suppliedMemoryIds": [],
+            "omittedMemoryIds": [],
+            "siblingBranchesOmitted": [
+              "B",
+              "C",
+              "D"
+            ]
+          },
+          "explorationReservation": null,
+          "stagnantExpansionCount": 1,
+          "explorationStopId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/6"
+        },
+        {
+          "id": "B",
+          "treeId": "T1",
+          "assignment": {
+            "branch": 2,
+            "strategy": "baseline-A",
+            "instruction": "Implement the original task.",
+            "focus": [
+              "strict boundaries",
+              "duplicates",
+              "input preservation"
+            ]
+          },
+          "status": "STAGNATED",
+          "startedAt": "2026-10-07T07:29:30.783Z",
+          "finishedAt": "2026-10-07T07:29:32.378Z",
+          "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B",
+          "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+          "seed": {
+            "id": "B0",
+            "uid": "T1/B0",
+            "parentRevisionId": null,
+            "workspace": "/tmp/pi-swarm-sWi8lV/baseline",
+            "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "status": "UNCHANGED_ORIGINAL_BASELINE"
+          },
+          "revisions": [
+            {
+              "explorationActionId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/1",
+              "id": "B1",
+              "uid": "T1/B1",
+              "treeId": "T1",
+              "branchId": "B",
+              "revisionIndex": 1,
+              "parentRevisionId": "B0",
+              "parentRevisionUid": "T1/B0",
+              "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/B/revisions/B1/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-07T07:29:30.788Z",
+              "finishedAt": "2026-10-07T07:29:31.643Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+              "workerAttempts": [
+                {
+                  "label": "T1/B/B1 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:30.798Z",
+                  "finishedAt": "2026-10-07T07:29:30.808Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 10,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "bdbbf7e634c1d8f03eef615f2b6b416e3c6ef38d14c9aad172b2623e0e95f3d3",
+                    "promptBytes": 1943,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/B/revisions/B1/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "fileCount": 3,
+                "bytes": 491,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "FAIL",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check.py"
+                ],
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "exitCode": 1,
+                "stdout": "",
+                "stderr": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "durationMs": 817,
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "B",
+                  "revisionId": "B1"
+                },
+                "sourceArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: REJECT\nTREE: T1\nBRANCH: B\nREVISION: B1\nARTIFACT_SHA256: 2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc\nEVIDENCE: Exact current artifact and executable checks reviewed.\nBLOCKER: Executable task requirements fail.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "B",
+                  "revisionId": "B1"
+                },
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "decision": "REJECT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/B/B1 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/B/B1 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:31.637Z",
+                  "finishedAt": "2026-10-07T07:29:31.641Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 4,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "6edf7a7df5b2da456accd57d27ad5a37441ce33c324896abdecbd0d8becc4c59",
+                    "promptBytes": 4872,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/B/revisions/B1/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "REJECT",
+                "treeId": "T1",
+                "branchId": "B",
+                "revisionId": "B1",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "evidence": [
+                  "Exact current artifact and executable checks reviewed."
+                ],
+                "blockers": [
+                  "Executable task requirements fail."
+                ]
+              },
+              "status": "REJECTED",
+              "acceptanceStatus": "REJECTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [],
+                "privateMemoryOmitted": [],
+                "suppliedRevisionDiagnosis": null,
+                "error": null,
+                "suppliedRevisionId": "B0",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "A",
+                  "C",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+              "privateMemoryIds": [
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/info",
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/episode"
+              ],
+              "privateDiagnosticMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/episode"
+            },
+            {
+              "explorationActionId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/3",
+              "id": "B2",
+              "uid": "T1/B2",
+              "treeId": "T1",
+              "branchId": "B",
+              "revisionIndex": 2,
+              "parentRevisionId": "B1",
+              "parentRevisionUid": "T1/B1",
+              "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/B/revisions/B2/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-07T07:29:31.650Z",
+              "finishedAt": "2026-10-07T07:29:32.367Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+              "workerAttempts": [
+                {
+                  "label": "T1/B/B2 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:31.655Z",
+                  "finishedAt": "2026-10-07T07:29:31.659Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 4,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "dc2f7b4059b0362d359e9c42a3eb9d6218aef51880f9db15f0aa7b8e4d5adb17",
+                    "promptBytes": 2194,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/B/revisions/B2/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "fileCount": 3,
+                "bytes": 491,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "FAIL",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check.py"
+                ],
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "exitCode": 1,
+                "stdout": "",
+                "stderr": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "durationMs": 693,
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "B",
+                  "revisionId": "B2"
+                },
+                "sourceArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: REJECT\nTREE: T1\nBRANCH: B\nREVISION: B2\nARTIFACT_SHA256: 2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc\nEVIDENCE: Exact current artifact and executable checks reviewed.\nBLOCKER: Executable task requirements fail.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "B",
+                  "revisionId": "B2"
+                },
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "decision": "REJECT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/B/B2 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/B/B2 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:32.359Z",
+                  "finishedAt": "2026-10-07T07:29:32.364Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 5,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "4e847ab25d28c2607d33eaeb0a94ce95d24d25c692565a24f35309a70c14c959",
+                    "promptBytes": 3566,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/B/revisions/B2/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "REJECT",
+                "treeId": "T1",
+                "branchId": "B",
+                "revisionId": "B2",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "evidence": [
+                  "Exact current artifact and executable checks reviewed."
+                ],
+                "blockers": [
+                  "Executable task requirements fail."
+                ]
+              },
+              "status": "REJECTED",
+              "acceptanceStatus": "REJECTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [
+                  "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/episode"
+                ],
+                "privateMemoryOmitted": [
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/info",
+                    "reason": "private_info_not_requested"
+                  }
+                ],
+                "suppliedRevisionDiagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "suppliedRevisionId": "B1",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "A",
+                  "C",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+              "privateMemoryIds": [
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B2/info",
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B2/episode"
+              ],
+              "privateDiagnosticMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B2/episode"
+            }
+          ],
+          "terminalRevisionId": "B2",
+          "reason": "repeated_controller_observed_problem_state",
+          "progressHistory": [
+            "{\"checks\":\"FAIL\",\"exitCode\":1,\"decision\":\"REJECT\",\"workerFailed\":false,\"verifierFailed\":false}",
+            "{\"checks\":\"FAIL\",\"exitCode\":1,\"decision\":\"REJECT\",\"workerFailed\":false,\"verifierFailed\":false}"
+          ],
+          "memoryReceipt": {
+            "suppliedMemoryIds": [],
+            "omittedMemoryIds": [],
+            "siblingBranchesOmitted": [
+              "A",
+              "C",
+              "D"
+            ]
+          },
+          "explorationReservation": null,
+          "stagnantExpansionCount": 1,
+          "explorationStopId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/7"
+        },
+        {
+          "id": "C",
+          "treeId": "T1",
+          "assignment": {
+            "branch": 3,
+            "strategy": "baseline-A",
+            "instruction": "Implement the original task.",
+            "focus": [
+              "strict boundaries",
+              "duplicates",
+              "input preservation"
+            ]
+          },
+          "status": "STAGNATED",
+          "startedAt": "2026-10-07T07:29:30.783Z",
+          "finishedAt": "2026-10-07T07:29:32.526Z",
+          "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C",
+          "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+          "seed": {
+            "id": "C0",
+            "uid": "T1/C0",
+            "parentRevisionId": null,
+            "workspace": "/tmp/pi-swarm-sWi8lV/baseline",
+            "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "status": "UNCHANGED_ORIGINAL_BASELINE"
+          },
+          "revisions": [
+            {
+              "explorationActionId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/1",
+              "id": "C1",
+              "uid": "T1/C1",
+              "treeId": "T1",
+              "branchId": "C",
+              "revisionIndex": 1,
+              "parentRevisionId": "C0",
+              "parentRevisionUid": "T1/C0",
+              "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/C/revisions/C1/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-07T07:29:30.788Z",
+              "finishedAt": "2026-10-07T07:29:31.684Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+              "workerAttempts": [
+                {
+                  "label": "T1/C/C1 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:30.799Z",
+                  "finishedAt": "2026-10-07T07:29:30.808Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 9,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "1af13115b5f721b08fe39554d9e9c6a8c60346b63fd43c3df0fa4217339f17df",
+                    "promptBytes": 1943,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/C/revisions/C1/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "fileCount": 3,
+                "bytes": 491,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "FAIL",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check.py"
+                ],
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "exitCode": 1,
+                "stdout": "",
+                "stderr": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "durationMs": 850,
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "C",
+                  "revisionId": "C1"
+                },
+                "sourceArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: REJECT\nTREE: T1\nBRANCH: C\nREVISION: C1\nARTIFACT_SHA256: 2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc\nEVIDENCE: Exact current artifact and executable checks reviewed.\nBLOCKER: Executable task requirements fail.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "C",
+                  "revisionId": "C1"
+                },
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "decision": "REJECT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/C/C1 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/C/C1 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:31.671Z",
+                  "finishedAt": "2026-10-07T07:29:31.677Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 6,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "22c1836dfcd400c737674f9c0b919279dde070c024bc0819a28421ac6e7962f3",
+                    "promptBytes": 4872,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/C/revisions/C1/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "REJECT",
+                "treeId": "T1",
+                "branchId": "C",
+                "revisionId": "C1",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "evidence": [
+                  "Exact current artifact and executable checks reviewed."
+                ],
+                "blockers": [
+                  "Executable task requirements fail."
+                ]
+              },
+              "status": "REJECTED",
+              "acceptanceStatus": "REJECTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [],
+                "privateMemoryOmitted": [],
+                "suppliedRevisionDiagnosis": null,
+                "error": null,
+                "suppliedRevisionId": "C0",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "A",
+                  "B",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+              "privateMemoryIds": [
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C1/info",
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C1/episode"
+              ],
+              "privateDiagnosticMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C1/episode"
+            },
+            {
+              "explorationActionId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/4",
+              "id": "C2",
+              "uid": "T1/C2",
+              "treeId": "T1",
+              "branchId": "C",
+              "revisionIndex": 2,
+              "parentRevisionId": "C1",
+              "parentRevisionUid": "T1/C1",
+              "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/C/revisions/C2/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-07T07:29:31.694Z",
+              "finishedAt": "2026-10-07T07:29:32.510Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+              "workerAttempts": [
+                {
+                  "label": "T1/C/C2 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:31.707Z",
+                  "finishedAt": "2026-10-07T07:29:31.711Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 4,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "5d4021d81060f45db7c269049db9792039a65ef95418f34a650790a1a4869c5e",
+                    "promptBytes": 2194,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/C/revisions/C2/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "fileCount": 3,
+                "bytes": 491,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "FAIL",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check.py"
+                ],
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "exitCode": 1,
+                "stdout": "",
+                "stderr": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "durationMs": 776,
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "C",
+                  "revisionId": "C2"
+                },
+                "sourceArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: REJECT\nTREE: T1\nBRANCH: C\nREVISION: C2\nARTIFACT_SHA256: 2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc\nEVIDENCE: Exact current artifact and executable checks reviewed.\nBLOCKER: Executable task requirements fail.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "C",
+                  "revisionId": "C2"
+                },
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "decision": "REJECT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/C/C2 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/C/C2 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:32.496Z",
+                  "finishedAt": "2026-10-07T07:29:32.501Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 5,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "5b3502f6a4fe13af21432874bdf15ab3523d5c0706861e1ee3ead2ac027a3961",
+                    "promptBytes": 3566,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/C/revisions/C2/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "REJECT",
+                "treeId": "T1",
+                "branchId": "C",
+                "revisionId": "C2",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "evidence": [
+                  "Exact current artifact and executable checks reviewed."
+                ],
+                "blockers": [
+                  "Executable task requirements fail."
+                ]
+              },
+              "status": "REJECTED",
+              "acceptanceStatus": "REJECTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [
+                  "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C1/episode"
+                ],
+                "privateMemoryOmitted": [
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C1/info",
+                    "reason": "private_info_not_requested"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D1/episode",
+                    "reason": "foreign_branch"
+                  }
+                ],
+                "suppliedRevisionDiagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "suppliedRevisionId": "C1",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "A",
+                  "B",
+                  "D"
+                ]
+              },
+              "diagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+              "privateMemoryIds": [
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C2/info",
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C2/episode"
+              ],
+              "privateDiagnosticMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C2/episode"
+            }
+          ],
+          "terminalRevisionId": "C2",
+          "reason": "repeated_controller_observed_problem_state",
+          "progressHistory": [
+            "{\"checks\":\"FAIL\",\"exitCode\":1,\"decision\":\"REJECT\",\"workerFailed\":false,\"verifierFailed\":false}",
+            "{\"checks\":\"FAIL\",\"exitCode\":1,\"decision\":\"REJECT\",\"workerFailed\":false,\"verifierFailed\":false}"
+          ],
+          "memoryReceipt": {
+            "suppliedMemoryIds": [],
+            "omittedMemoryIds": [],
+            "siblingBranchesOmitted": [
+              "A",
+              "B",
+              "D"
+            ]
+          },
+          "explorationReservation": null,
+          "stagnantExpansionCount": 1,
+          "explorationStopId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/8"
+        },
+        {
+          "id": "D",
+          "treeId": "T1",
+          "assignment": {
+            "branch": 4,
+            "strategy": "baseline-A",
+            "instruction": "Implement the original task.",
+            "focus": [
+              "strict boundaries",
+              "duplicates",
+              "input preservation"
+            ]
+          },
+          "status": "STAGNATED",
+          "startedAt": "2026-10-07T07:29:30.783Z",
+          "finishedAt": "2026-10-07T07:29:32.537Z",
+          "workerId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D",
+          "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+          "seed": {
+            "id": "D0",
+            "uid": "T1/D0",
+            "parentRevisionId": null,
+            "workspace": "/tmp/pi-swarm-sWi8lV/baseline",
+            "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "status": "UNCHANGED_ORIGINAL_BASELINE"
+          },
+          "revisions": [
+            {
+              "explorationActionId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/1",
+              "id": "D1",
+              "uid": "T1/D1",
+              "treeId": "T1",
+              "branchId": "D",
+              "revisionIndex": 1,
+              "parentRevisionId": "D0",
+              "parentRevisionUid": "T1/D0",
+              "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/D/revisions/D1/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-07T07:29:30.789Z",
+              "finishedAt": "2026-10-07T07:29:31.687Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+              "workerAttempts": [
+                {
+                  "label": "T1/D/D1 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:30.800Z",
+                  "finishedAt": "2026-10-07T07:29:30.809Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 9,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "2943696ded6a130800dc527b4adce2a740589e9dcf5586a68ae899eec2b6dae1",
+                    "promptBytes": 1943,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/D/revisions/D1/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "fileCount": 3,
+                "bytes": 491,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "FAIL",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check.py"
+                ],
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "exitCode": 1,
+                "stdout": "",
+                "stderr": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "durationMs": 849,
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "D",
+                  "revisionId": "D1"
+                },
+                "sourceArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: REJECT\nTREE: T1\nBRANCH: D\nREVISION: D1\nARTIFACT_SHA256: 2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc\nEVIDENCE: Exact current artifact and executable checks reviewed.\nBLOCKER: Executable task requirements fail.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "D",
+                  "revisionId": "D1"
+                },
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "decision": "REJECT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/D/D1 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/D/D1 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:31.676Z",
+                  "finishedAt": "2026-10-07T07:29:31.682Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 6,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "593fd93c83961e0a7d85453ab8e6ea86556066f9ab4b276c4db839c94c17e5b8",
+                    "promptBytes": 4872,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/D/revisions/D1/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "REJECT",
+                "treeId": "T1",
+                "branchId": "D",
+                "revisionId": "D1",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "evidence": [
+                  "Exact current artifact and executable checks reviewed."
+                ],
+                "blockers": [
+                  "Executable task requirements fail."
+                ]
+              },
+              "status": "REJECTED",
+              "acceptanceStatus": "REJECTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [],
+                "privateMemoryOmitted": [],
+                "suppliedRevisionDiagnosis": null,
+                "error": null,
+                "suppliedRevisionId": "D0",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "A",
+                  "B",
+                  "C"
+                ]
+              },
+              "diagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+              "privateMemoryIds": [
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D1/info",
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D1/episode"
+              ],
+              "privateDiagnosticMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D1/episode"
+            },
+            {
+              "explorationActionId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/5",
+              "id": "D2",
+              "uid": "T1/D2",
+              "treeId": "T1",
+              "branchId": "D",
+              "revisionIndex": 2,
+              "parentRevisionId": "D1",
+              "parentRevisionUid": "T1/D1",
+              "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/D/revisions/D2/workspace",
+              "workspaceContinuityVerified": true,
+              "startedAt": "2026-10-07T07:29:31.702Z",
+              "finishedAt": "2026-10-07T07:29:32.525Z",
+              "workerStatus": "SUCCEEDED",
+              "workerSummary": "Implementation written; executable checks and the independent reviewer determine acceptance.",
+              "workerAttempts": [
+                {
+                  "label": "T1/D/D2 worker",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:31.713Z",
+                  "finishedAt": "2026-10-07T07:29:31.720Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 7,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "b807c8eb5156bed4d88fef9f5d4e9c2c77621fe50370dc01a02ce034adbf6060",
+                    "promptBytes": 2194,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/D/revisions/D2/workspace",
+                    "tools": [
+                      "read",
+                      "write",
+                      "edit",
+                      "memory_recall",
+                      "memory_forget",
+                      "memory_remember"
+                    ],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "memoryRecalls": [],
+              "memoryRemembers": [],
+              "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+              "reviewArtifactSnapshot": {
+                "complete": true,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "fileCount": 3,
+                "bytes": 491,
+                "omittedFiles": [],
+                "omittedCount": 0
+              },
+              "checks": {
+                "status": "FAIL",
+                "imageId": "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+                "command": [
+                  "python",
+                  "/checks/check.py"
+                ],
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "exitCode": 1,
+                "stdout": "",
+                "stderr": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "durationMs": 778,
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "D",
+                  "revisionId": "D2"
+                },
+                "sourceArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+              },
+              "verifierStatus": "SUCCEEDED",
+              "verifier": "DECISION: REJECT\nTREE: T1\nBRANCH: D\nREVISION: D2\nARTIFACT_SHA256: 2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc\nEVIDENCE: Exact current artifact and executable checks reviewed.\nBLOCKER: Executable task requirements fail.\nEND_REVIEW",
+              "verifierRecord": {
+                "identity": {
+                  "treeId": "T1",
+                  "branchId": "D",
+                  "revisionId": "D2"
+                },
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "reviewSnapshotComplete": true,
+                "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+                "decision": "REJECT",
+                "status": "SUCCEEDED",
+                "attemptLabels": [
+                  "T1/D/D2 verifier"
+                ]
+              },
+              "verifierAttempts": [
+                {
+                  "label": "T1/D/D2 verifier",
+                  "number": 1,
+                  "startedAt": "2026-10-07T07:29:32.508Z",
+                  "finishedAt": "2026-10-07T07:29:32.515Z",
+                  "status": "SUCCEEDED",
+                  "elapsedMs": 7,
+                  "toolCalls": 0,
+                  "usage": {
+                    "tokens": {
+                      "input": 10,
+                      "output": 5,
+                      "cacheRead": 0,
+                      "cacheWrite": 0,
+                      "reasoning": null,
+                      "total": 15,
+                      "measuredSubtotal": 15,
+                      "completeness": "complete",
+                      "reason": null
+                    },
+                    "costUsd": null,
+                    "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+                  },
+                  "error": null,
+                  "request": {
+                    "scope": "session.prompt input",
+                    "promptSha256": "424162c6314c084b5f640caeda0e88aebf416128e780fdddb3ff3903f483edf2",
+                    "promptBytes": 3566,
+                    "cwd": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/branches/D/revisions/D2/workspace",
+                    "tools": [],
+                    "configuredProvider": "mock",
+                    "configuredModel": "mock",
+                    "configuredThinking": null,
+                    "promptSubmitted": true,
+                    "providerMessages": "not captured"
+                  },
+                  "provider": "mock",
+                  "model": "mock",
+                  "api": "mock-events"
+                }
+              ],
+              "verdict": {
+                "decision": "REJECT",
+                "treeId": "T1",
+                "branchId": "D",
+                "revisionId": "D2",
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "evidence": [
+                  "Exact current artifact and executable checks reviewed."
+                ],
+                "blockers": [
+                  "Executable task requirements fail."
+                ]
+              },
+              "status": "REJECTED",
+              "acceptanceStatus": "REJECTED",
+              "error": null,
+              "memoryReceipt": {
+                "promptRole": "worker",
+                "suppliedPrivateMemoryIds": [
+                  "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D1/episode"
+                ],
+                "privateMemoryOmitted": [
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C1/info",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C1/episode",
+                    "reason": "foreign_branch"
+                  },
+                  {
+                    "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D1/info",
+                    "reason": "private_info_not_requested"
+                  }
+                ],
+                "suppliedRevisionDiagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+                "error": null,
+                "suppliedRevisionId": "D1",
+                "sharedMemorySuppliedIds": [],
+                "sharedMemoryOmittedIds": [],
+                "siblingHistoriesOmitted": [
+                  "A",
+                  "B",
+                  "C"
+                ]
+              },
+              "diagnosis": "VERIFIER REJECT:\nBLOCKER: Executable task requirements fail.\n\nCHECKS FAIL:\nTraceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+              "privateMemoryIds": [
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D2/info",
+                "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D2/episode"
+              ],
+              "privateDiagnosticMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D2/episode"
+            }
+          ],
+          "terminalRevisionId": "D2",
+          "reason": "repeated_controller_observed_problem_state",
+          "progressHistory": [
+            "{\"checks\":\"FAIL\",\"exitCode\":1,\"decision\":\"REJECT\",\"workerFailed\":false,\"verifierFailed\":false}",
+            "{\"checks\":\"FAIL\",\"exitCode\":1,\"decision\":\"REJECT\",\"workerFailed\":false,\"verifierFailed\":false}"
+          ],
+          "memoryReceipt": {
+            "suppliedMemoryIds": [],
+            "omittedMemoryIds": [],
+            "siblingBranchesOmitted": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "explorationReservation": null,
+          "stagnantExpansionCount": 1,
+          "explorationStopId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/9"
+        }
+      ],
+      "evidenceBoard": [
+        {
+          "branchId": "A",
+          "branchStatus": "STAGNATED",
+          "terminalRevisionId": "A2",
+          "terminalRevisionUid": "T1/A2",
+          "revisionIds": [
+            "A1",
+            "A2"
+          ],
+          "terminalStatus": "REJECTED",
+          "terminalChecks": {
+            "status": "FAIL",
+            "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "sourceRevisionId": "A2",
+            "verifierTreeId": "T1",
+            "verifierBranchId": "A",
+            "verifierRevisionId": "A2",
+            "verifierArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+          },
+          "terminalDecision": "REJECT"
+        },
+        {
+          "branchId": "B",
+          "branchStatus": "STAGNATED",
+          "terminalRevisionId": "B2",
+          "terminalRevisionUid": "T1/B2",
+          "revisionIds": [
+            "B1",
+            "B2"
+          ],
+          "terminalStatus": "REJECTED",
+          "terminalChecks": {
+            "status": "FAIL",
+            "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "sourceRevisionId": "B2",
+            "verifierTreeId": "T1",
+            "verifierBranchId": "B",
+            "verifierRevisionId": "B2",
+            "verifierArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+          },
+          "terminalDecision": "REJECT"
+        },
+        {
+          "branchId": "C",
+          "branchStatus": "STAGNATED",
+          "terminalRevisionId": "C2",
+          "terminalRevisionUid": "T1/C2",
+          "revisionIds": [
+            "C1",
+            "C2"
+          ],
+          "terminalStatus": "REJECTED",
+          "terminalChecks": {
+            "status": "FAIL",
+            "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "sourceRevisionId": "C2",
+            "verifierTreeId": "T1",
+            "verifierBranchId": "C",
+            "verifierRevisionId": "C2",
+            "verifierArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+          },
+          "terminalDecision": "REJECT"
+        },
+        {
+          "branchId": "D",
+          "branchStatus": "STAGNATED",
+          "terminalRevisionId": "D2",
+          "terminalRevisionUid": "T1/D2",
+          "revisionIds": [
+            "D1",
+            "D2"
+          ],
+          "terminalStatus": "REJECTED",
+          "terminalChecks": {
+            "status": "FAIL",
+            "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "sourceRevisionId": "D2",
+            "verifierTreeId": "T1",
+            "verifierBranchId": "D",
+            "verifierRevisionId": "D2",
+            "verifierArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+          },
+          "terminalDecision": "REJECT"
+        }
+      ],
+      "boardFinalized": true,
+      "champion": null,
+      "explorationPolicy": {
+        "schemaVersion": 1,
+        "id": "fixed-four-branch-v1",
+        "revision": 0,
+        "definition": {
+          "branchCount": 4,
+          "concurrentBranches": 4,
+          "maxTrees": 1,
+          "maxExpansions": 3,
+          "maxStagnantExpansions": 1,
+          "progressHistoryStates": 8,
+          "assignments": "one frozen planner assignment per branch per tree",
+          "revisionMode": "independent own-parent revisions",
+          "selection": "compare terminal PASS + ACCEPT candidates on task fit, robustness, efficiency and clarity; allow ties; preserve verified candidates when comparison is undecided",
+          "finalization": "wait for all four branches to terminate",
+          "limitsApplied": "after current revision evaluation",
+          "stopping": [
+            "verified champion",
+            "verified candidates with champion undecided",
+            "maximum trees",
+            "repeated tree outcome",
+            "one review-only tree without checks",
+            "planning or shared infrastructure failure",
+            "trusted-check snapshot change"
+          ]
+        },
+        "sha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863"
+      },
+      "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+      "explorationActionSchemaVersion": 1,
+      "explorationActions": [
+        {
+          "schemaVersion": 1,
+          "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/1",
+          "sequence": 1,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": null,
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "A0",
+                  "revisionUid": "T1/A0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "B0",
+                  "revisionUid": "T1/B0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "C0",
+                  "revisionUid": "T1/C0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "D0",
+                  "revisionUid": "T1/D0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "2d7635b0fd6ed0d3740ff2ff728857b492ed26d968e10273a353b130b2c984a4"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "observationSha256": "2d7635b0fd6ed0d3740ff2ff728857b492ed26d968e10273a353b130b2c984a4",
+            "type": "BATCH",
+            "targets": [
+              {
+                "branchId": "A",
+                "parentRevisionUid": "T1/A0",
+                "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                "nextRevisionIndex": 1,
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90"
+              },
+              {
+                "branchId": "B",
+                "parentRevisionUid": "T1/B0",
+                "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                "nextRevisionIndex": 1,
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77"
+              },
+              {
+                "branchId": "C",
+                "parentRevisionUid": "T1/C0",
+                "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                "nextRevisionIndex": 1,
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a"
+              },
+              {
+                "branchId": "D",
+                "parentRevisionUid": "T1/D0",
+                "parentArtifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                "nextRevisionIndex": 1,
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041"
+              }
+            ]
+          },
+          "sha256": "b47198a2f069117685c58e9bccec2132ff01de5289c141b5b080c486f338bc13"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/2",
+          "sequence": 2,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "b47198a2f069117685c58e9bccec2132ff01de5289c141b5b080c486f338bc13",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "A1",
+                  "revisionUid": "T1/A1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B0",
+                  "revisionUid": "T1/B0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C0",
+                  "revisionUid": "T1/C0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D0",
+                  "revisionUid": "T1/D0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "8db268296374f64d7bbba46837b791344c3afc1d142172af991940c54c635bad"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "observationSha256": "8db268296374f64d7bbba46837b791344c3afc1d142172af991940c54c635bad",
+            "type": "CONTINUE",
+            "targets": [
+              {
+                "branchId": "A",
+                "parentRevisionUid": "T1/A1",
+                "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "nextRevisionIndex": 2,
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90"
+              }
+            ]
+          },
+          "sha256": "c513909910e21cdc53e2aa4b03b39b9136ba642bcb87711ceea2cdbca35a85d1"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/3",
+          "sequence": 3,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "c513909910e21cdc53e2aa4b03b39b9136ba642bcb87711ceea2cdbca35a85d1",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A1",
+                  "revisionUid": "T1/A1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "B1",
+                  "revisionUid": "T1/B1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C0",
+                  "revisionUid": "T1/C0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D0",
+                  "revisionUid": "T1/D0",
+                  "revisionIndex": 0,
+                  "artifactSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+                  "completed": true,
+                  "checkStatus": null,
+                  "decision": null,
+                  "workerStatus": null,
+                  "verifierStatus": null
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "3adf3225d2b443d40d7cc071ccbf3a1211e0815376988b636ca1e1df3239c47a"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "observationSha256": "3adf3225d2b443d40d7cc071ccbf3a1211e0815376988b636ca1e1df3239c47a",
+            "type": "CONTINUE",
+            "targets": [
+              {
+                "branchId": "B",
+                "parentRevisionUid": "T1/B1",
+                "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "nextRevisionIndex": 2,
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77"
+              }
+            ]
+          },
+          "sha256": "35dff91d875f2c9a594111b1578234003e09e1fa2b09ce550aa8c98faf4d35a3"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/4",
+          "sequence": 4,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "35dff91d875f2c9a594111b1578234003e09e1fa2b09ce550aa8c98faf4d35a3",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A1",
+                  "revisionUid": "T1/A1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B1",
+                  "revisionUid": "T1/B1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "C1",
+                  "revisionUid": "T1/C1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D1",
+                  "revisionUid": "T1/D1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "6bebd260cfd87860867fb3fe8c11f56bbca9d45bce4afa538d34f8fc6e2d977e"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "observationSha256": "6bebd260cfd87860867fb3fe8c11f56bbca9d45bce4afa538d34f8fc6e2d977e",
+            "type": "CONTINUE",
+            "targets": [
+              {
+                "branchId": "C",
+                "parentRevisionUid": "T1/C1",
+                "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "nextRevisionIndex": 2,
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a"
+              }
+            ]
+          },
+          "sha256": "96858f60553e61acd69189faebd8b0b5462fa58089d8f7ac507c96dc8dfe761b"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/5",
+          "sequence": 5,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "96858f60553e61acd69189faebd8b0b5462fa58089d8f7ac507c96dc8dfe761b",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A1",
+                  "revisionUid": "T1/A1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B1",
+                  "revisionUid": "T1/B1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C1",
+                  "revisionUid": "T1/C1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": false,
+                "canContinue": true,
+                "head": {
+                  "revisionId": "D1",
+                  "revisionUid": "T1/D1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "4f28eb6b4fb04a5dcee3166db3046aa03f67574bb14e9cc23dca8a32ca695483"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "observationSha256": "4f28eb6b4fb04a5dcee3166db3046aa03f67574bb14e9cc23dca8a32ca695483",
+            "type": "CONTINUE",
+            "targets": [
+              {
+                "branchId": "D",
+                "parentRevisionUid": "T1/D1",
+                "parentArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "nextRevisionIndex": 2,
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041"
+              }
+            ]
+          },
+          "sha256": "6cad56b9057f56df324ee22cf68393ee8be14aa01bb51913e0cb6c99d840df4b"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/6",
+          "sequence": 6,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "6cad56b9057f56df324ee22cf68393ee8be14aa01bb51913e0cb6c99d840df4b",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+                "status": "STAGNATED",
+                "finished": false,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A2",
+                  "revisionUid": "T1/A2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": true,
+                "stopReason": "repeated_controller_observed_problem_state"
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B1",
+                  "revisionUid": "T1/B1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C1",
+                  "revisionUid": "T1/C1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D1",
+                  "revisionUid": "T1/D1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "6c06c041b1ab7450dab536ef32379a8878d8d7415c3fb83b9a85f51e8f3f0735"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "observationSha256": "6c06c041b1ab7450dab536ef32379a8878d8d7415c3fb83b9a85f51e8f3f0735",
+            "type": "STOP",
+            "scope": "branch",
+            "reason": "repeated_controller_observed_problem_state",
+            "target": {
+              "branchId": "A",
+              "headRevisionUid": "T1/A2",
+              "headArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+            }
+          },
+          "sha256": "1dd1bc082ee3c51d9580716dd45093ca6960e6b9abd6f589f444eba7a3bfc3a5"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/7",
+          "sequence": 7,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "1dd1bc082ee3c51d9580716dd45093ca6960e6b9abd6f589f444eba7a3bfc3a5",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+                "status": "STAGNATED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A2",
+                  "revisionUid": "T1/A2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "repeated_controller_observed_problem_state"
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+                "status": "STAGNATED",
+                "finished": false,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B2",
+                  "revisionUid": "T1/B2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": true,
+                "stopReason": "repeated_controller_observed_problem_state"
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C1",
+                  "revisionUid": "T1/C1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D1",
+                  "revisionUid": "T1/D1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "2bbffc767275bd5a3f33af51c1571b79ebd22f6b6129144eb287bbb72e829559"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "observationSha256": "2bbffc767275bd5a3f33af51c1571b79ebd22f6b6129144eb287bbb72e829559",
+            "type": "STOP",
+            "scope": "branch",
+            "reason": "repeated_controller_observed_problem_state",
+            "target": {
+              "branchId": "B",
+              "headRevisionUid": "T1/B2",
+              "headArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+            }
+          },
+          "sha256": "1da195ce460cde80b6a68db50f2bcb90b56d318b6f354eba5b85c38f3db96011"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/8",
+          "sequence": 8,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "1da195ce460cde80b6a68db50f2bcb90b56d318b6f354eba5b85c38f3db96011",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+                "status": "STAGNATED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A2",
+                  "revisionUid": "T1/A2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "repeated_controller_observed_problem_state"
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+                "status": "STAGNATED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B2",
+                  "revisionUid": "T1/B2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "repeated_controller_observed_problem_state"
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+                "status": "STAGNATED",
+                "finished": false,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C2",
+                  "revisionUid": "T1/C2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": true,
+                "stopReason": "repeated_controller_observed_problem_state"
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+                "status": "ACTIVE",
+                "finished": false,
+                "busy": true,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D1",
+                  "revisionUid": "T1/D1",
+                  "revisionIndex": 1,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": null
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "1ba6080822ed3a6075815c065c63efd1b3cbce3ffb9b2a545345af897fdb5933"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "observationSha256": "1ba6080822ed3a6075815c065c63efd1b3cbce3ffb9b2a545345af897fdb5933",
+            "type": "STOP",
+            "scope": "branch",
+            "reason": "repeated_controller_observed_problem_state",
+            "target": {
+              "branchId": "C",
+              "headRevisionUid": "T1/C2",
+              "headArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+            }
+          },
+          "sha256": "2c06dd6fb7ed3f50df9c3691ac2170e86c50d9fcbc6a04332cc0592990ad34cf"
+        },
+        {
+          "schemaVersion": 1,
+          "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/action/9",
+          "sequence": 9,
+          "stage": "ADMITTED",
+          "previousReceiptSha256": "2c06dd6fb7ed3f50df9c3691ac2170e86c50d9fcbc6a04332cc0592990ad34cf",
+          "observation": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+            "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+            "limits": {
+              "maxTrees": 1,
+              "maxExpansions": 3,
+              "maxStagnantExpansions": 1,
+              "concurrentBranches": 4
+            },
+            "branches": [
+              {
+                "branchId": "A",
+                "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+                "status": "STAGNATED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "A2",
+                  "revisionUid": "T1/A2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "repeated_controller_observed_problem_state"
+              },
+              {
+                "branchId": "B",
+                "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+                "status": "STAGNATED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "B2",
+                  "revisionUid": "T1/B2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "repeated_controller_observed_problem_state"
+              },
+              {
+                "branchId": "C",
+                "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+                "status": "STAGNATED",
+                "finished": true,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "C2",
+                  "revisionUid": "T1/C2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": false,
+                "stopReason": "repeated_controller_observed_problem_state"
+              },
+              {
+                "branchId": "D",
+                "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+                "status": "STAGNATED",
+                "finished": false,
+                "busy": false,
+                "canContinue": false,
+                "head": {
+                  "revisionId": "D2",
+                  "revisionUid": "T1/D2",
+                  "revisionIndex": 2,
+                  "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                  "completed": true,
+                  "checkStatus": "FAIL",
+                  "decision": "REJECT",
+                  "workerStatus": "SUCCEEDED",
+                  "verifierStatus": "SUCCEEDED"
+                },
+                "stopReady": true,
+                "stopReason": "repeated_controller_observed_problem_state"
+              }
+            ],
+            "worldSha256": null,
+            "runStopReason": null,
+            "runStopped": false,
+            "infrastructureFailure": null,
+            "sha256": "408679f85b7640ecb0e4f0dc0b35d4055010c0071a03c649e86e8dd3b454d4dc"
+          },
+          "request": {
+            "schemaVersion": 1,
+            "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+            "treeId": "T1",
+            "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+            "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+            "observationSha256": "408679f85b7640ecb0e4f0dc0b35d4055010c0071a03c649e86e8dd3b454d4dc",
+            "type": "STOP",
+            "scope": "branch",
+            "reason": "repeated_controller_observed_problem_state",
+            "target": {
+              "branchId": "D",
+              "headRevisionUid": "T1/D2",
+              "headArtifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc"
+            }
+          },
+          "sha256": "f3bfb8419f4fe7050b7078d77fef8aba14887318ddf6a32c7573fb586021ce14"
+        }
+      ],
+      "memorySection": "",
+      "plannerResponse": "{\"summary\":\"Controlled guidance assignment fixture.\",\"assignment\":{\"strategy\":\"baseline-A\",\"instruction\":\"Implement the original task.\",\"focus\":[\"strict boundaries\",\"duplicates\",\"input preservation\"]}}",
+      "finalizationStartedAt": "2026-10-07T07:29:32.540Z",
+      "finalizedAt": "2026-10-07T07:29:32.545Z",
+      "comparisonAttempts": [],
+      "comparisonResponses": [],
+      "comparisonInput": {
+        "schemaVersion": 2,
+        "treeId": "T1",
+        "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+        "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+        "task": "GUIDANCE DISCOVERY TASK. Implement task.md.",
+        "candidates": []
+      },
+      "selection": {
+        "schemaVersion": 1,
+        "rule": "compare terminal PASS + ACCEPT candidates on task fit, robustness, efficiency and clarity; allow ties; preserve verified candidates when comparison is undecided",
+        "inputSha256": "24d7b65ec633e5ee53f22a96377b43222ca475566c3db09a8176ff36145c62cd",
+        "kind": "NONE",
+        "topCandidateIds": [],
+        "selectedCandidateId": null,
+        "reason": "No final revision passed the executable and exact-review gates.",
+        "candidates": [],
+        "assessmentAuthority": "controller observation",
+        "sha256": "a9e0b09df3c7181216874cbaa4d5a25b1e610d20a72e0baddb17da26ad67b62c"
+      },
+      "memoryPromotions": [
+        {
+          "branchId": "A",
+          "revisionId": "A2",
+          "sourceMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/A2/info",
+          "memoryId": null,
+          "decision": "SKIPPED",
+          "reason": "branch_not_solved"
+        },
+        {
+          "branchId": "B",
+          "revisionId": "B2",
+          "sourceMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/B2/info",
+          "memoryId": null,
+          "decision": "SKIPPED",
+          "reason": "branch_not_solved"
+        },
+        {
+          "branchId": "C",
+          "revisionId": "C2",
+          "sourceMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/C2/info",
+          "memoryId": null,
+          "decision": "SKIPPED",
+          "reason": "branch_not_solved"
+        },
+        {
+          "branchId": "D",
+          "revisionId": "D2",
+          "sourceMemoryId": "1c9429db-d902-41cc-9a0d-6788811e71e3/T1/D2/info",
+          "memoryId": null,
+          "decision": "SKIPPED",
+          "reason": "branch_not_solved"
+        }
+      ],
+      "worldReceipt": {
+        "schemaVersion": 1,
+        "path": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run/trees/T1/world.json",
+        "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+        "treeId": "T1",
+        "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+        "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+        "payloadSha256": "4642693ac56e83a526145863fd88618609d7c4f95015023356efa1121b142260",
+        "sha256": "403039428102b9d3c164bde3882b47bd11cfe74cf33139a7724e3c4540405b3a"
+      },
+      "progressSignature": "fdaa75eaaefe39d82c8b218fa161b696b9f23301b2e139b87ab126101c70a121"
+    }
+  ],
+  "diagnosticMemory": [
+    {
+      "id": "bd203dec5c68934587c7a72239ce6bb73f5eb20df2ac6933db2ee10195006e88",
+      "kind": "diagnostic_observation",
+      "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "treeId": "T1",
+      "source": {
+        "branchId": "A",
+        "revisionId": "A1"
+      },
+      "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+      "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+      "checkStatus": "FAIL",
+      "exitCode": 1,
+      "summary": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "evidenceSha256": "d6f96d97a0aee43a5d55b5036594bced03849d3845016a086bc0da9862f0b074",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "6704198b189e4755ca868d1857fd796eb50ff6633b3cc65b5908fe184ab6f876",
+      "kind": "diagnostic_observation",
+      "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "treeId": "T1",
+      "source": {
+        "branchId": "A",
+        "revisionId": "A2"
+      },
+      "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+      "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+      "checkStatus": "FAIL",
+      "exitCode": 1,
+      "summary": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "evidenceSha256": "80bc540391e0e68537b8a38d68424d1f511858358574f649634ad995b567bc6b",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "288403434f1c91d6ffb2d71175b5559bd888ee003babf1dde36ffe57474b89f8",
+      "kind": "diagnostic_observation",
+      "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "treeId": "T1",
+      "source": {
+        "branchId": "B",
+        "revisionId": "B1"
+      },
+      "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+      "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+      "checkStatus": "FAIL",
+      "exitCode": 1,
+      "summary": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "evidenceSha256": "1dac9a189df5225ad848d94bfbcdb87a46503c9d4aa75b6ac431088154a3ba72",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "e046738990b9bb3802bcdc705788e050db34c32b4d3966689cb985421ea4a022",
+      "kind": "diagnostic_observation",
+      "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "treeId": "T1",
+      "source": {
+        "branchId": "B",
+        "revisionId": "B2"
+      },
+      "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+      "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+      "checkStatus": "FAIL",
+      "exitCode": 1,
+      "summary": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "evidenceSha256": "3ced07db37edb6f37afc027f348866d17e3b7e3fd33e4b5eeee0f9837059bfe5",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "075defa151b16d7ae37b8251780cd95aff4d91078782c98871df5cbe2c516d18",
+      "kind": "diagnostic_observation",
+      "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "treeId": "T1",
+      "source": {
+        "branchId": "C",
+        "revisionId": "C1"
+      },
+      "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+      "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+      "checkStatus": "FAIL",
+      "exitCode": 1,
+      "summary": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "evidenceSha256": "ef6be2e5f043c159b6fd6cb15696b6d4ee4cf6c4935bfb43c0b1d917bc74e595",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "a6a5b585004af8751455174c800771a516d3fe1fc259f792824d132744ee0077",
+      "kind": "diagnostic_observation",
+      "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "treeId": "T1",
+      "source": {
+        "branchId": "C",
+        "revisionId": "C2"
+      },
+      "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+      "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+      "checkStatus": "FAIL",
+      "exitCode": 1,
+      "summary": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "evidenceSha256": "0ee395991e0e8b2dd1c7d3cc70b261440fb1d2bfd5ca9e6d52fd6e7aab7cec27",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "d888367ceae22725a78286d9d07e8394f0d748b2c4c9e90e81d5c0dd0c4ec029",
+      "kind": "diagnostic_observation",
+      "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "treeId": "T1",
+      "source": {
+        "branchId": "D",
+        "revisionId": "D1"
+      },
+      "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+      "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+      "checkStatus": "FAIL",
+      "exitCode": 1,
+      "summary": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "evidenceSha256": "65ceeb4ac91465a9f7829d5ba50f7c6290160c04b109e53bb6bae695cb31c187",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    },
+    {
+      "id": "0cb102c512584859cc9407a10c552c895a5cb43140495ab9921420e79912f96a",
+      "kind": "diagnostic_observation",
+      "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+      "treeId": "T1",
+      "source": {
+        "branchId": "D",
+        "revisionId": "D2"
+      },
+      "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+      "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+      "checkStatus": "FAIL",
+      "exitCode": 1,
+      "summary": "Traceback (most recent call last):\n  File \"/checks/check.py\", line 23, in <module>\n    assert actual is expected, f\"case {index}: expected {expected}, got {actual}\"\n           ^^^^^^^^^^^^^^^^^^\nAssertionError: case 3: expected True, got False\n",
+      "evidenceSha256": "06f48f2f95e0e26b5f91d32e400e6c90a54d5abf8be4a3647588e8f20ed4c6a9",
+      "scope": "Measured only for this artifact and trusted check snapshot; output is untrusted diagnostic text"
+    }
+  ],
+  "verifiedMemory": [],
+  "config": {
+    "maxTrees": 1,
+    "maxExpansions": 3,
+    "maxStagnantExpansions": 1,
+    "concurrentBranches": 4,
+    "treesSource": "PI_SWARM_MAX_TREES",
+    "selectionRule": "compare terminal PASS + ACCEPT candidates on task fit, robustness, efficiency and clarity; allow ties; preserve verified candidates when comparison is undecided",
+    "nvidiaNimFree": true
+  },
+  "usage": {
+    "measuredAttempts": 17,
+    "successfulAttempts": 17,
+    "toolCalls": 0,
+    "toolCallMeasurement": "complete",
+    "tokens": {
+      "input": 170,
+      "output": 85,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "reasoning": null,
+      "total": 255,
+      "measuredSubtotal": 255,
+      "completeness": "complete",
+      "reason": null
+    },
+    "providerModels": [
+      {
+        "provider": "mock",
+        "model": "mock",
+        "api": "mock-events"
+      }
+    ],
+    "costUsd": null,
+    "costSource": null,
+    "costReason": "provider pricing metadata was incomplete or zero-valued; zero is not treated as measured free usage"
+  },
+  "coordinator": {
+    "currentTreeId": "T1",
+    "maxTrees": 1,
+    "maxExpansions": 3,
+    "maxStagnantExpansions": 1,
+    "concurrentBranches": 4,
+    "stage": "tree_finalization",
+    "stopReason": "maximum_trees_reached",
+    "explorationActions": [
+      {
+        "schemaVersion": 1,
+        "id": "1c9429db-d902-41cc-9a0d-6788811e71e3/run/action/1",
+        "sequence": 1,
+        "stage": "ADMITTED",
+        "previousReceiptSha256": null,
+        "observation": {
+          "schemaVersion": 1,
+          "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+          "treeId": "T1",
+          "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+          "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+          "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945",
+          "checksSha256": "02ecb456ad94c81f136f15dbb40bcf73e79759ebcb21cd0e71ab06832e4714a0",
+          "limits": {
+            "maxTrees": 1,
+            "maxExpansions": 3,
+            "maxStagnantExpansions": 1,
+            "concurrentBranches": 4
+          },
+          "branches": [
+            {
+              "branchId": "A",
+              "assignmentSha256": "bdea3979a45a3cd087d5946a4063aabbc14e4173091649e944b0cf4ee1b2ba90",
+              "status": "STAGNATED",
+              "finished": true,
+              "busy": false,
+              "canContinue": false,
+              "head": {
+                "revisionId": "A2",
+                "revisionUid": "T1/A2",
+                "revisionIndex": 2,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "completed": true,
+                "checkStatus": "FAIL",
+                "decision": "REJECT",
+                "workerStatus": "SUCCEEDED",
+                "verifierStatus": "SUCCEEDED"
+              },
+              "stopReady": false,
+              "stopReason": "repeated_controller_observed_problem_state"
+            },
+            {
+              "branchId": "B",
+              "assignmentSha256": "3b48af4f4caa2e5b84e9f0ad1e5f7c2c7ff3c6dcf7373bfd2c28f83cf5cabb77",
+              "status": "STAGNATED",
+              "finished": true,
+              "busy": false,
+              "canContinue": false,
+              "head": {
+                "revisionId": "B2",
+                "revisionUid": "T1/B2",
+                "revisionIndex": 2,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "completed": true,
+                "checkStatus": "FAIL",
+                "decision": "REJECT",
+                "workerStatus": "SUCCEEDED",
+                "verifierStatus": "SUCCEEDED"
+              },
+              "stopReady": false,
+              "stopReason": "repeated_controller_observed_problem_state"
+            },
+            {
+              "branchId": "C",
+              "assignmentSha256": "65bf2ed3a77e94269da7ac6fe58ee39e1dd3d02db57a8347e818d99a8b1ba36a",
+              "status": "STAGNATED",
+              "finished": true,
+              "busy": false,
+              "canContinue": false,
+              "head": {
+                "revisionId": "C2",
+                "revisionUid": "T1/C2",
+                "revisionIndex": 2,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "completed": true,
+                "checkStatus": "FAIL",
+                "decision": "REJECT",
+                "workerStatus": "SUCCEEDED",
+                "verifierStatus": "SUCCEEDED"
+              },
+              "stopReady": false,
+              "stopReason": "repeated_controller_observed_problem_state"
+            },
+            {
+              "branchId": "D",
+              "assignmentSha256": "cd550782fc9dabab4c71bcebc4cc9db429e428afaaf00bc3d40c920d77d38041",
+              "status": "STAGNATED",
+              "finished": true,
+              "busy": false,
+              "canContinue": false,
+              "head": {
+                "revisionId": "D2",
+                "revisionUid": "T1/D2",
+                "revisionIndex": 2,
+                "artifactSha256": "2e0d1f95381b272cf40b1cec3ca1be394d4e8ad1620b1c9979e95845a4e2fefc",
+                "completed": true,
+                "checkStatus": "FAIL",
+                "decision": "REJECT",
+                "workerStatus": "SUCCEEDED",
+                "verifierStatus": "SUCCEEDED"
+              },
+              "stopReady": false,
+              "stopReason": "repeated_controller_observed_problem_state"
+            }
+          ],
+          "worldSha256": "403039428102b9d3c164bde3882b47bd11cfe74cf33139a7724e3c4540405b3a",
+          "runStopReason": "maximum_trees_reached",
+          "runStopped": false,
+          "infrastructureFailure": null,
+          "sha256": "3b0568a4f9f80831d7fc618d0eedff40517e1625f1194eb8738f74f6a417d6c2"
+        },
+        "request": {
+          "schemaVersion": 1,
+          "runId": "1c9429db-d902-41cc-9a0d-6788811e71e3",
+          "treeId": "T1",
+          "taskSha256": "1ce871c82ec996bfb92ec207143b6c3afd04308c0f1e5314f5c2ef2fe501359e",
+          "policySha256": "02189742632752ef5edeaa4c57505251bfb34981efdaccf0c2a6342033447863",
+          "observationSha256": "3b0568a4f9f80831d7fc618d0eedff40517e1625f1194eb8738f74f6a417d6c2",
+          "type": "STOP",
+          "scope": "run",
+          "reason": "maximum_trees_reached"
+        },
+        "sha256": "b30907b31ab191e94312029cdd9fe672b896ff00ac230966856cfe850a746a62"
+      }
+    ],
+    "selectionRule": "compare terminal PASS + ACCEPT candidates on task fit, robustness, efficiency and clarity; allow ties; preserve verified candidates when comparison is undecided",
+    "memoryScope": "this run only; task and artifact hashes are recorded"
+  },
+  "champion": null,
+  "verifiedCandidates": [],
+  "error": null,
+  "outputDirectory": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-planner-equation-update/baseline-execution/run",
+  "baselineSha256": "5694de0e0bb81aa9389907609f5f7bc2d248459c9962b501074077a2c2bbb945"
+}

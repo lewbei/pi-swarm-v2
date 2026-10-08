@@ -1,0 +1,10 @@
+The `merge_intervals` function uses a stack-based approach to merge overlapping or adjacent intervals.
+
+1. **Sorting**: The input intervals are first sorted by their start times. This ensures that any intervals that could potentially overlap are adjacent in the sorted list.
+2. **Stack Initialization**: An empty stack is used to store the merged intervals.
+3. **Iteration**: For each interval in the sorted list:
+   - If the stack is empty, or the current interval's start is greater than the end of the last interval in the stack, there is no overlap. We push a copy of the current interval onto the stack.
+   - If there is an overlap or a shared endpoint (current start is less than or equal to the last interval's end), we update the end time of the last interval in the stack to be the maximum of its current end and the current interval's end.
+4. **Result**: Finally, the intervals in the stack are converted to tuples and returned, satisfying the requirement requirements.
+
+This approach has a time complexity of O(N log N) due to sorting, and a space complexity of O(N) to store the result.

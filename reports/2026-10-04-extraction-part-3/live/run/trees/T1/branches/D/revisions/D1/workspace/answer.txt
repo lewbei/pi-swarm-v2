@@ -1,0 +1,22 @@
+The `merge_intervals` function follows a greedy approach to merge overlapping or adjacent closed intervals.
+
+### Implementation Logic:
+1. **Edge Case Handling**: If the input list is empty, it immediately returns an empty list.
+2. **Sorting**: The intervals are first copied and sorted based on their start points. This ensures that any intervals that could potentially be merged are adjacent in the sorted list.
+3. **Iterative Merging**:
+   - We maintain a `current_start` and `current_end` representing the interval currently being built.
+   - We iterate through the sorted intervals:
+     - **Overlap/Adjacency**: If the start of the next interval is less than or equal to `current_end`, they overlap or touch. We update `current_end` to be the maximum of its current value and the next interval's end point. This handles deeply nested intervals effectively.
+     - **Disjoint**: If the next interval starts after `current_end`, there is no overlap. We commit the `(current_start, current_end)` tuple to our results and initialize a new "current" interval.
+4. **Finalization**: After the loop, the last tracked interval is added to the results.
+
+### Complexity:
+- **Time Complexity**: O(N log N) where N is the number of intervals, due to the sorting step. The subsequent linear scan is O(N).
+- **Space Complexity**: O(N) to store the sorted copy and the result list.
+
+### Robustness:
+- **Empty lists**: Handled at the start.
+- **Zero-width intervals (e.g., [1, 1])**: Handled correctly by the logic.
+- **Nested intervals**: Handled by the `max(current_end, next_end)` logic.
+- **Negative coordinates**: Handled naturally by integer comparison.
+- **Touching intervals (e.g., [1, 2] and [2, 4])**: Handled by the `next_start <= current_end` condition.

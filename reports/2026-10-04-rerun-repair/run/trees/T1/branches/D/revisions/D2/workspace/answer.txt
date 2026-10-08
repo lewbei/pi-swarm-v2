@@ -1,0 +1,15 @@
+The `merge_intervals` function handles overlapping and touching intervals using a greedy approach.
+
+### Implementation Details:
+1. **Sorting**: The input is first sorted by the start point. This ensures that any intervals that could be merged are adjacent in the list.
+2. **Merging Logic**: We iterate through the sorted intervals and maintain a list of `merged` intervals. For each new interval:
+   - If its start point is less than or equal to the end of the last merged interval (`start <= last_end`), it means they overlap or touch. We then update the end of the last merged interval to be the maximum of its current end and the new interval's end.
+   - If they do not overlap or touch, the interval is added as a new entry in the `merged` list.
+
+### Edge Case Handling:
+- **Zero-width intervals (e.g., [1, 1])**: These are handled correctly. If they fall within an existing interval, they are merged. If they are isolated, they are kept as a zero-width tuple.
+- **Deeply nested structures (e.g., [[1, 10], [2, 3], [4, 5]])**: The `max(last_end, end)` logic ensures that the outer interval preserves its boundaries despite inner intervals.
+- **Duplicates (e.g., [[1, 2], [1, 2]])**: Sorting and the overlap logic naturally merge duplicates into a single interval.
+- **Empty input**: Returns an empty list immediately.
+- **Negative endpoints**: Handled correctly as the comparison logic is numerical.
+- **Touching intervals (e.g., [1, 2] and [2, 4])**: The `start <= last_end` condition ensures intervals sharing an endpoint are merged.

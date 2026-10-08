@@ -1,0 +1,13 @@
+The merge_intervals function is implemented using a recursive strategy:
+
+1. Sorting: The input intervals are first sorted by their start times. This ensures that any intervals that could overlap or touch are adjacent in the list.
+2. Base Case: If the recursion reaches the last interval, it returns that interval as a list containing a tuple.
+3. Recursive Step: The function calls itself to merge the tail of the list (from idx+1 to the end).
+   - Once the tail is merged, it compares the current interval (at idx) with the first interval of the merged tail.
+   - If the end of the current interval is greater than or equal to the start of the first interval in the tail, they overlap or touch.
+   - In case case, a new interval is created taking the start from the current interval and the maximum of the ends. This new interval replaces the first interval of the merged tail.
+   - If they do not overlap, the current interval is simply prepended to the merged tail.
+
+Complexity:
+- Time Complexity: O(n log n) due to the initial sorting. The recursive process itself takes O(n) as each interval is processed once.
+- Space Complexity: O(n) for the recursion stack and the storage of the result list.

@@ -1,0 +1,19 @@
+The `merge_intervals` function merges overlapping and touching closed numerical intervals.
+
+Implementation details:
+1. Input Handling: The function first checks if the input list is empty. If so, it returns an empty list immediately.
+2. Sorting: The intervals are sorted by their start values. This ensures that we only need to compare adjacent intervals in a single linear pass. We avoid mutating the original input.
+3. Merging Logic:
+   - We initialize the current interval with the first sorted interval.
+   - We iterate through the remaining intervals.
+   - If the next interval's start is less than or equal to the current interval's end, they overlap or touch (since intervals are closed). In this case, we update the current's end to be the maximum of the current end and the next interval's end. This handles nested intervals.
+   - If they do not overlap, the current interval is appended to the result list, and we start tracking the next interval as the current one.
+4. Final Step: After the loop, the last tracked interval is appended to the result.
+
+Edge Cases Handled:
+- Empty input: Returns [].
+- Single interval: Returns the interval as a tuple.
+- Touching boundaries: [1, 2] and [2, 4] merge into [1, 4].
+- Nested intervals: [1, 5] and [2, 3] merge into [1, 5].
+- Zero-width intervals: [1, 1] is merged correctly if it overlaps.
+- Negative endpoints: Handled correctly by comparison logic.

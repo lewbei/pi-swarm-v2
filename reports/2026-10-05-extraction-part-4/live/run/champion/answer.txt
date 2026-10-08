@@ -1,0 +1,6 @@
+The interval merging algorithm follows these steps:
+1. Sorting: We first sort the input intervals based on their start times. This ensures that any intervals that can be merged are adjacent in the list.
+2. Linear Scan: We initialize an empty list 'merged' to store the result. We iterate through each sorted interval:
+   - If 'merged' is empty or the current interval's start time is greater than the end time of the last interval in 'merged', there is no overlap. We add the current interval to 'merged'.
+   - If there is an overlap (current start time is less than or equal to the last merged interval's end time), we update the end time of the last interval in 'merged' to be the maximum of its current end time and the current interval's end time.
+3. Complexity: The time complexity is O(N log N) due to the sorting step, where N is the number of intervals. The space complexity is O(N) to store the merged intervals.

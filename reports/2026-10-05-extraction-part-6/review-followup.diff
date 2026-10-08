@@ -1,0 +1,38 @@
+--- review-candidate/pi_swarm.mjs
++++ review-followup/pi_swarm.mjs
+@@ -2256,7 +2256,9 @@
+       authoredIds.add(record.id);
+     }
+   }
+-  if (privateMemory?.some(record => record.origin === "worker_remember" && !authoredIds.has(record.id))) {
++  // A missing discriminator cannot turn a reserved authored-note identity into a summary.
++  if (privateMemory?.some(record => (record.origin === "worker_remember" || record.id.includes("/remember/")
++    || record.provenance?.rememberId !== undefined || record.provenance?.toolCallId !== undefined) && !authoredIds.has(record.id))) {
+     throw new Error("Invalid memory remember authoring evidence");
+   }
+   const forgotten = forgottenMemoryIds(report);
+--- review-candidate/tests/worker-remember.test.mjs
++++ review-followup/tests/worker-remember.test.mjs
+@@ -646,3 +646,22 @@
+     assert.equal(f.report.memoryForgets.length, 1);
+   } finally { release?.(); await f.dispose(); }
+ });
++
++test("the public scoreboard rejects a reserved remembered-note ID after its origin and authoring evidence are stripped", async () => {
++  const f = await activeFixture();
++  try {
++    const before = await scoreboard(f);
++    const result = await f.module.createWorkerMemoryRememberTool(f).execute("stripped-origin-note",
++      { content: "Strippedprobe: this remembered reference requires authoring evidence." }, new AbortController().signal);
++    assert.equal(await scoreboard(f), before + 1, "the intact authored note is counted by the public reader");
++    const index = f.report.memoryRecords.findIndex(record => record.id === result.details.memoryId);
++    const note = structuredClone(f.report.memoryRecords[index]);
++    delete note.origin;
++    note.recordSha256 = f.module.memoryRecordHash(note);
++    f.report.memoryRecords[index] = note;
++    f.revision.memoryRemembers = [];
++    delete f.report.memoryRememberSchemaVersion;
++    await assert.rejects(scoreboard(f), /Invalid scoreboard report|Invalid memory remember|authoring/i,
++      "a reserved remembered-note ID cannot become an ordinary scoped record by stripping its origin and proof");
++  } finally { await f.dispose(); }
++});

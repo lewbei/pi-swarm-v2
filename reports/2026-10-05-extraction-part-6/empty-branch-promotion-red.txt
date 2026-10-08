@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: an active worker remembers private reference text and recalls it immediately in the same revision
+ok 1 - an active worker remembers private reference text and recalls it immediately in the same revision
+  ---
+  duration_ms: 30.448277
+  type: 'test'
+  ...
+# Subtest: an active worker forgets its same-revision note and its private count drops while creation evidence remains intact
+ok 2 - an active worker forgets its same-revision note and its private count drops while creation evidence remains intact
+  ---
+  duration_ms: 98.679158
+  type: 'test'
+  ...
+# Subtest: the CLI exposes remember only to workers and persists authored notes while promoting the exact automatic summary
+ok 3 - the CLI exposes remember only to workers and persists authored notes while promoting the exact automatic summary
+  ---
+  duration_ms: 1352.479693
+  type: 'test'
+  ...
+# Subtest: public promotion skips a failed branch with no completed revision
+not ok 4 - public promotion skips a failed branch with no completed revision
+  ---
+  duration_ms: 7.288075
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/worker-remember.test.mjs:188:1'
+  failureType: 'testCodeFailure'
+  error: "Cannot read properties of undefined (reading 'uid')"
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    file:///home/lewbei/deep_learning/pi-swarm-v2/pi_swarm.mjs:1912:100
+    Array.find (<anonymous>)
+    Module.promoteTreeMemory (file:///home/lewbei/deep_learning/pi-swarm-v2/pi_swarm.mjs:1912:41)
+    TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/worker-remember.test.mjs:198:20)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1493.470063

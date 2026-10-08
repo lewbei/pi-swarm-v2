@@ -1,0 +1,509 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS",
+  "scope": "Independent saved-artifact/protocol inspection; no new provider, SDK, Docker or Python calls by this inspector",
+  "claim": "PASS means the observed single run and saved replay/check evidence satisfy the frozen contract; model explanation truth is not established.",
+  "liveOutcome": "VERIFIED_CANDIDATE",
+  "championExported": true,
+  "verifiedCandidateExports": 0,
+  "supportedComparativeOutcome": true,
+  "checks": [
+    {
+      "criterion": "frozen runtime, inputs, settings, and installed real SDK match the invocation",
+      "status": "PASS",
+      "details": {
+        "runtimeSha256": "7c00b24c2cf4d5d7a40e707b1d5129ffa342f49bc0305536b745e5b734456017",
+        "sdk": "@earendil-works/pi-coding-agent",
+        "sdkVersion": "1.0.4",
+        "interventions": [],
+        "rawTaskFileSha256": "8436ea91a9d3ec8b8412ceffb669f24d74f7e13ff22d3151a660283f35a4b639",
+        "normalizedRuntimeTaskSha256": "2f9da79fd0b698788e881447bf0933568514ef95de44a39e58701755b7e92fb4",
+        "settings": {
+          "PI_SWARM_SDK_MODULE": "/home/lewbei/deep_learning/pi-swarm-v2/tests/diagnostics/observe-sdk.mjs",
+          "PI_SWARM_REAL_SDK_MODULE": "/home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/dist/index.js",
+          "PI_SWARM_TRACE_DIR": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-comparison-citations/live/trace",
+          "PI_SWARM_CHECK": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-comparison-citations/live/check.json",
+          "PI_SWARM_MAX_TREES": "2",
+          "PI_SWARM_MAX_EXPANSIONS": "3",
+          "PI_SWARM_MAX_STAGNANT_EXPANSIONS": "1",
+          "PI_SWARM_POLICY_IMPROVEMENT": "0",
+          "PI_SWARM_NVIDIA_NIM_FREE": "1",
+          "PI_THINKING": "medium"
+        }
+      }
+    },
+    {
+      "criterion": "actual role sessions and provider requests use DiffusionGemma with exact prompt receipts",
+      "status": "PASS",
+      "details": {
+        "sdkAttempts": 16,
+        "capturedSessions": 16,
+        "byRole": {
+          "planner": 1,
+          "worker": 6,
+          "verifier": 8,
+          "comparator": 1
+        },
+        "providerRequests": 28,
+        "httpResponsesAvailable": 28,
+        "httpStatuses": [
+          200
+        ],
+        "provider": "nvidia-diffusiongemma",
+        "model": "google/diffusiongemma-26b-a4b-it",
+        "scope": "payload callbacks bind actual initial input; not complete server processing"
+      }
+    },
+    {
+      "criterion": "every worker received its own tree shared plan and exact task, with own-parent lineage",
+      "status": "PASS",
+      "details": {
+        "workerSessions": 6,
+        "workers": [
+          {
+            "label": "T1/A/A1 worker",
+            "revisionUid": "T1/A1",
+            "planSha256": "6024518f4ed827df258791e23687ceb87bfbc9e3cd5e2976bc440588a945c26c",
+            "taskSha256": "2f9da79fd0b698788e881447bf0933568514ef95de44a39e58701755b7e92fb4"
+          },
+          {
+            "label": "T1/B/B1 worker",
+            "revisionUid": "T1/B1",
+            "planSha256": "6024518f4ed827df258791e23687ceb87bfbc9e3cd5e2976bc440588a945c26c",
+            "taskSha256": "2f9da79fd0b698788e881447bf0933568514ef95de44a39e58701755b7e92fb4"
+          },
+          {
+            "label": "T1/B/B1 worker",
+            "revisionUid": "T1/B1",
+            "planSha256": "6024518f4ed827df258791e23687ceb87bfbc9e3cd5e2976bc440588a945c26c",
+            "taskSha256": "2f9da79fd0b698788e881447bf0933568514ef95de44a39e58701755b7e92fb4"
+          },
+          {
+            "label": "T1/B/B2 worker",
+            "revisionUid": "T1/B2",
+            "planSha256": "6024518f4ed827df258791e23687ceb87bfbc9e3cd5e2976bc440588a945c26c",
+            "taskSha256": "2f9da79fd0b698788e881447bf0933568514ef95de44a39e58701755b7e92fb4"
+          },
+          {
+            "label": "T1/C/C1 worker",
+            "revisionUid": "T1/C1",
+            "planSha256": "6024518f4ed827df258791e23687ceb87bfbc9e3cd5e2976bc440588a945c26c",
+            "taskSha256": "2f9da79fd0b698788e881447bf0933568514ef95de44a39e58701755b7e92fb4"
+          },
+          {
+            "label": "T1/D/D1 worker",
+            "revisionUid": "T1/D1",
+            "planSha256": "6024518f4ed827df258791e23687ceb87bfbc9e3cd5e2976bc440588a945c26c",
+            "taskSha256": "2f9da79fd0b698788e881447bf0933568514ef95de44a39e58701755b7e92fb4"
+          }
+        ],
+        "taskEquality": true,
+        "planEquality": "within each completed tree",
+        "ownParentLineage": true
+      }
+    },
+    {
+      "criterion": "each completed tree had four terminal branches before final board and selection",
+      "status": "PASS",
+      "details": [
+        {
+          "treeId": "T1",
+          "eventIndexesAreZeroBased": true,
+          "terminal": [
+            {
+              "branch": "D",
+              "index": 102,
+              "status": "SOLVED"
+            },
+            {
+              "branch": "A",
+              "index": 116,
+              "status": "FAILED"
+            },
+            {
+              "branch": "C",
+              "index": 133,
+              "status": "SOLVED"
+            },
+            {
+              "branch": "B",
+              "index": 152,
+              "status": "FAILED"
+            }
+          ],
+          "boardIndex": 153,
+          "comparisonStartIndex": 154,
+          "selectionConclusionIndex": 160
+        }
+      ]
+    },
+    {
+      "criterion": "qualified pool binds exact current-final files, executable checks, and fresh independent ACCEPT",
+      "status": "PASS",
+      "details": {
+        "trustedCheckSha256": "b7172368299d7bb80f6c59e5dc9fe068936a02c9a9cd1c102cc8e8468f7d7488",
+        "pools": [
+          {
+            "treeId": "T1",
+            "qualifiedFinalRevisions": [
+              "T1/C1",
+              "T1/D1"
+            ],
+            "bindings": [
+              {
+                "candidateId": "candidate-1",
+                "revisionUid": "T1/C1",
+                "artifactSha256": "255047b99250f55f4c44d5c41f2ee0028c39c798a5c50180d5ef9844d82ed701",
+                "checksSha256": "b7172368299d7bb80f6c59e5dc9fe068936a02c9a9cd1c102cc8e8468f7d7488"
+              },
+              {
+                "candidateId": "candidate-2",
+                "revisionUid": "T1/D1",
+                "artifactSha256": "b6f43ce2286c8686beb0067d66768f1d7b57f745caf6bda44600eff95d3333c6",
+                "checksSha256": "b7172368299d7bb80f6c59e5dc9fe068936a02c9a9cd1c102cc8e8468f7d7488"
+              }
+            ]
+          }
+        ],
+        "gate": "worker SUCCEEDED + exact current-final PASS/0 + fresh source-bound ACCEPT"
+      }
+    },
+    {
+      "criterion": "comparison payloads omit branch identities/private histories and retain their actual replies",
+      "status": "PASS",
+      "details": {
+        "summaries": [
+          {
+            "treeId": "T1",
+            "selectionKind": "TIE_REPRESENTATIVE",
+            "comparisonAttempts": 1,
+            "rawResponses": 1,
+            "reason": "Both candidates implement the O(n^2) algorithm using nested loops to compare all unique pairs of elements. They correctly handle the requirements, including not mutating the input and handling equal values at distinct positions. Candidate-1 pre-calculates the length of the list while candidate-2 calls `len(numbers)` in the loop, but this has no material efficiency difference.",
+            "assessmentAuthority": "model interpretation",
+            "rawResults": [
+              {
+                "attempt": 1,
+                "rawOutcome": "TIE",
+                "inputSha256": "7326749e2183236fc59a8f0d902bdf376f7ea62e9d2c49faafd1cfdce1e22f19",
+                "citations": [
+                  {
+                    "candidateId": "candidate-1",
+                    "sourceRef": "candidate-1:L11",
+                    "exactReferencePresent": true,
+                    "resolvedSourceLine": "    for i in range(n):"
+                  },
+                  {
+                    "candidateId": "candidate-1",
+                    "sourceRef": "candidate-1:L12",
+                    "exactReferencePresent": true,
+                    "resolvedSourceLine": "        for j in range(i + 1, n):"
+                  },
+                  {
+                    "candidateId": "candidate-2",
+                    "sourceRef": "candidate-2:L10",
+                    "exactReferencePresent": true,
+                    "resolvedSourceLine": "    for i in range(len(numbers)):"
+                  },
+                  {
+                    "candidateId": "candidate-2",
+                    "sourceRef": "candidate-2:L11",
+                    "exactReferencePresent": true,
+                    "resolvedSourceLine": "        for j in range(i + 1, len(numbers)):"
+                  }
+                ],
+                "reason": "Both candidates implement the O(n^2) algorithm using nested loops to compare all unique pairs of elements. They correctly handle the requirements, including not mutating the input and handling equal values at distinct positions. Candidate-1 pre-calculates the length of the list while candidate-2 calls `len(numbers)` in the loop, but this has no material efficiency difference.",
+                "diagnoses": [
+                  {
+                    "candidateId": "candidate-1",
+                    "analysis": "The implementation uses a standard nested loop to check all pairs. It is robust and follows all task constraints."
+                  },
+                  {
+                    "candidateId": "candidate-2",
+                    "analysis": "The implementation is identical in logic and complexity to candidate-1. It is clear and satisfies all requirements."
+                  }
+                ],
+                "authority": "untrusted model interpretation"
+              }
+            ]
+          }
+        ],
+        "sourceClaims": "recorded model interpretations; this inspector does not establish their truth or comparative quality"
+      }
+    },
+    {
+      "criterion": "observed comparison explanations agree with independently inspected actual source",
+      "status": "PASS",
+      "details": {
+        "manualReviewSha256": "151eec4e4091661e7b01e3cdc43b7f4f066d231e406bb19a5289aa3f01864e71",
+        "expected": {
+          "pool": [
+            "T1/C1",
+            "T1/D1"
+          ],
+          "outcome": "TIE",
+          "reason": "Both exact current-final qualified sources enumerate index pairs i < j, return True for abs difference < threshold and False otherwise, and do not mutate numbers. Both have O(n^2) worst-case time and O(1) extra storage. Hoisting len(numbers) has no established material merit."
+        },
+        "observed": {
+          "outcome": "TIE",
+          "topCandidateIds": [
+            "candidate-1",
+            "candidate-2"
+          ],
+          "selectedRevisionUid": "T1/C1",
+          "interpretation": "C1 is a deterministic administrative tie representative, not demonstrated uniquely superior."
+        },
+        "interpretation": "Manually supported observed prose only; exact references do not guarantee factual explanation truth."
+      }
+    },
+    {
+      "criterion": "verified memory is source-bound PASS plus ACCEPT, with private observations kept unverified",
+      "status": "PASS",
+      "details": {
+        "verifiedSolutionEntries": 2,
+        "privateUnverifiedRecords": 10,
+        "nativeMemoryToolCalls": 0,
+        "scope": "source-linked verification claims only; saved memory does not prove later recall or semantic use"
+      }
+    },
+    {
+      "criterion": "public export status, exact identities/hashes, and terminal run STOP agree",
+      "status": "PASS",
+      "details": {
+        "runStatus": "VERIFIED_CANDIDATE",
+        "processCode": 0,
+        "champion": {
+          "treeId": "T1",
+          "branchId": "C",
+          "revisionId": "C1",
+          "revisionUid": "T1/C1",
+          "sha256": "255047b99250f55f4c44d5c41f2ee0028c39c798a5c50180d5ef9844d82ed701",
+          "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-comparison-citations/live/run/champion",
+          "selectionKind": "TIE_REPRESENTATIVE",
+          "selectionSha256": "06a7641295a778ae215ce905c3d7e6f0a13ec93afd0c95b23e221e9e10ebf607"
+        },
+        "verifiedCandidates": [],
+        "stopReason": "verified_champion_selected",
+        "treeCount": 1
+      }
+    },
+    {
+      "criterion": "every public export independently passed visible and frozen withheld executable checks",
+      "status": "PASS",
+      "details": {
+        "results": [
+          {
+            "revisionUid": "T1/C1",
+            "suite": "visible",
+            "cases": 14,
+            "artifactSha256": "255047b99250f55f4c44d5c41f2ee0028c39c798a5c50180d5ef9844d82ed701"
+          },
+          {
+            "revisionUid": "T1/C1",
+            "suite": "withheld",
+            "cases": 5476,
+            "artifactSha256": "255047b99250f55f4c44d5c41f2ee0028c39c798a5c50180d5ef9844d82ed701"
+          }
+        ],
+        "oracle": "sum(5^length, length=0..4)=781 sequences, seven thresholds =>5467; nine independently expected boundary/duplicate/float cases =>5476",
+        "scope": "saved Docker executions inspected; the inspector does not run checks or assert general correctness"
+      }
+    },
+    {
+      "criterion": "public historical replay completed every recorded tree with exact request witnesses and outcomes",
+      "status": "PASS",
+      "details": {
+        "mode": "historical recorded actions, not another live solve or provider session",
+        "trees": [
+          {
+            "treeId": "T1",
+            "completedActions": 6,
+            "sourceOutcomes": [
+              {
+                "branchId": "A",
+                "status": "FAILED",
+                "terminalRevisionUid": "T1/A1",
+                "checkStatus": "PASS",
+                "decision": "UNKNOWN",
+                "artifactSha256": "98153758043395d8ad2f1f8346cb159f156c6e78018e17c843cb4e71052c9cf0"
+              },
+              {
+                "branchId": "B",
+                "status": "FAILED",
+                "terminalRevisionUid": "T1/B2",
+                "checkStatus": "PASS",
+                "decision": "UNKNOWN",
+                "artifactSha256": "880a26c19dbb542c5647f5327181c00f7bc3f2146dcafcc2b3a8d5f0e2035282"
+              },
+              {
+                "branchId": "C",
+                "status": "SOLVED",
+                "terminalRevisionUid": "T1/C1",
+                "checkStatus": "PASS",
+                "decision": "ACCEPT",
+                "artifactSha256": "255047b99250f55f4c44d5c41f2ee0028c39c798a5c50180d5ef9844d82ed701"
+              },
+              {
+                "branchId": "D",
+                "status": "SOLVED",
+                "terminalRevisionUid": "T1/D1",
+                "checkStatus": "PASS",
+                "decision": "ACCEPT",
+                "artifactSha256": "b6f43ce2286c8686beb0067d66768f1d7b57f745caf6bda44600eff95d3333c6"
+              }
+            ],
+            "selectionKind": "TIE_REPRESENTATIVE",
+            "recordedChampion": {
+              "branchId": "C",
+              "revisionId": "C1",
+              "revisionUid": "T1/C1",
+              "sha256": "255047b99250f55f4c44d5c41f2ee0028c39c798a5c50180d5ef9844d82ed701",
+              "selectionKind": "TIE_REPRESENTATIVE",
+              "selectionSha256": "06a7641295a778ae215ce905c3d7e6f0a13ec93afd0c95b23e221e9e10ebf607"
+            },
+            "recordedVerifiedCandidates": [],
+            "recordedUsage": {
+              "costReason": null,
+              "costSource": "user-confirmed free NVIDIA NIM access",
+              "costUsd": 0,
+              "measuredAttempts": 16,
+              "providerModels": [
+                {
+                  "api": "openai-completions",
+                  "model": "google/diffusiongemma-26b-a4b-it",
+                  "provider": "nvidia-diffusiongemma"
+                }
+              ],
+              "successfulAttempts": 15,
+              "tokens": {
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "completeness": "complete",
+                "input": 66921,
+                "measuredSubtotal": 70098,
+                "output": 3177,
+                "reason": null,
+                "reasoning": 0,
+                "total": 70098
+              },
+              "toolCallMeasurement": "complete",
+              "toolCalls": 13
+            }
+          }
+        ],
+        "runSTOP": "outside historical tree replay"
+      }
+    },
+    {
+      "criterion": "historical replay made no new provider/SDK/tool/check calls and preserved evidence bytes",
+      "status": "PASS",
+      "details": {
+        "unchangedFiles": 23,
+        "traceCountBefore": 16,
+        "traceCountAfter": 16,
+        "newProviderRequests": 0,
+        "guardEvents": [],
+        "scope": "recorded replay subprocess guard plus independent byte/hash recount; no new live execution"
+      }
+    },
+    {
+      "criterion": "available SDK token/tool/elapsed and billing measurements remain honest",
+      "status": "PASS",
+      "details": {
+        "sdkAttempts": 16,
+        "providerRequests": 28,
+        "availableTokenAttempts": 16,
+        "sdkUsageRows": 28,
+        "providerUsageRows": 28,
+        "totalTokens": 70098,
+        "measuredAttemptSubtotal": 70098,
+        "nativeToolCalls": 13,
+        "toolNames": {
+          "read": 3,
+          "write": 10
+        },
+        "sdkAttemptElapsedSumMs": 192293,
+        "launcherWallMs": 70668,
+        "costUsd": 0,
+        "costSource": "user-confirmed free NVIDIA NIM access",
+        "providerMeasuredCost": null,
+        "note": "Concurrent attempt times overlap. SDK attempts and provider requests differ. Default zero provider prices are not measured billing."
+      }
+    }
+  ],
+  "inputDigests": {
+    "run/run.json": "5b4dd351197a4e003ba7f7226c7498bee50ad2c619efb9781e85b8c46f08ba60",
+    "run/events.jsonl": "637e4fee82611602c60b73d4ba21da222f47ce6ae290ef5e0c1ffe2f19b186d5",
+    "before.json": "c0e655d5be0e1b90ffa4674bbc70100158aac9f410dc6a1bce994234590517be",
+    "invocation.json": "1d0e0454addfcafb6212e2a1a283a622b1aff655d8081e95d7041496ff4f6f75",
+    "completion.json": "35de6ba8f0a8d4a1b1cd2329952a0c641d8543bf49977e30d9c41744665e53c1",
+    "action-replay.json": "8ddc4f7e5c5c3f436201b55fe64f47eb4dc7ef3ecb1245ae27e076480846865e",
+    "export-checks.json": "8004c0c1e49a563ffd0561d1b26000f9348d1c8f38da18732f3fec63ffe7698f",
+    "replay-before-after.json": "5ee09c0cc064099cb233e13e3bafd8dd4e85f2299b6bd073fcab6a3fa37af665",
+    "runtime-executed.mjs": "7c00b24c2cf4d5d7a40e707b1d5129ffa342f49bc0305536b745e5b734456017",
+    "manual-source-review.json": "151eec4e4091661e7b01e3cdc43b7f4f066d231e406bb19a5289aa3f01864e71",
+    "trace/T1-A-A1-verifier-007.json": "b57bdeae013a17fdeec61afd4013589a62b7c3ed7137e9e8c2dda3c8e4382a2c",
+    "trace/T1-A-A1-verifier-008.json": "f58b9ccd82f5e9eb26568a16d78ac28ed13a504a73f8994ffe16bf4aeaed1bae",
+    "trace/T1-A-A1-worker-002.json": "fe8507682f447438003fb2f8482c9f1f3972b930394c4af11f573416a69779be",
+    "trace/T1-B-B1-verifier-009.json": "f8aeb8a939e97fafe1e022bb5fa0f94182e91ce8c7ffdcaa6b4fb220d040b419",
+    "trace/T1-B-B1-worker-003.json": "5603d23b09aac9ff6d017dbb83354e163afe2f65f8409ac4313f0534c9254c82",
+    "trace/T1-B-B1-worker-006.json": "f2674614ab57537a5f3d0b51c52af4540358a512bcf8613b0f152a452027074f",
+    "trace/T1-B-B2-verifier-014.json": "f4200895a979146093acbd9c54defa307db8709421f0446f825f61157ec74770",
+    "trace/T1-B-B2-verifier-015.json": "db15c66a792d521084a7371ada8fbddfecd64c9920e9f1e3e693adfd1e9e9718",
+    "trace/T1-B-B2-worker-010.json": "2ed7d133b2ef5a95ddd8cd668ad2700ec8c638727dc1d45f6fd1fa96dc2b3358",
+    "trace/T1-C-C1-verifier-013.json": "e93890b43176b3d0028f4c95aa7ca8a1ae87548aa8603de5aebedb79319208a9",
+    "trace/T1-C-C1-worker-004.json": "1c2bc3ab6677c2c868dda8ab0b33f6849d04f23e7d433dbd35227e21bad1b825",
+    "trace/T1-D-D1-verifier-011.json": "91279c68f8412bf5f69e12b65455ed964f235c390d4aca7dfc5ed913b6a45d76",
+    "trace/T1-D-D1-verifier-012.json": "f45458f0d6e4c17e6e7c092527e2a4a46bd9a55e115b3610708e86db0028e098",
+    "trace/T1-D-D1-worker-005.json": "a3385b8998a39ebe59537cd1d9cc87515b7b53fd76b1896fa63941427bccc51d",
+    "trace/T1-comparator-016.json": "e8e5c3d2b2d6a7281fecb28ed2fce542ff529e00f29c836c1bc02d3c43b671dc",
+    "trace/T1-planner-001.json": "c193caaf627f1d4b5afb55fa0202d2ea5173c4b547cd6b92af9e5bd11a4ff52a"
+  },
+  "nonBlockingAnomalies": [
+    {
+      "classification": "safely handled external failure",
+      "observation": "Native tool returned an error; session continued under normal checks.",
+      "trace": "trace/T1-A-A1-worker-002.json",
+      "toolName": "read"
+    },
+    {
+      "classification": "safely handled external failure",
+      "observation": "Empty assistant text was retained and bounded recovery was used in the same revision.",
+      "trace": "trace/T1-B-B1-worker-003.json",
+      "label": "T1/B/B1 worker"
+    },
+    {
+      "classification": "safely handled external failure",
+      "observation": "Native tool returned an error; session continued under normal checks.",
+      "trace": "trace/T1-C-C1-worker-004.json",
+      "toolName": "read"
+    },
+    {
+      "classification": "safely handled external failure",
+      "observation": "Native tool returned an error; session continued under normal checks.",
+      "trace": "trace/T1-D-D1-worker-005.json",
+      "toolName": "read"
+    },
+    {
+      "classification": "safely handled external failure",
+      "observation": "A1 and B2 passed executable checks, but bounded verifier format recovery exhausted. Both terminal branches FAILED and stayed outside comparison/verified memory."
+    },
+    {
+      "classification": "safely handled external failure",
+      "observation": "B1 worker wrote literal quote characters in filenames; supplied executable checker reported ModuleNotFoundError. FAIL + REJECT revision was excluded. B2 created correctly named files and reached PASS, then failed malformed verifier format."
+    },
+    {
+      "classification": "known limitation",
+      "observation": "B1 verifier explanation incorrectly alleged unbalanced parentheses. Actual code has balanced parentheses, and recorded check failure was missing importable solution filename. This false causal explanation has no verified-memory or comparison authority. No automatic semantic diagnosis detector is implemented."
+    },
+    {
+      "classification": "expected behavior",
+      "observation": "Export is an administrative tie representative; no unique quality winner is established."
+    }
+  ],
+  "unverifiedObservations": [
+    "Reference presence proves only exact source-line identity, not prose truth; this inspection reviews only the observed comparison.",
+    "One task demonstrates neither general model ranking reliability nor general verifier diagnosis correctness.",
+    "One task cannot establish general swarm safety, speed, comparison reliability, provider-session reproduction, or paper fidelity.",
+    "Saved payload callbacks and streams do not prove absence of every external host intervention; workspace copies are not OS security sandboxes."
+  ]
+}

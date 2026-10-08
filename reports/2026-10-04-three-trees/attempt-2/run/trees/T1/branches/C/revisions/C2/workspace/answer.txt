@@ -1,0 +1,9 @@
+The `merge_intervals` function follows a functional approach using `functools.reduce`.
+
+1. Sorting: The input intervals are first sorted by their start points to ensure that we only need to compare adjacent intervals during the merge process.
+2. Reduction: We use `reduce` to iterate through the sorted intervals while maintaining an accumulator of merged intervals.
+3. Logic:
+   - If the accumulator is empty, the first interval is added as a tuple.
+   - If the current interval's start point is less than or equal to the last interval's end point, they overlap or touch. In this case, we create a new accumulator where the last interval is replaced by a merged version (the end point is the maximum of the two ends).
+   - If there is no overlap, the current interval is appended to the accumulator.
+4. Immutability: The function does not mutate the input list and the reduction creates new lists/tuples at each step.

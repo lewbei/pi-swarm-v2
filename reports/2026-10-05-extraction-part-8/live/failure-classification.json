@@ -1,0 +1,59 @@
+{
+  "observations": [
+    {
+      "branch": "A",
+      "revision": "A1",
+      "role": "worker",
+      "attemptIndex": 0,
+      "observation": "EMPTY_REPLY",
+      "classification": "safely handled external failure",
+      "recovered": true,
+      "finalBranchStatus": "FAILED",
+      "error": "T1/A/A1 worker returned no assistant text"
+    },
+    {
+      "branch": "B",
+      "revision": "B1",
+      "role": "worker",
+      "attemptIndex": 0,
+      "observation": "EMPTY_REPLY",
+      "classification": "safely handled external failure",
+      "recovered": false,
+      "finalBranchStatus": "FAILED",
+      "error": "T1/B/B1 worker returned no assistant text"
+    },
+    {
+      "branch": "B",
+      "revision": "B1",
+      "role": "worker",
+      "attemptIndex": 1,
+      "observation": "EMPTY_REPLY",
+      "classification": "safely handled external failure",
+      "recovered": false,
+      "finalBranchStatus": "FAILED",
+      "error": "T1/B/B1 worker returned no assistant text"
+    },
+    {
+      "observation": "Valid native tags differ from exact diagnostic literal",
+      "classification": "safely handled external model argument failure",
+      "detectedBy": "Strict preflight L1 guard",
+      "consequence": "A2 FAILED and ineligible; no recall/forget/coding continuation",
+      "notARuntimeDefect": "The controller correctly preserves valid actual tool arguments; exact requested tags were not a native schema restriction"
+    },
+    {
+      "observation": "A1 controlled incorrect artifact FAIL+REJECT",
+      "classification": "expected diagnostic behavior"
+    },
+    {
+      "observation": "C1 failed executable checks; C2 repaired and passed with fresh ACCEPT",
+      "classification": "expected branch revision behavior"
+    },
+    {
+      "observation": "Tagged recall/forget/omission and controlled A2 repair did not execute",
+      "classification": "unverified observation",
+      "acceptance": "L2 and controlled-repair portion of L3 remain unverified"
+    }
+  ],
+  "confirmedUnresolvedRuntimeDefects": [],
+  "fullTaggedDiagnosticAcceptance": "NOT_VERIFIED"
+}

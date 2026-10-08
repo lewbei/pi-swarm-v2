@@ -1,0 +1,77 @@
+{
+  "command": "node tests/check-worker-whitespace-probes.test.mjs",
+  "execution": "Escalated local read-only evidence tests; no provider calls or source/evidence mutations",
+  "file": "tests/check-worker-whitespace-probes.test.mjs",
+  "sourceSha256": "0a5cc20f4732cb124a9acaa25e89a650fa065b091fb46429e487c6f245cbd1ef",
+  "tests": 12,
+  "pass": 12,
+  "fail": 0,
+  "skipped": 0,
+  "output": "whitespace-probe-native-tests-green.txt",
+  "counts": {
+    "upstreamWireOnly": 9,
+    "actualNativeWrongAuthoring": 1,
+    "actualBranchExclusionAndStrictInspectorRejection": 1,
+    "separateC1TerminalSelectionAndReplay": 1
+  },
+  "totalWithExistingBaselineAndLocalSeam": 79,
+  "nativeRun": {
+    "runId": "92ede677-8baf-40b4-b3b4-59175ce4a61e",
+    "actualSavedTag": " boundary label ]}]",
+    "codepoints": [
+      32,
+      98,
+      111,
+      117,
+      110,
+      100,
+      97,
+      114,
+      121,
+      32,
+      108,
+      97,
+      98,
+      101,
+      108,
+      32,
+      93,
+      125,
+      93
+    ],
+    "utf8Bytes": 19,
+    "nativeAuthoring": "Actual unverified/private/COMMITTED note, rawwire==SDKcall/start==savedtags, immutablecreation/receipt hashes and real successful native result delivery",
+    "expectedLiteral": " boundary label ",
+    "exactWhitespaceLifecycle": "NOT_VERIFIED",
+    "remainingSteps": "No native recall, forget, omission or A2 repair",
+    "branchStates": [
+      {
+        "branch": "A",
+        "status": "FAILED",
+        "terminal": "A2"
+      },
+      {
+        "branch": "B",
+        "status": "STAGNATED",
+        "terminal": "B2"
+      },
+      {
+        "branch": "C",
+        "status": "SOLVED",
+        "terminal": "C1"
+      },
+      {
+        "branch": "D",
+        "status": "SOLVED",
+        "terminal": "D1"
+      }
+    ],
+    "verifiedMemoryBranches": [
+      "C",
+      "D"
+    ],
+    "selectedSeparateChampion": "T1/C1",
+    "independentReplay": "C1 PASS116 with physically matching champion/check fingerprints, unchanged before/after hashes, networknone/read-only Docker"
+  },
+  "classification": "L1 original literal mismatch already in actual upstream arguments. Runtime safely stores valid bounded own unverified values; diagnostic rejects mismatch, A2 fails and is ineligible. C1 correctness does not establish the requested whitespace memory lifecycle. Local SDK preserves supplied values. No reproduced runtime/inspector bug and no manufactured positive."
+}

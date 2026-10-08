@@ -1,0 +1,2422 @@
+--- before/pi_swarm.mjs
++++ review-candidate/pi_swarm.mjs
+@@ -299,7 +299,7 @@
+ }
+ 
+ async function recordPrivateMemory(report, branch, revision, log) {
+-  revision.privateMemoryIds = [];
++  revision.privateMemoryIds ||= [];
+   for (const type of ["info", "episode"]) {
+     const text = type === "episode" ? revision.diagnosis : revision.workerSummary;
+     if (typeof text !== "string" || !text.trim()) continue;
+@@ -399,6 +399,111 @@
+     && revision.parentArtifactSha256 === parent?.artifactSha256;
+ }
+ 
++// Deliberate notes prove authorship, not correctness of a completed artifact.
++function privateNoteError(report, branch, revision, record) {
++  if (!record || report.memoryRememberSchemaVersion !== 1 || !Array.isArray(revision.memoryRemembers)) return "note_authoring_missing";
++  if (report.memoryRecords.filter(item => item.id === record.id).length !== 1) return "duplicate_memory_id";
++  if (record.recordSha256 !== memoryRecordHash(record)) return "record_hash_mismatch";
++  const index = revision.memoryRemembers.findIndex(item => item.memoryId === record.id);
++  const receipt = revision.memoryRemembers[index];
++  if (!receipt || revision.memoryRemembers.filter(item => item.memoryId === record.id).length !== 1
++    || receipt.rememberId !== revision.uid + "/remember/" + (index + 1)
++    || record.id !== report.runId + "/" + receipt.rememberId
++    || receipt.recordSha256 !== memoryRecordHash(receipt) || receipt.outcome !== "COMMITTED"
++    || receipt.sourceRecordSha256 !== record.recordSha256
++    || typeof receipt.toolCallId !== "string" || !receipt.toolCallId.trim()
++    || revision.memoryRemembers.filter(item => item.toolCallId === receipt.toolCallId).length !== 1
++    || Object.entries({ runId: report.runId, taskSha256: report.taskSha256, treeId: revision.treeId,
++      branchId: branch.id, workerId: branch.workerId, revisionId: revision.id, revisionUid: revision.uid })
++      .some(([key, value]) => receipt[key] !== value)) return "note_authoring_mismatch";
++  const parent = branch.revisions[revision.revisionIndex - 2] || branch.seed;
++  const p = record.provenance;
++  if (branch.workerId !== report.runId + "/" + revision.treeId + "/" + branch.id
++    || branch.treeId !== revision.treeId || revision.branchId !== branch.id
++    || branch.revisions[revision.revisionIndex - 1] !== revision
++    || revision.id !== branch.id + revision.revisionIndex || revision.uid !== revision.treeId + "/" + revision.id
++    || !revision.workspaceContinuityVerified || revision.parentRevisionId !== parent?.id
++    || revision.parentRevisionUid !== parent?.uid || revision.parentArtifactSha256 !== parent?.artifactSha256
++    || record.origin !== "worker_remember" || record.type !== "info" || record.scope?.kind !== "worker"
++    || record.scope.workerId !== branch.workerId || record.createdByWorkerId !== branch.workerId
++    || record.sourceTaskId !== report.taskSha256 || record.trust !== "unverified" || record.lifecycle !== "active"
++    || record.supersedesMemoryId !== null || !Array.isArray(record.tags) || record.tags.length
++    || !p || Object.entries({ runId: report.runId, treeId: revision.treeId, branchId: branch.id,
++      revisionId: revision.id, revisionUid: revision.uid, parentRevisionId: revision.parentRevisionId,
++      parentRevisionUid: revision.parentRevisionUid, parentArtifactSha256: revision.parentArtifactSha256,
++      artifactSha256: null, checkEvidenceSha256: null, rememberId: receipt.rememberId, toolCallId: receipt.toolCallId })
++      .some(([key, value]) => p[key] !== value)) return "note_authority_mismatch";
++  if (typeof record.content !== "string" || !record.content.trim() || Buffer.byteLength(record.content, "utf8") > 4000
++    || record.contentSha256 !== createHash("sha256").update(record.content).digest("hex")) return "content_hash_mismatch";
++  if (record.createdAt !== receipt.createdAt || record.updatedAt !== receipt.createdAt
++    || typeof record.createdAt !== "string" || !Number.isFinite(Date.parse(record.createdAt))) return "note_timestamp_mismatch";
++  return null;
++}
++
++export function createWorkerMemoryRememberTool({ report, tree, branch, revision, log }) {
++  const boundIdentity = [report.runId, report.taskSha256, tree.id, branch.id, branch.workerId, revision.uid, revision.parentRevisionUid];
++  const assertActive = signal => {
++    signal?.throwIfAborted();
++    if (!workerRecallIsActive(report, tree, branch, revision)
++      || JSON.stringify(boundIdentity) !== JSON.stringify([report.runId, report.taskSha256, tree.id, branch.id,
++        branch.workerId, revision.uid, revision.parentRevisionUid])) throw new Error("memory_remember invocation is no longer active");
++  };
++  return { name: "memory_remember", label: "Remember own private note", executionMode: "sequential",
++    description: "Save reference text as your own unverified private note. It can be recalled immediately and cannot authorize a solution.",
++    parameters: { type: "object", properties: { content: { type: "string", minLength: 1, maxLength: 4000 } },
++      required: ["content"], additionalProperties: false },
++    async execute(toolCallId, params, signal) {
++      assertActive(signal);
++      if (!params || typeof params !== "object" || Array.isArray(params) || Object.keys(params).some(key => key !== "content")
++        || typeof params.content !== "string" || !params.content.trim() || Buffer.byteLength(params.content, "utf8") > 4000) {
++        throw new Error("memory_remember requires only nonempty content of at most 4000 UTF-8 bytes");
++      }
++      const content = redact(params.content);
++      if (!content.trim() || Buffer.byteLength(content, "utf8") > 4000) throw new Error("Redacted memory_remember content exceeds its byte limit");
++      if (typeof toolCallId !== "string" || !toolCallId.trim()) throw new Error("memory_remember requires a tool call ID");
++      if (report.check && await fingerprint(report.check.files) !== report.check.sha256) throw new Error("Trusted checks changed before memory_remember");
++      // Allocate and append both objects without an await; SDK callbacks can arrive concurrently.
++      assertActive(signal);
++      if (report.memoryRememberSchemaVersion !== undefined && report.memoryRememberSchemaVersion !== 1
++        || revision.memoryRemembers !== undefined && !Array.isArray(revision.memoryRemembers)) throw new Error("Invalid memory remember ledger");
++      for (const receipt of revision.memoryRemembers || []) {
++        const source = report.memoryRecords.find(item => item.id === receipt.memoryId);
++        if (privateNoteError(report, branch, revision, source)) throw new Error("Invalid memory remember ledger");
++      }
++      if (revision.memoryRemembers?.some(item => item.toolCallId === toolCallId)) throw new Error("memory_remember tool call already committed");
++      const rememberId = revision.uid + "/remember/" + ((revision.memoryRemembers?.length || 0) + 1);
++      const createdAt = new Date().toISOString();
++      const record = { id: report.runId + "/" + rememberId, origin: "worker_remember", type: "info",
++        scope: { kind: "worker", workerId: branch.workerId }, sourceTaskId: report.taskSha256, content,
++        contentSha256: createHash("sha256").update(content).digest("hex"), trust: "unverified", lifecycle: "active",
++        createdByWorkerId: branch.workerId, supersedesMemoryId: null, tags: [],
++        provenance: { runId: report.runId, treeId: tree.id, branchId: branch.id, revisionId: revision.id,
++          revisionUid: revision.uid, parentRevisionId: revision.parentRevisionId, parentRevisionUid: revision.parentRevisionUid,
++          parentArtifactSha256: revision.parentArtifactSha256, artifactSha256: null, checkEvidenceSha256: null,
++          rememberId, toolCallId }, createdAt, updatedAt: createdAt };
++      record.recordSha256 = memoryRecordHash(record);
++      if (report.memoryRecords.some(item => item.id === record.id)) throw new Error("Duplicate private memory ID: " + record.id);
++      const receipt = { rememberId, toolCallId, outcome: "COMMITTED", runId: report.runId, taskSha256: report.taskSha256,
++        treeId: tree.id, branchId: branch.id, workerId: branch.workerId, revisionId: revision.id, revisionUid: revision.uid,
++        memoryId: record.id, sourceRecordSha256: record.recordSha256, createdAt };
++      receipt.recordSha256 = memoryRecordHash(receipt);
++      Object.freeze(record.scope); Object.freeze(record.provenance); Object.freeze(record.tags); Object.freeze(record);
++      report.memoryRememberSchemaVersion = 1;
++      revision.memoryRemembers ||= [];
++      revision.privateMemoryIds ||= [];
++      report.memoryRecords.push(record);
++      revision.memoryRemembers.push(Object.freeze(receipt));
++      revision.privateMemoryIds.push(record.id);
++      await log.event(tree.id + "/" + branch.id + "/" + revision.id, { type: "memory_created", revisionUid: revision.uid, record });
++      await log.event(tree.id + "/" + branch.id + "/" + revision.id, { type: "memory_remember", ...receipt });
++      await log.save();
++      assertActive(signal);
++      return { content: [{ type: "text", text: "Remembered unverified private note: " + record.id }],
++        details: { rememberId, memoryId: record.id } };
++    },
++  };
++}
++
+ // Creation records stay immutable; only controller-bound lifecycle actions retire them.
+ function forgottenMemoryIds(report) {
+   if (report.memoryForgetSchemaVersion === undefined && report.memoryForgets === undefined) return new Set();
+@@ -413,6 +518,8 @@
+     const caller = branch?.revisions[callerIndex];
+     const source = report.memoryRecords.find(item => item.id === action?.memoryId);
+     const sourceRevision = branch?.revisions.find(item => item.uid === source?.provenance?.revisionUid);
++    const isNote = source?.origin === "worker_remember";
++    const parent = branch?.revisions[callerIndex - 1] || branch?.seed;
+     if (!action || action.forgetId !== report.runId + "/forget/" + (index + 1)
+       || action.recordSha256 !== memoryRecordHash(action) || action.runId !== report.runId
+       || action.taskSha256 !== report.taskSha256 || !branch || !caller || !sourceRevision
+@@ -421,16 +528,17 @@
+       || caller.revisionIndex !== callerIndex + 1
+       || sourceRevision.revisionIndex !== branch.revisions.indexOf(sourceRevision) + 1
+       || action.revisionId !== caller.id || action.sourceRevisionUid !== sourceRevision.uid
+-      || action.sourceRecordSha256 !== source?.recordSha256 || !sourceRevision.finishedAt
+-      || sourceRevision.revisionIndex >= caller.revisionIndex || !caller.workspaceContinuityVerified
++      || action.sourceRecordSha256 !== source?.recordSha256
++      || sourceRevision !== caller && !sourceRevision.finishedAt
++      || sourceRevision.revisionIndex > caller.revisionIndex || !isNote && sourceRevision === caller || !caller.workspaceContinuityVerified
+       || caller.id !== branch.id + (callerIndex + 1) || caller.uid !== tree.id + "/" + caller.id
+-      || caller.parentRevisionUid !== branch.revisions[callerIndex - 1]?.uid
+-      || caller.parentRevisionId !== branch.revisions[callerIndex - 1]?.id
+-      || caller.parentArtifactSha256 !== branch.revisions[callerIndex - 1]?.artifactSha256
++      || caller.parentRevisionUid !== parent?.uid
++      || caller.parentRevisionId !== parent?.id
++      || caller.parentArtifactSha256 !== parent?.artifactSha256
+       || branchLineageError({ ...branch, revisions: branch.revisions.slice(0, callerIndex) }, tree.id)
+-      || privateInfoError(report, branch, sourceRevision, source)
+-      || sourceRevision.checks?.artifactSha256 !== sourceRevision.artifactSha256
+-      || sourceRevision.checks?.checksSha256 !== (report.check?.sha256 || null)
++      || (isNote ? privateNoteError(report, branch, sourceRevision, source) : privateInfoError(report, branch, sourceRevision, source))
++      || !isNote && (sourceRevision.checks?.artifactSha256 !== sourceRevision.artifactSha256
++        || sourceRevision.checks?.checksSha256 !== (report.check?.sha256 || null))
+       || report.memoryRecords.some(item => item.scope?.kind === "global" && item.provenance?.sourceMemoryId === source.id)
+       || typeof action.reason !== "string" || typeof action.forgottenAt !== "string" || !Number.isFinite(Date.parse(action.forgottenAt))
+       || forgotten.has(action.memoryId)) throw new Error("Invalid memory forget ledger action");
+@@ -447,8 +555,8 @@
+       || JSON.stringify(boundIdentity) !== JSON.stringify([report.runId, report.taskSha256, tree.id, branch.id, branch.workerId,
+         revision.uid, revision.parentRevisionUid])) throw new Error("memory_forget invocation is no longer active");
+   };
+-  return { name: "memory_forget", label: "Forget own private summary", executionMode: "sequential",
+-    description: "Retire your own earlier unverified summary by memory ID. Controller diagnoses and verified facts are protected; creation history is retained.",
++  return { name: "memory_forget", label: "Forget own private note", executionMode: "sequential",
++    description: "Retire your own authored note or earlier unverified summary by memory ID. Controller diagnoses and verified facts are protected; creation history is retained.",
+     parameters: { type: "object", properties: { memoryId: { type: "string", minLength: 1 },
+       reason: { type: "string", maxLength: 1024 } }, required: ["memoryId"], additionalProperties: false },
+     async execute(toolCallId, params, signal) {
+@@ -464,10 +572,12 @@
+         if (forgottenMemoryIds(report).has(params.memoryId)) throw new Error("Memory is already forgotten");
+         source = report.memoryRecords.find(item => item.id === params.memoryId);
+         sourceRevision = branch.revisions.find(item => item.uid === source?.provenance?.revisionUid);
+-        if (!sourceRevision || !sourceRevision.finishedAt || sourceRevision.revisionIndex >= revision.revisionIndex) {
++        const isNote = source?.origin === "worker_remember";
++        if (!sourceRevision || sourceRevision.revisionIndex > revision.revisionIndex
++          || sourceRevision !== revision && !sourceRevision.finishedAt || !isNote && sourceRevision === revision) {
+           throw new Error("memory_forget requires an earlier completed own revision");
+         }
+-        const reason = privateInfoError(report, branch, sourceRevision, source);
++        const reason = isNote ? privateNoteError(report, branch, sourceRevision, source) : privateInfoError(report, branch, sourceRevision, source);
+         if (reason || !Array.isArray(source.tags) || source.tags.length
+           || branchLineageError({ ...branch, revisions: branch.revisions.slice(0, -1) }, tree.id)) {
+           throw new Error("memory_forget source is not an authorized own unverified summary: " + (reason || "invalid lineage or tags"));
+@@ -475,10 +585,10 @@
+         if (report.memoryRecords.some(item => item.scope?.kind === "global" && item.provenance?.sourceMemoryId === source.id)) {
+           throw new Error("memory_forget cannot retire the source of a verified fact");
+         }
+-        if (sourceRevision.checks?.checksSha256 !== (report.check?.sha256 || null)
+-          || sourceRevision.checks?.artifactSha256 !== sourceRevision.artifactSha256) throw new Error("memory_forget source check binding changed");
++        if (!isNote && (sourceRevision.checks?.checksSha256 !== (report.check?.sha256 || null)
++          || sourceRevision.checks?.artifactSha256 !== sourceRevision.artifactSha256)) throw new Error("memory_forget source check binding changed");
+         if (report.check && await fingerprint(report.check.files) !== report.check.sha256) throw new Error("Trusted checks changed before memory_forget");
+-        if (await fingerprint(sourceRevision.workspace) !== sourceRevision.artifactSha256) throw new Error("memory_forget source artifact missing or changed");
++        if (!isNote && await fingerprint(sourceRevision.workspace) !== sourceRevision.artifactSha256) throw new Error("memory_forget source artifact missing or changed");
+       } catch (error) {
+         assertActive(signal);
+         await log.event(tree.id + "/" + branch.id + "/" + revision.id, { type: "memory_forget_rejected",
+@@ -529,26 +639,28 @@
+   for (const record of records) {
+     const p = record.provenance || {};
+     const source = branch.revisions.find(item => item.id === p.revisionId && item.uid === p.revisionUid);
++    const isNote = record.origin === "worker_remember";
+     let reason = record.scope?.kind !== "worker" ? "private_scope_required"
+       : p.runId !== report.runId ? "foreign_run" : record.sourceTaskId !== report.taskSha256 ? "foreign_task"
+         : p.treeId !== tree.id ? "foreign_tree" : p.branchId !== branch.id ? "foreign_branch"
+           : record.scope.workerId !== branch.workerId ? "foreign_worker"
+             : !["info", "episode"].includes(record.type) ? "unsupported_private_type"
+-              : !source || source.revisionIndex >= revision.revisionIndex ? "source_revision_not_previous"
+-                : !source.finishedAt ? "source_revision_not_completed" : lineageError ? "source_lineage_invalid" : null;
++              : !source || source.revisionIndex > revision.revisionIndex
++                || !isNote && source.revisionIndex === revision.revisionIndex ? "source_revision_not_previous"
++                : source !== revision && !source.finishedAt ? "source_revision_not_completed" : lineageError ? "source_lineage_invalid" : null;
+     if (!reason && (!Array.isArray(record.tags) || record.tags.length !== 0)) reason = "private_source_tags_changed";
+-    if (!reason && record.type === "info") reason = privateInfoError(report, branch, source, record);
++    if (!reason && record.type === "info") reason = isNote ? privateNoteError(report, branch, source, record) : privateInfoError(report, branch, source, record);
+     if (!reason && record.type === "episode") {
+       const projection = projectPrivateMemory(report, tree, branch, source);
+       if (!projection.suppliedPrivateMemoryIds.includes(record.id)) {
+         reason = projection.privateMemoryOmitted.find(item => item.id === record.id)?.reason || "private_source_invalid";
+       }
+     }
+-    if (!reason && (source.checks?.checksSha256 !== (report.check?.sha256 || null)
++    if (!reason && !isNote && (source.checks?.checksSha256 !== (report.check?.sha256 || null)
+       || source.checks?.artifactSha256 !== source.artifactSha256 || source.checks?.sourceArtifactSha256 !== source.artifactSha256
+       || Object.entries({ treeId: tree.id, branchId: branch.id, revisionId: source.id })
+         .some(([key, value]) => source.checks?.identity?.[key] !== value))) reason = "source_check_binding_changed";
+-    if (!reason) {
++    if (!reason && !isNote) {
+       if (!artifactCache.has(source.uid)) {
+         let actual;
+         try { actual = await fingerprint(source.workspace); } catch { actual = null; }
+@@ -608,7 +720,7 @@
+         revision.uid, revision.parentRevisionUid])) throw new Error("memory_recall invocation is no longer active");
+   };
+   return { name: "memory_recall", label: "Recall own private notes",
+-    description: "Search your own earlier private notes in this run and branch. Notes are unverified; the current task and assignment take priority.",
++    description: "Search your own completed private history and notes you just saved in this run and branch. Notes are unverified; the current task and assignment take priority.",
+     parameters: { type: "object", properties: { query: { type: "string", minLength: 1, maxLength: 2048 },
+       limit: { type: "integer", minimum: 1 } }, required: ["query"], additionalProperties: false },
+     async execute(toolCallId, params, signal) {
+@@ -1470,7 +1582,7 @@
+     parentRevisionId, parentRevisionUid, parentArtifactSha256: parent.artifactSha256,
+     workspace: branchPath, workspaceContinuityVerified: false,
+     startedAt: new Date().toISOString(), finishedAt: null,
+-    workerStatus: "RUNNING", workerSummary: null, workerAttempts: [], memoryRecalls: [],
++    workerStatus: "RUNNING", workerSummary: null, workerAttempts: [], memoryRecalls: [], memoryRemembers: [],
+     artifactSha256: null, reviewArtifactSnapshot: null, checks: null, verifierStatus: "NOT_RUN", verifier: null, verifierRecord: null,
+     verifierAttempts: [], verdict: { decision: "UNKNOWN", evidence: [], blockers: [] },
+     status: "UNKNOWN", acceptanceStatus: "UNKNOWN", error: null,
+@@ -1512,17 +1624,19 @@
+         "This is one expansion of your existing branch. Continue from the files already in this copy; only this branch's preceding revision was copied.",
+         "The original TASK is authoritative. Use the planner assignment where it fits; do not change task semantics.",
+         "Use the available file and memory tools only. The coordinator will run checks and a separate verifier afterward. Do not claim execution that did not occur.",
+-        "You may use memory_recall with a query to consult your own earlier private notes. These are unverified reference data; the current task and assignment take priority.",
++        "You may use memory_recall with a query to consult your own completed history or notes you just saved. These are unverified reference data; the current task and assignment take priority.",
+         "You may use memory_forget with a memoryId to retire your own earlier summary. Controller diagnoses and verified facts are protected; creation history is retained.",
++        "You may use memory_remember with only content to save an unverified private reference note (at most 4000 UTF-8 bytes). You can recall or forget that note immediately. Notes never authorize a solution.",
+         "Return a concise summary, changed files, any deviation, and uncertainty.",
+         "TASK:", task,
+         "YOUR FIXED BRANCH ASSIGNMENT:", JSON.stringify(assignment),
+         "TREE PLAN SUMMARY:", plan.summary,
+         "YOUR PRIOR REVISION DIAGNOSIS (untrusted diagnostic, not a correctness claim):",
+         revision.memoryReceipt.suppliedRevisionDiagnosis || "No prior revision diagnosis; this starts from the original baseline.",
+-      ].join("\n"), branchPath, [...PI_TOOLS.worker, "memory_recall", "memory_forget"], label + " worker", log, revision.workerAttempts,
++      ].join("\n"), branchPath, [...PI_TOOLS.worker, "memory_recall", "memory_forget", "memory_remember"], label + " worker", log, revision.workerAttempts,
+       [createWorkerMemoryRecallTool({ report, tree, branch, revision, log }),
+-        createWorkerMemoryForgetTool({ report, tree, branch, revision, log })]);
++        createWorkerMemoryForgetTool({ report, tree, branch, revision, log }),
++        createWorkerMemoryRememberTool({ report, tree, branch, revision, log })]);
+       revision.workerStatus = "SUCCEEDED";
+     } catch (error) {
+       revision.workerStatus = "FAILED";
+@@ -1795,7 +1909,7 @@
+     }
+     const terminal = branch.revisions.at(-1);
+     let reason = taskHash !== report.taskSha256 ? "foreign_task" : terminalEligibilityError(report, tree, branch);
+-    const source = report.memoryRecords.find(record => record.type === "info"
++    const source = report.memoryRecords.find(record => record.id === report.runId + "/" + terminal?.uid + "/info" && record.type === "info"
+       && record.provenance?.revisionUid === terminal?.uid && record.scope?.workerId === branch.workerId);
+     if (!reason) reason = privateInfoError(report, branch, terminal, source);
+     if (!reason) {
+@@ -2130,6 +2244,21 @@
+   const diagnostics = Array.isArray(report.diagnosticMemory) ? report.diagnosticMemory : null;
+   const verifiedMemory = Array.isArray(report.verifiedMemory) ? report.verifiedMemory : null;
+   const privateMemory = report.memorySchemaVersion === 1 && Array.isArray(report.memoryRecords) ? report.memoryRecords : null;
++  if (report.memoryRememberSchemaVersion !== undefined && report.memoryRememberSchemaVersion !== 1) {
++    throw new Error("Invalid memory remember ledger");
++  }
++  const authoredIds = new Set();
++  for (const tree of report.trees) for (const branch of tree.branches || []) for (const revision of branch.revisions || []) {
++    if (revision.memoryRemembers !== undefined && !Array.isArray(revision.memoryRemembers)) throw new Error("Invalid memory remember ledger");
++    for (const receipt of revision.memoryRemembers || []) {
++      const record = privateMemory?.find(item => item.id === receipt?.memoryId);
++      if (privateNoteError(report, branch, revision, record)) throw new Error("Invalid memory remember authoring evidence");
++      authoredIds.add(record.id);
++    }
++  }
++  if (privateMemory?.some(record => record.origin === "worker_remember" && !authoredIds.has(record.id))) {
++    throw new Error("Invalid memory remember authoring evidence");
++  }
+   const forgotten = forgottenMemoryIds(report);
+   const stale = report.status === "RUNNING" && Date.now() - modifiedAt > 15 * 60 * 1000;
+   const lines = ["Pi Swarm scoreboard | " + (stale ? "STALE" : scoreboardText(report.status)),
+@@ -2303,7 +2432,7 @@
+   const report = {
+     schemaVersion: 2,
+     runId: randomUUID(), taskSha256: createHash("sha256").update(task).digest("hex"),
+-    memorySchemaVersion: 1, memoryRecords: [], memoryForgetSchemaVersion: 1, memoryForgets: [],
++    memorySchemaVersion: 1, memoryRecords: [], memoryForgetSchemaVersion: 1, memoryForgets: [], memoryRememberSchemaVersion: 1,
+     status: "RUNNING",
+     startedAt,
+     finishedAt: null,
+--- before/README.md
++++ review-candidate/README.md
+@@ -42,7 +42,7 @@
+ 
+ ## Extraction progress
+ 
+-Parts 1–5 implement the terminal scoreboard, durable private memory, verified shared facts, bounded planner retrieval, native own-worker recall and protected forgetting. `run.json` contains `memorySchemaVersion: 1`, `memoryRecords`, a run UUID, a task hash and stable per-tree worker identities. Each record has source revision/artifact/check bindings, content and record hashes, and an identical `memory_created` entry in `events.jsonl`.
++Parts 1–6 implement the terminal scoreboard, durable private memory, verified shared facts, bounded planner retrieval, native own-worker recall, protected forgetting and deliberate note authoring. `run.json` contains `memorySchemaVersion: 1`, `memoryRecords`, a run UUID, a task hash and stable per-tree worker identities. Records have source revision bindings, content and record hashes, and an identical `memory_created` entry in `events.jsonl`. Completed summaries and diagnoses also bind final artifact/check evidence.
+ 
+ Worker summaries are private `info`; controller diagnoses are private `episode`. Both remain unverified, including records from accepted revisions. A continuing worker receives only its exact parent's episode through the existing diagnosis prompt. `revision.memoryReceipt` records supplied private IDs and exclusions with reasons. Invalid required parent evidence prevents that worker from running. Worker summaries are saved but are not automatically injected.
+ 
+@@ -50,14 +50,18 @@
+ 
+ Later planners reauthorize source records and actual artifacts/checks before retrieval. Verified facts use the original relevance ranking; measured diagnostic observations have a separate untrusted label. One section shares an eight-entry, 4096-byte UTF-8 budget. `tree.memorySection` and `tree.memoryReceipt` record exact supplied bytes, IDs, hash and omissions, including the same frozen section in format repair prompts. Invalid prior-outcome evidence is omitted with a reason.
+ 
+-Workers can call the native Pi SDK tool `memory_recall({query, limit?})` to search earlier completed notes belonging to their own run, tree and branch. Queries are limited to 2048 UTF-8 bytes; the entry limit defaults to eight and is capped at eight. Original relevance ranking selects that many entries before packing a 4096-byte untrusted JSONL section. Actual source files and check bindings are revalidated. Failed-revision notes remain useful diagnostics and never become verified through recall.
++Workers can call the native Pi SDK tool `memory_recall({query, limit?})` to search earlier completed history and their newly authored notes, belonging to their own run, tree and branch. Queries are limited to 2048 UTF-8 bytes; the entry limit defaults to eight and is capped at eight. Original relevance ranking selects that many entries before packing a 4096-byte untrusted JSONL section. Completed summaries and diagnoses require unchanged source files and check bindings. Failed-revision notes remain useful diagnostics and never become verified through recall.
++
++`memory_remember({content})` saves a private unverified `info` note that can be recalled or forgotten immediately in the same worker revision. Input and redacted content must each fit 4000 UTF-8 bytes; there is no silent truncation. Controller-bound `revision.memoryRemembers` receipts and `memory_remember` events prove authorship before success. Notes use `origin: "worker_remember"` and null final artifact/check hashes, remain unverified after completion, and cannot supply verified promotion. Relevance, entry and rendering limits still apply: a valid stored note may be omitted from a recall result. Only workers receive these tools.
+ 
+ `revision.memoryRecalls` and `memory_recall` events record query hashes, cutoff revision, supplied IDs, omissions, exact bytes and text hashes. `PREPARED` means the controller prepared text; model delivery requires separate SDK/provider evidence. Rejected callbacks record a reason and no returned-memory hash. Other workers' exclusions stay in the controller report. Planner and verifier sessions cannot use this tool.
+ 
+-Workers can call `memory_forget({memoryId, reason?})` to retire an earlier completed summary they authored. Reasons are limited to 1024 UTF-8 bytes. Controller episodes, verified facts and their source summaries are protected. The original `memoryRecords` and creation events stay unchanged; `memoryForgetSchemaVersion: 1`, append-only `memoryForgets` and `memory_forgotten` events bind each action to its source hash and authenticated revision. Forgotten summaries are omitted from recall with reason `forgotten` and excluded from the scoreboard's active private count. Invalid lifecycle evidence fails closed. A successful result follows persistence; cancellation after the commit point can suppress the result while retaining the audited action. Persistence failure cannot produce a success result.
++Workers can call `memory_forget({memoryId, reason?})` to retire a deliberately authored note or an earlier completed summary they authored. Reasons are limited to 1024 UTF-8 bytes. Controller episodes, verified facts and their source summaries are protected. The original `memoryRecords`, authoring receipts and creation events stay unchanged; `memoryForgetSchemaVersion: 1`, append-only `memoryForgets` and `memory_forgotten` events bind each action to its source hash and authenticated revision. Forgotten notes are omitted from recall with reason `forgotten` and excluded from the scoreboard's active private count. Invalid lifecycle evidence fails closed. A successful result follows persistence; cancellation after the commit point can suppress the result while retaining the audited action. Persistence failure cannot produce a success result.
+ 
+ Retirement affects future recall and active counts. Text already delivered in the current SDK session remains in its conversation history.
+ 
+-Later-tree workers start from the original baseline with new private identities. Private histories stay branch-local. A new run does not automatically load old memory. There is no remember tool or global worker recall. A verified champion still ends the run.
++Later-tree workers start from the original baseline with new private identities. Private histories stay branch-local. A new run does not automatically load old memory. Workers have no global recall or verified write authority. A verified champion still ends the run.
++
++Remember is limited to private info and 4000 UTF-8 bytes rather than the original's broader types and 4096-byte content ceiling. Full session authorization and cross-run loading are outside this extraction.
+ 
+ See [plan.md](plan.md), the [Part 3 evidence](reports/2026-10-04-extraction-part-3/REPORT.md), [Part 4 evidence](reports/2026-10-05-extraction-part-4/REPORT.md) and [Part 5 evidence](reports/2026-10-05-extraction-part-5/REPORT.md).
+--- before/plan.md
++++ review-candidate/plan.md
+@@ -249,3 +249,13 @@
+ Stage: candidate intent is coherent; the detailed authoring/source schema is open and must be frozen before implementation. Next action, if implementation is requested: inspect that contract and save its smallest acceptance path. No tests or provider calls ran for this recommendation. A prose/table view explains this focused change; no diagram is needed. Areas included: 3 of9 — Runtime, Change, Verification; intent/workflow and code responsibilities combined here, delivery/operations deferred to implementation, broader system design out of scope.
+ 
+ Documentation correction during this read: restored Part4's recall count45 from its completed record. Earlier broad prose cleanup had changed the label to "recall four5"; code, test logs and the historical219-check result were unchanged. Part5 snapshots/manifests remain historical checkpoints; this living plan now includes the new recommendation.
++
++## Part 6 — own-worker remembering (authorized, contract frozen)
++
++User "yeah sure" authorizes the next candidate. Before snapshots/hashes and a fresh312-check baseline are saved in `reports/2026-10-05-extraction-part-6`. [Frozen contract](reports/2026-10-05-extraction-part-6/CONTRACT.md) defines R1–R6 before tests/code. Authored private info has its own controller origin/receipt namespace and null final artifact/check evidence; automatic summaries keep their existing validator. Same-revision recall/forget is restricted to valid own authored notes. Existing ranking/budgets still apply. Input/final-redacted content <=4000 UTF-8 bytes is a documented narrower original adaptation.
++
++Necessary callers identified before implementation: promotion currently selects first matching info, so it must select the exact completed summary ID when notes precede it; completion must preserve any deliberately authored private IDs. Forget lifecycle validates prior-revision parents and must allow seed-parent/current-source only for authored notes. No change to branch scheduling or verified authority. Stage coherent/frozen, implementation authorized; next action is single public authoring/immediate-recall RED then the smallest GREEN. Areas remain3 of9 as the candidate record; code/runtime/verification share this contract and evidence folder. No tickets or diagram add a decision to this focused extraction.
++
++Part6 implementation progress: saved native authoring/immediate-recall RED→GREEN, current-note forget/count RED→GREEN and full CLI wiring/persistence/promotion RED→GREEN. The actual installed SDK offline replay passes remember→recall→forget→recall omission and rejects injected authority before the controller callback. Existing core/SDK/archived evidence checks pass after the intentional worker-tool allowlist extension.
++
++Two local failures were reproduced before correction. Exact summary selection initially dereferenced a missing terminal revision; this violated the existing zero-revision failed-branch contract. Restoring optional access preserves a SKIPPED result, now guarded by a public promotion regression. Shape: nearby invalid-state coverage missed by the first happy-path acceptance, rather than changed requirements. Search of prior Part5/planning evidence found no recorded recurrence of this particular guard. The new manual-note count path also accepted a record without its authoring receipt; authoring evidence validation now fails closed on records and receipts before rendering counts. Both fixes stayed in their caller/validation layer. Remaining work is scoped negative tests, independent Spec/Standards review, then frozen-source live diagnostic and export replay; no completion claim yet.
+--- before/tests/FEATURES.md
++++ review-candidate/tests/FEATURES.md
+@@ -63,3 +63,15 @@
+ | SDK schema cannot grant identity or scope | `intent-bridge.ts:927-955`, memory extension native tool | Installed SDK `worker-forget-sdk.test.mjs` and live provider wire inspector |
+ 
+ This extraction keeps earlier-completed-revision visibility. It protects controller episodes and private sources of verified facts and introduces no remember tool or full session authorization framework. Frozen F1–F6 contract and evidence: `reports/2026-10-05-extraction-part-5`.
++
++## Part 6 — original private remembering
++
++| Behavior | Original reference | Acceptance seam |
++| --- | --- | --- |
++| Content-only sequential authoring with controller-assigned authority | `memory/intent-contract.ts:294,419,488`; `memory/intent-runtime.ts:691`; extension `index.ts:283` | `worker-remember.test.mjs`, native `worker-remember-sdk.test.mjs` |
++| Immediate own-worker read after write, immutable creation receipt | `memory/session-bound-write.ts:315,371`; `memory/intent-runtime.test.ts:2797` | Same active revision remember/recall, persisted source and COMMITTED receipt, receipt/identity tamper controls |
++| Protected forgetting and active private counts | `memory/intent-contract.ts:1203`; `memory/intent-runtime.ts:1445` | Native remember/recall/forget/recall, seed-parent and prior-revision cases, invalid ledger/count controls |
++| Notes remain unverified and cannot displace completed-summary promotion | Original private scope and claim promotion; artifact-only adaptation | Mock CLI, exact automatic `/info` source, existing coordinator/private/shared/scoreboard suites |
++| Real installed SDK and live provider delivery | Original native SDK tool dispatch | Offline native replay; source-frozen live preflight, independent wire inspection and exported champion check replay |
++
++Frozen R1–R6 contract and before snapshots: `reports/2026-10-05-extraction-part-6/CONTRACT.md`. This stage adds only private info notes; no tags, global authoring or cross-run loading. The runtime remains one script.
+--- before/tests/coordinator.test.mjs
++++ review-candidate/tests/coordinator.test.mjs
+@@ -137,8 +137,8 @@
+     assert.ok(calls.filter(call => call.role === "planner")
+       .every(call => JSON.stringify(call.tools) === JSON.stringify(["read", "grep", "find", "ls"])));
+     assert.ok(calls.filter(call => call.role === "worker")
+-      .every(call => JSON.stringify(call.tools) === JSON.stringify(["read", "write", "edit", "memory_recall", "memory_forget"])));
+-    assert.ok(calls.filter(call => call.role !== "worker").every(call => !call.tools.includes("memory_recall") && !call.tools.includes("memory_forget")));
++      .every(call => JSON.stringify(call.tools) === JSON.stringify(["read", "write", "edit", "memory_recall", "memory_forget", "memory_remember"])));
++    assert.ok(calls.filter(call => call.role !== "worker").every(call => !call.tools.includes("memory_recall") && !call.tools.includes("memory_forget") && !call.tools.includes("memory_remember")));
+     const verifierCalls = calls.filter(call => call.role === "verifier");
+     assert.ok(verifierCalls.length > 4, "expected verifier retry sessions");
+     assert.ok(verifierCalls.every(call => call.tools.length === 0 && call.noTools === "all"));
+--- before/tests/worker-recall.test.mjs
++++ review-candidate/tests/worker-recall.test.mjs
+@@ -103,11 +103,13 @@
+         "worker instructions permit the native memory tool they expose");
+       assert.ok(call.tools.includes("memory_recall"), "worker native tool allowlist includes memory_recall");
+       assert.ok(call.tools.includes("memory_forget"), "worker native tool allowlist includes memory_forget");
+-      assert.deepEqual(call.customTools, ["memory_recall", "memory_forget"], "worker receives both native memory tool definitions");
++      assert.ok(call.tools.includes("memory_remember"), "worker native tool allowlist includes memory_remember");
++      assert.deepEqual(call.customTools, ["memory_recall", "memory_forget", "memory_remember"], "worker receives native memory tool definitions");
+     }
+     for (const call of calls.filter(call => call.role !== "worker")) {
+       assert.ok(!call.tools.includes("memory_recall"), call.role + " cannot recall worker notes");
+       assert.ok(!call.tools.includes("memory_forget"), call.role + " cannot forget worker notes");
++      assert.ok(!call.tools.includes("memory_remember"), call.role + " cannot author worker notes");
+       assert.deepEqual(call.customTools, [], call.role + " has no worker recall definition");
+     }
+ 
+--- before/tests/worker-forget.test.mjs
++++ review-candidate/tests/worker-forget.test.mjs
+@@ -395,12 +395,12 @@
+     const jsonl = async name => (await readFile(path.join(out, name), "utf8")).trim().split(/\r?\n/).map(JSON.parse);
+     const [calls, events, results] = await Promise.all([jsonl("sdk-calls.jsonl"), jsonl("events.jsonl"), jsonl("memory-forget-results.jsonl")]);
+     for (const call of calls.filter(item => item.role === "worker")) {
+-      assert.deepEqual(call.tools, ["read", "write", "edit", "memory_recall", "memory_forget"]);
+-      assert.deepEqual(call.customTools, ["memory_recall", "memory_forget"]);
++      assert.deepEqual(call.tools, ["read", "write", "edit", "memory_recall", "memory_forget", "memory_remember"]);
++      assert.deepEqual(call.customTools, ["memory_recall", "memory_forget", "memory_remember"]);
+       assert.ok(call.prompt.includes("You may use memory_forget with a memoryId"));
+     }
+     for (const call of calls.filter(item => item.role !== "worker")) {
+-      assert.ok(!call.tools.includes("memory_recall") && !call.tools.includes("memory_forget"));
++      assert.ok(!call.tools.includes("memory_recall") && !call.tools.includes("memory_forget") && !call.tools.includes("memory_remember"));
+       assert.deepEqual(call.customTools, []);
+     }
+     assert.deepEqual(results.map(result => result.phase), ["before", "forget", "after"]);
+--- before/tests/mocks/pi-sdk.mjs
++++ review-candidate/tests/mocks/pi-sdk.mjs
+@@ -162,7 +162,8 @@
+       fs.appendFileSync(callsPath, JSON.stringify({ role, provider: model.provider, model: model.id,
+         tools: activeTools, noTools: options.noTools || null, cwd: options.cwd, inMemory: options.sessionManager !== undefined,
+         extensionsDisabled: options.resourceLoader.options.noExtensions === true,
+-        ...((process.env.SWARM_TEST_MEMORY_RECALL === "1" || process.env.SWARM_TEST_MEMORY_FORGET === "1") ? { customTools: (options.customTools || []).map(tool => tool.name) } : {}),
++        ...((process.env.SWARM_TEST_MEMORY_RECALL === "1" || process.env.SWARM_TEST_MEMORY_FORGET === "1"
++          || process.env.SWARM_TEST_MEMORY_REMEMBER === "1") ? { customTools: (options.customTools || []).map(tool => tool.name) } : {}),
+         ...(mode.startsWith("planner-repair-") || process.env.SWARM_TEST_RECORD_PROMPTS === "1" ? { prompt } : {}) }) + "\n");
+       this.emit({ type: "agent_start" });
+       this.emit({ type: "turn_start" });
+@@ -213,6 +214,32 @@
+           await invoke("memory_recall", { query: "Implemented" }, "after");
+         }
+       }
++      if (process.env.SWARM_TEST_MEMORY_REMEMBER === "1" && role === "worker") {
++        const treeId = prompt.match(/TREE ID: (T[0-9]+)/m)?.[1];
++        const branchId = prompt.match(/BRANCH ID: ([A-D])/m)?.[1];
++        const revisionId = prompt.match(/REVISION ID: ([A-Z][0-9]+)/m)?.[1];
++        if (branchId === "A" && revisionId === "A2") {
++          const invoke = async (name, args, phase) => {
++            const tool = (options.customTools || []).find(candidate => candidate.name === name);
++            if (!tool || !activeTools.includes(name)) throw new Error("Native " + name + " tool is unavailable");
++            const toolCallId = phase + "-" + treeId + "-" + revisionId;
++            this.emit({ type: "tool_execution_start", toolName: name, toolCallId, args });
++            const result = await tool.execute(toolCallId, args, new AbortController().signal);
++            this.emit({ type: "tool_execution_end", toolName: name, toolCallId, result, isError: false });
++            const text = result.content.filter(item => item.type === "text").map(item => item.text).join("\n");
++            fs.appendFileSync(path.join(process.env.SWARM_TEST_OUTPUT_DIR, "memory-remember-results.jsonl"), JSON.stringify({
++              treeId, branchId, revisionId, phase, toolName: name, toolCallId, args, text, details: result.details,
++            }) + "\n");
++            return result;
++          };
++          const remembered = await invoke("memory_remember",
++            { content: "Clirememberprobe: strict threshold excludes equality." }, "remember");
++          await invoke("memory_recall", { query: "Clirememberprobe" }, "immediate");
++          await invoke("memory_forget", { memoryId: remembered.details.memoryId, reason: "Draft reference is obsolete." }, "forget");
++          await invoke("memory_recall", { query: "Clirememberprobe" }, "retired");
++          await invoke("memory_remember", { content: "Cliretainedprobe: retained reference is unverified." }, "retained");
++        }
++      }
+       const text = buildReply(prompt, options.cwd);
+       lastAssistantText = text;
+       if (mode === "usage-incomplete") {
+--- before/tests/worker-remember.test.mjs
++++ review-candidate/tests/worker-remember.test.mjs
+@@ -0,0 +1,648 @@
++import assert from "node:assert/strict";
++import { createHash } from "node:crypto";
++import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
++import os from "node:os";
++import path from "node:path";
++import { test } from "node:test";
++import { execFile, spawn } from "node:child_process";
++import { promisify } from "node:util";
++
++const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
++const sha256 = value => createHash("sha256").update(value).digest("hex");
++
++// Clone checked source evidence; no test mutates the saved report or artifacts.
++async function activeFixture(branchId = "A") {
++  const report = JSON.parse(await readFile(path.join(root,
++    "reports/2026-10-05-extraction-part-4/baseline-run/run.json"), "utf8"));
++  const temp = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-worker-remember-test-"));
++  const module = await import("../pi_swarm.mjs");
++  await cp(report.check.files, path.join(temp, "checks"), { recursive: true });
++  report.check.files = path.join(temp, "checks");
++  const tree = report.trees[0];
++  const branch = tree.branches.find(item => item.id === branchId);
++  for (const previous of branch.revisions) {
++    const copied = path.join(temp, previous.id);
++    await cp(previous.workspace, copied, { recursive: true });
++    previous.workspace = copied;
++  }
++  const parent = branch.revisions.at(-1);
++  const revisionIndex = parent.revisionIndex + 1;
++  const currentWorkspace = path.join(temp, branch.id + revisionIndex);
++  await cp(parent.workspace, currentWorkspace, { recursive: true });
++  const revision = { ...structuredClone(parent), id: branch.id + revisionIndex,
++    uid: tree.id + "/" + branch.id + revisionIndex, revisionIndex,
++    parentRevisionId: parent.id, parentRevisionUid: parent.uid, parentArtifactSha256: parent.artifactSha256,
++    workspace: currentWorkspace, workspaceContinuityVerified: true,
++    workerStatus: "RUNNING", workerSummary: null, workerAttempts: [], finishedAt: null,
++    memoryRecalls: [], memoryRemembers: [], privateMemoryIds: [],
++    status: "UNKNOWN", acceptanceStatus: "UNKNOWN", artifactSha256: null, checks: null,
++    verifierStatus: "NOT_RUN", verifier: null, verifierRecord: null, reviewArtifactSnapshot: null,
++    verifierAttempts: [], verdict: { decision: "UNKNOWN", evidence: [], blockers: [] },
++  };
++  branch.revisions.push(revision);
++  tree.status = "RUNNING_BRANCHES";
++  tree.finishedAt = null;
++  branch.status = "ACTIVE";
++  branch.finishedAt = null;
++  const events = [];
++  let saves = 0;
++  const log = { event: async (label, event) => events.push({ label, ...structuredClone(event) }),
++    save: async () => { saves++; } };
++  return { report, tree, branch, revision, parent, temp, module, events, log,
++    saves: () => saves, dispose: () => rm(temp, { recursive: true, force: true }) };
++}
++
++const returnedRecords = result => result.content.filter(item => item.type === "text")
++  .flatMap(item => item.text.split(/\r?\n/).filter(line => line.startsWith("{")).map(JSON.parse));
++
++const runNode = promisify(execFile);
++
++async function scoreboard(f) {
++  const reportPath = path.join(f.temp, "run.json");
++  await writeFile(reportPath, JSON.stringify(f.report));
++  const { stdout } = await runNode(process.execPath, [path.join(root, "pi_swarm.mjs"), "--scoreboard", reportPath]);
++  const treeOutput = stdout.slice(stdout.indexOf(f.tree.id + " ")).split(/\nT\d /, 1)[0];
++  const branchRow = treeOutput.split("\n").find(line => new RegExp("^" + f.branch.id + "\\s+").test(line));
++  assert.ok(branchRow, "the public scoreboard shows the invoking branch");
++  return Number(branchRow.trim().split(/\s+/)[5]);
++}
++
++test("an active worker remembers private reference text and recalls it immediately in the same revision", async () => {
++  const f = await activeFixture();
++  try {
++    const content = "Rememberprobe: strict threshold excludes equality.";
++    assert.equal(typeof f.module.createWorkerMemoryRememberTool, "function", "memory_remember needs a native public controller factory");
++    const remembered = await f.module.createWorkerMemoryRememberTool(f).execute("remember-current",
++      { content }, new AbortController().signal);
++    const memoryId = f.report.runId + "/" + f.revision.uid + "/remember/1";
++    assert.equal(remembered.details?.memoryId, memoryId, "the native result binds the note to this run and active revision");
++    const recalled = await f.module.createWorkerMemoryRecallTool(f).execute("recall-current",
++      { query: "Rememberprobe" }, new AbortController().signal);
++    assert.deepEqual(returnedRecords(recalled).find(record => record.memory_id === memoryId),
++      { memory_id: memoryId, type: "info", scope: "worker", trust: "unverified", content },
++      "same-revision native recall returns the deliberately remembered text as unverified private data");
++  } finally { await f.dispose(); }
++});
++
++test("an active worker forgets its same-revision note and its private count drops while creation evidence remains intact", async () => {
++  const f = await activeFixture();
++  try {
++    const content = "Retirementprobe: this draft reference is obsolete.";
++    const remembered = await f.module.createWorkerMemoryRememberTool(f).execute("remember-to-retire",
++      { content }, new AbortController().signal);
++    const memoryId = remembered.details.memoryId;
++    const source = f.report.memoryRecords.find(record => record.id === memoryId);
++    const sourceBefore = structuredClone(source);
++    const authoringBefore = structuredClone(f.revision.memoryRemembers);
++    const creationBefore = structuredClone(f.events.find(event => event.type === "memory_created" && event.record.id === memoryId));
++    assert.ok(source && creationBefore, "positive control has committed creation evidence");
++    const before = await scoreboard(f);
++    await f.module.createWorkerMemoryForgetTool(f).execute("forget-current-note",
++      { memoryId, reason: "Draft reference is obsolete." }, new AbortController().signal);
++    const recalled = await f.module.createWorkerMemoryRecallTool(f).execute("recall-retired-note",
++      { query: "Retirementprobe" }, new AbortController().signal);
++    assert.ok(!returnedRecords(recalled).some(record => record.memory_id === memoryId));
++    const receipt = f.revision.memoryRecalls.find(item => item.recallId === recalled.details.recallId);
++    assert.equal(receipt.omitted.find(item => item.id === memoryId)?.reason, "forgotten");
++    assert.equal(await scoreboard(f), before - 1, "retirement changes the effective active private count");
++    assert.deepEqual(source, sourceBefore, "forgetting retains immutable source bytes and hashes");
++    assert.deepEqual(f.revision.memoryRemembers, authoringBefore, "forgetting retains the committed authoring receipt");
++    assert.deepEqual(f.events.find(event => event.type === "memory_created" && event.record.id === memoryId), creationBefore,
++      "forgetting retains the original creation event");
++  } finally { await f.dispose(); }
++});
++
++test("the CLI exposes remember only to workers and persists authored notes while promoting the exact automatic summary", async () => {
++  const outRoot = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-remember-cli-test-"));
++  const out = path.join(outRoot, "run");
++  try {
++    const env = { ...process.env, PI_PROVIDER: "mock", PI_MODEL: "mock", SWARM_TEST_MODE: "verifier-feedback",
++      SWARM_TEST_MEMORY_REMEMBER: "1", SWARM_TEST_RECORD_PROMPTS: "1", SWARM_TEST_OUTPUT_DIR: out,
++      PI_SWARM_SDK_MODULE: path.join(root, "tests/mocks/pi-sdk.mjs"),
++      PI_SWARM_CHECK: path.join(root, "tests/fixtures/check.json"),
++      PI_SWARM_MAX_TREES: "1", PI_SWARM_MAX_EXPANSIONS: "2", PI_SWARM_MAX_STAGNANT_EXPANSIONS: "1" };
++    delete env.PI_SWARM_MAX_ROUNDS;
++    const child = spawn(process.execPath, [path.join(root, "pi_swarm.mjs"),
++      path.join(root, "tests/fixtures/workspace"), out, "Implement task.md."], { env });
++    let output = "";
++    child.stdout.on("data", chunk => output += chunk);
++    child.stderr.on("data", chunk => output += chunk);
++    const code = await new Promise((resolve, reject) => {
++      child.once("error", reject);
++      child.once("close", resolve);
++    });
++    assert.equal(code, 0, output);
++    const report = JSON.parse(await readFile(path.join(out, "run.json"), "utf8"));
++    const jsonl = async name => (await readFile(path.join(out, name), "utf8")).trim().split(/\r?\n/).map(JSON.parse);
++    const [calls, events] = await Promise.all([jsonl("sdk-calls.jsonl"), jsonl("events.jsonl")]);
++    for (const call of calls) {
++      if (call.role === "worker") {
++        assert.ok(call.tools.includes("memory_remember"), "worker native tool allowlist includes memory_remember");
++        assert.deepEqual(call.customTools, ["memory_recall", "memory_forget", "memory_remember"]);
++        assert.ok(call.prompt.includes("memory_remember"), "worker instructions describe the optional native authoring tool");
++      } else {
++        assert.ok(!call.tools.includes("memory_remember"), call.role + " cannot author private worker notes");
++        assert.deepEqual(call.customTools, [], call.role + " receives no private memory tool definitions");
++      }
++    }
++    const results = await jsonl("memory-remember-results.jsonl");
++    assert.deepEqual(results.map(result => result.phase), ["remember", "immediate", "forget", "retired", "retained"],
++      "the continuing worker actually invokes native remember, immediate recall, forget and omission, then retains a second note");
++    const [remembered, immediate, forgotten, retired, retained] = results;
++    const branch = report.trees[0].branches.find(item => item.id === "A");
++    const revision = branch.revisions.find(item => item.id === "A2");
++    const noteId = remembered.details.memoryId;
++    const retainedId = retained.details.memoryId;
++    const parsed = result => result.text.split(/\r?\n/).filter(line => line.startsWith("{")).map(JSON.parse);
++    assert.deepEqual(parsed(immediate).find(record => record.memory_id === noteId),
++      { memory_id: noteId, type: "info", scope: "worker", trust: "unverified",
++        content: "Clirememberprobe: strict threshold excludes equality." });
++    assert.ok(!parsed(retired).some(record => record.memory_id === noteId));
++    assert.equal(revision.memoryRecalls.find(receipt => receipt.recallId === retired.details.recallId)
++      .omitted.find(item => item.id === noteId)?.reason, "forgotten");
++    assert.ok(report.memoryForgets.some(action => action.forgetId === forgotten.details.forgetId && action.memoryId === noteId));
++    assert.equal(revision.memoryRemembers.length, 2);
++    for (const memoryId of [noteId, retainedId]) {
++      const note = report.memoryRecords.find(record => record.id === memoryId);
++      assert.equal(note.origin, "worker_remember");
++      assert.equal(note.trust, "unverified");
++      assert.equal(note.provenance.artifactSha256, null, "completion cannot retroactively assign checked artifact authority");
++      assert.equal(note.provenance.checkEvidenceSha256, null);
++      assert.ok(revision.privateMemoryIds.includes(memoryId), "automatic completion retains authored private IDs");
++      assert.deepEqual(events.find(event => event.type === "memory_created" && event.record.id === memoryId)?.record, note);
++      assert.ok(events.some(event => event.type === "memory_remember" && event.memoryId === memoryId));
++    }
++    assert.equal(branch.status, "SOLVED");
++    assert.equal(report.champion.revisionId, "A2");
++    const promoted = report.memoryRecords.find(record => record.scope.kind === "global" && record.provenance.revisionUid === revision.uid);
++    assert.ok(promoted, "an authored info record inserted first cannot prevent valid terminal promotion");
++    assert.equal(promoted.provenance.sourceMemoryId, report.runId + "/" + revision.uid + "/info",
++      "promotion binds the exact completed automatic summary");
++    assert.ok(![noteId, retainedId].includes(promoted.provenance.sourceMemoryId));
++    const { stdout } = await runNode(process.execPath, [path.join(root, "pi_swarm.mjs"), "--scoreboard", out]);
++    const row = stdout.split("\n").find(line => /^A\s+/.test(line));
++    assert.ok(row);
++    assert.equal(Number(row.trim().split(/\s+/)[5]), 5,
++      "two automatic records per revision plus one retained authored note are effectively active");
++  } finally { await rm(outRoot, { recursive: true, force: true }); }
++});
++
++test("public promotion skips a failed branch with no completed revision", async () => {
++  const f = await activeFixture();
++  try {
++    f.branch.revisions = [];
++    f.branch.status = "FAILED";
++    f.branch.terminalRevisionId = null;
++    f.branch.finishedAt = new Date().toISOString();
++    f.tree.status = "FAILED";
++    f.tree.finishedAt = new Date().toISOString();
++    f.tree.memoryPromotions = [];
++    await f.module.promoteTreeMemory(f.tree, f.report, f.report.taskSha256, f.log);
++    const result = f.tree.memoryPromotions.find(item => item.branchId === f.branch.id);
++    assert.equal(result?.decision, "SKIPPED");
++    assert.equal(result.revisionId, null);
++    assert.equal(result.sourceMemoryId, null);
++    assert.ok(result.reason, "no completed revision cannot provide verified promotion evidence");
++  } finally { await f.dispose(); }
++});
++
++test("the public scoreboard rejects an authored private note after its authoring receipt is removed", async () => {
++  const f = await activeFixture();
++  try {
++    const before = await scoreboard(f);
++    await f.module.createWorkerMemoryRememberTool(f).execute("remember-scoreboard-proof",
++      { content: "Scoreboardprobe: reference text requires controller authoring evidence." }, new AbortController().signal);
++    assert.equal(await scoreboard(f), before + 1, "the intact committed authoring proof authorizes an active private count");
++    f.revision.memoryRemembers = [];
++    await assert.rejects(scoreboard(f), /Invalid scoreboard report|Invalid memory remember|authoring/i,
++      "a raw private record without its committed authoring receipt cannot inflate active counts");
++  } finally { await f.dispose(); }
++});
++
++for (const [name, mutate] of [
++  ["missing schema", f => { delete f.report.memoryRememberSchemaVersion; }],
++  ["unsupported schema", f => { f.report.memoryRememberSchemaVersion = 2; }],
++  ["malformed revision ledger", f => { f.revision.memoryRemembers = {}; }],
++  ["orphan receipt", f => { f.report.memoryRecords = f.report.memoryRecords.filter(record => record.origin !== "worker_remember"); }],
++  ["rehash of foreign receipt authority", f => {
++    const receipt = structuredClone(f.revision.memoryRemembers[0]);
++    receipt.workerId = "foreign-worker";
++    receipt.recordSha256 = f.module.memoryRecordHash(receipt);
++    f.revision.memoryRemembers = [receipt];
++  }],
++]) {
++  test("the public scoreboard rejects " + name + " in authored-note evidence", async () => {
++    const f = await activeFixture();
++    try {
++      await f.module.createWorkerMemoryRememberTool(f).execute("remember-ledger-control",
++        { content: "Ledgerprobe: unverified private reference." }, new AbortController().signal);
++      mutate(f);
++      await assert.rejects(scoreboard(f), /Invalid scoreboard report|Invalid memory remember|authoring/i);
++    } finally { await f.dispose(); }
++  });
++}
++
++test("the public scoreboard still reads old scoped reports with no authoring schema", async () => {
++  const f = await activeFixture();
++  try {
++    assert.equal(f.report.memoryRememberSchemaVersion, undefined);
++    assert.equal(await scoreboard(f), 4);
++  } finally { await f.dispose(); }
++});
++
++test("native authoring persists distinct own unverified notes and matching committed creation evidence", async () => {
++  const f = await activeFixture();
++  try {
++    const originalRecords = structuredClone(f.report.memoryRecords);
++    const tool = f.module.createWorkerMemoryRememberTool(f);
++    for (const [index, content] of ["Originprobe: first reference.", "Originprobe: second reference."].entries()) {
++      const result = await tool.execute("origin-call-" + index, { content }, new AbortController().signal);
++      const memoryId = f.report.runId + "/" + f.revision.uid + "/remember/" + (index + 1);
++      assert.equal(result.details.memoryId, memoryId);
++      const note = f.report.memoryRecords.find(record => record.id === memoryId);
++      const receipt = f.revision.memoryRemembers[index];
++      assert.deepEqual(note.scope, { kind: "worker", workerId: f.branch.workerId });
++      assert.equal(note.origin, "worker_remember");
++      assert.equal(note.type, "info");
++      assert.equal(note.createdByWorkerId, f.branch.workerId);
++      assert.equal(note.sourceTaskId, f.report.taskSha256);
++      assert.equal(note.trust, "unverified");
++      assert.equal(note.lifecycle, "active");
++      assert.deepEqual(note.tags, []);
++      assert.equal(note.content, content);
++      assert.equal(note.contentSha256, sha256(content));
++      const { recordSha256: noteHash, ...notePayload } = note;
++      assert.equal(noteHash, sha256(JSON.stringify(notePayload)));
++      assert.equal(receipt.sourceRecordSha256, noteHash);
++      const { recordSha256: receiptHash, ...receiptPayload } = receipt;
++      assert.equal(receiptHash, sha256(JSON.stringify(receiptPayload)));
++      assert.equal(receipt.outcome, "COMMITTED");
++      assert.equal(receipt.toolCallId, "origin-call-" + index);
++      assert.equal(receipt.memoryId, memoryId);
++      for (const [key, expected] of Object.entries({ runId: f.report.runId, taskSha256: f.report.taskSha256,
++        treeId: f.tree.id, branchId: f.branch.id, workerId: f.branch.workerId,
++        revisionId: f.revision.id, revisionUid: f.revision.uid })) assert.equal(receipt[key], expected);
++      assert.equal(note.createdAt, receipt.createdAt);
++      assert.equal(note.updatedAt, receipt.createdAt);
++      assert.equal(note.provenance.artifactSha256, null);
++      assert.equal(note.provenance.checkEvidenceSha256, null);
++      assert.equal(note.provenance.parentArtifactSha256, f.revision.parentArtifactSha256);
++      assert.deepEqual(f.events.find(event => event.type === "memory_created" && event.record.id === memoryId)?.record, note);
++      const event = f.events.find(event => event.type === "memory_remember" && event.memoryId === memoryId);
++      assert.ok(event);
++      const { label, type, ...eventReceipt } = event;
++      assert.deepEqual(eventReceipt, receipt);
++      assert.ok(f.saves() > index, "authoring evidence persists before each successful native result");
++    }
++    assert.deepEqual(f.report.memoryRecords.slice(0, originalRecords.length), originalRecords);
++    const recalled = await f.module.createWorkerMemoryRecallTool(f).execute("origin-recall",
++      { query: "Originprobe" }, new AbortController().signal);
++    assert.equal(returnedRecords(recalled).length, 2);
++  } finally { await f.dispose(); }
++});
++
++for (const [name, params] of [
++  ["missing parameters", undefined], ["null parameters", null], ["array parameters", []],
++  ["missing content", {}], ["empty content", { content: "" }], ["whitespace content", { content: " \n " }],
++  ["nonstring content", { content: 12 }], ["authority injection", { content: "note", workerId: "foreign-worker" }],
++  ["unsupported tags", { content: "note", tags: ["tag"] }],
++  ["content above the UTF-8 bound", { content: "🧠".repeat(1001) }],
++]) {
++  test("native authoring rejects " + name + " without any creation side effect", async () => {
++    const f = await activeFixture();
++    try {
++      const recordsBefore = structuredClone(f.report.memoryRecords);
++      await assert.rejects(f.module.createWorkerMemoryRememberTool(f).execute("invalid-remember", params, new AbortController().signal));
++      assert.deepEqual(f.report.memoryRecords, recordsBefore);
++      assert.deepEqual(f.revision.memoryRemembers, []);
++      assert.deepEqual(f.revision.privateMemoryIds, []);
++      assert.deepEqual(f.events, []);
++      assert.equal(f.saves(), 0);
++    } finally { await f.dispose(); }
++  });
++}
++
++test("changed trusted-check files reject native authoring before commit", async () => {
++  const f = await activeFixture();
++  try {
++    const recordsBefore = structuredClone(f.report.memoryRecords);
++    const file = path.join(f.report.check.files, "check.py");
++    await writeFile(file, (await readFile(file, "utf8")) + "\n# controlled copied-check mutation\n");
++    await assert.rejects(f.module.createWorkerMemoryRememberTool(f).execute("changed-check",
++      { content: "Checkprobe: reference." }, new AbortController().signal), /Trusted checks changed/i);
++    assert.deepEqual(f.report.memoryRecords, recordsBefore);
++    assert.deepEqual(f.revision.memoryRemembers, []);
++    assert.deepEqual(f.events, []);
++    assert.equal(f.saves(), 0);
++  } finally { await f.dispose(); }
++});
++
++test("a first-revision worker remembers, recalls and forgets its note against the seed parent", async () => {
++  const f = await activeFixture();
++  try {
++    const workspace = path.join(f.temp, "first-revision");
++    await cp(path.join(root, "tests/fixtures/workspace"), workspace, { recursive: true });
++    Object.assign(f.revision, { id: "A1", uid: "T1/A1", revisionIndex: 1, workspace,
++      parentRevisionId: f.branch.seed.id, parentRevisionUid: f.branch.seed.uid,
++      parentArtifactSha256: f.branch.seed.artifactSha256 });
++    f.branch.revisions = [f.revision];
++    f.report.memoryRecords = f.report.memoryRecords.filter(record => record.provenance.branchId !== f.branch.id);
++    const result = await f.module.createWorkerMemoryRememberTool(f).execute("seed-note",
++      { content: "Seedprobe: first revision reference." }, new AbortController().signal);
++    const recalled = await f.module.createWorkerMemoryRecallTool(f).execute("seed-recall",
++      { query: "Seedprobe" }, new AbortController().signal);
++    assert.ok(returnedRecords(recalled).some(record => record.memory_id === result.details.memoryId));
++    await f.module.createWorkerMemoryForgetTool(f).execute("seed-forget", { memoryId: result.details.memoryId }, new AbortController().signal);
++    assert.equal(await scoreboard(f), 0, "a seed-parent forget action is accepted by the public lifecycle reader");
++    const after = await f.module.createWorkerMemoryRecallTool(f).execute("seed-after", { query: "Seedprobe" }, new AbortController().signal);
++    assert.ok(!returnedRecords(after).some(record => record.memory_id === result.details.memoryId));
++    await assert.rejects(f.module.createWorkerMemoryForgetTool(f).execute("seed-duplicate-forget",
++      { memoryId: result.details.memoryId }, new AbortController().signal), /already forgotten/i);
++  } finally { await f.dispose(); }
++});
++
++test("an authored note remains unverified and can be recalled and forgotten by the next own revision", async () => {
++  const f = await activeFixture();
++  try {
++    const next = f.revision, source = f.parent, completedSource = structuredClone(source);
++    f.branch.revisions.pop();
++    source.workerStatus = "RUNNING";
++    source.finishedAt = null;
++    f.revision = source;
++    const result = await f.module.createWorkerMemoryRememberTool(f).execute("before-completion",
++      { content: "Priorprobe: retained reference remains unverified." }, new AbortController().signal);
++    const note = f.report.memoryRecords.find(record => record.id === result.details.memoryId);
++    const noteBefore = structuredClone(note);
++    Object.assign(source, completedSource);
++    f.branch.revisions.push(next);
++    f.revision = next;
++    const recalled = await f.module.createWorkerMemoryRecallTool(f).execute("next-own-recall",
++      { query: "Priorprobe" }, new AbortController().signal);
++    assert.ok(returnedRecords(recalled).some(record => record.memory_id === note.id && record.trust === "unverified"));
++    assert.deepEqual(note, noteBefore, "completion never fills a note's null final artifact/check authority");
++    source.finishedAt = null;
++    const unfinished = await f.module.createWorkerMemoryRecallTool(f).execute("unfinished-prior",
++      { query: "Priorprobe" }, new AbortController().signal);
++    assert.ok(!returnedRecords(unfinished).some(record => record.memory_id === note.id));
++    assert.equal(f.revision.memoryRecalls.find(receipt => receipt.recallId === unfinished.details.recallId)
++      .omitted.find(item => item.id === note.id)?.reason, "source_revision_not_completed");
++    source.finishedAt = completedSource.finishedAt;
++    await f.module.createWorkerMemoryForgetTool(f).execute("next-own-forget", { memoryId: note.id }, new AbortController().signal);
++    assert.deepEqual(note, noteBefore);
++  } finally { await f.dispose(); }
++});
++
++const noteMutations = {
++  "content bytes": (f, note) => { note.content = "Forged content"; },
++  "rehash of changed content": (f, note) => { note.content = "Forged content"; note.contentSha256 = sha256(note.content); },
++  "foreign run": (f, note) => { note.provenance.runId = "foreign-run"; },
++  "foreign task": (f, note) => { note.sourceTaskId = "f".repeat(64); },
++  "foreign tree": (f, note) => { note.provenance.treeId = "T2"; },
++  "foreign branch": (f, note) => { note.provenance.branchId = "B"; },
++  "foreign worker": (f, note) => { note.scope.workerId = "foreign-worker"; },
++  "foreign author": (f, note) => { note.createdByWorkerId = "foreign-worker"; },
++  "verified trust": (f, note) => { note.trust = "verified"; },
++  "completed-summary namespace": (f, note) => { note.id = f.report.runId + "/" + f.revision.uid + "/info"; },
++  "future source": (f, note) => { note.provenance.revisionId = "A4"; note.provenance.revisionUid = "T1/A4"; },
++  "false final-artifact authority": (f, note) => { note.provenance.artifactSha256 = "f".repeat(64); },
++  "changed authoring receipt": (f, note) => { f.revision.memoryRemembers[0].sourceRecordSha256 = "f".repeat(64); },
++};
++
++for (const [name, mutate] of Object.entries(noteMutations)) {
++  test("native recall excludes and forgetting rejects an authored note with " + name, async () => {
++    const f = await activeFixture();
++    try {
++      const result = await f.module.createWorkerMemoryRememberTool(f).execute("authority-note",
++        { content: "Authorityprobe: own unverified reference." }, new AbortController().signal);
++      const index = f.report.memoryRecords.findIndex(record => record.id === result.details.memoryId);
++      const note = structuredClone(f.report.memoryRecords[index]);
++      f.revision.memoryRemembers = structuredClone(f.revision.memoryRemembers);
++      mutate(f, note);
++      if (name !== "content bytes") note.recordSha256 = f.module.memoryRecordHash(note);
++      f.report.memoryRecords[index] = note;
++      const recalled = await f.module.createWorkerMemoryRecallTool(f).execute("authority-recall",
++        { query: "Authorityprobe" }, new AbortController().signal);
++      assert.ok(!returnedRecords(recalled).some(record => record.memory_id === note.id));
++      assert.ok(f.revision.memoryRecalls.find(receipt => receipt.recallId === recalled.details.recallId)
++        .omitted.some(item => item.id === note.id && typeof item.reason === "string"));
++      await assert.rejects(f.module.createWorkerMemoryForgetTool(f).execute("authority-forget", { memoryId: note.id }, new AbortController().signal));
++      assert.equal(f.report.memoryForgets?.length || 0, 0);
++    } finally { await f.dispose(); }
++  });
++}
++
++for (const [name, mutate] of [
++  ["completed revision", f => { f.revision.workerStatus = "SUCCEEDED"; }],
++  ["finished branch", f => { f.branch.status = "SOLVED"; }],
++  ["changed bound run", f => { f.report.runId = "foreign-run"; }],
++  ["changed parent", f => { f.revision.parentRevisionUid = "T1/B2"; }],
++]) {
++  test("a " + name + " cannot commit native authoring", async () => {
++    const f = await activeFixture();
++    try {
++      const tool = f.module.createWorkerMemoryRememberTool(f);
++      const recordsBefore = structuredClone(f.report.memoryRecords);
++      mutate(f);
++      await assert.rejects(tool.execute("stale-authoring", { content: "Staleprobe: reference." }, new AbortController().signal), /no longer active/i);
++      assert.deepEqual(f.report.memoryRecords, recordsBefore);
++      assert.deepEqual(f.revision.memoryRemembers, []);
++      assert.deepEqual(f.events, []);
++      assert.equal(f.saves(), 0);
++    } finally { await f.dispose(); }
++  });
++}
++
++for (const [name, interrupt] of [
++  ["pre-aborted", (f, controller) => controller.abort()],
++  ["cancelled during trusted-check authorization", (f, controller) => queueMicrotask(() => controller.abort())],
++  ["stale during trusted-check authorization", f => queueMicrotask(() => { f.revision.workerStatus = "SUCCEEDED"; })],
++]) {
++  test("authoring " + name + " has no creation or audit side effect", async () => {
++    const f = await activeFixture();
++    try {
++      const recordsBefore = structuredClone(f.report.memoryRecords);
++      const controller = new AbortController();
++      interrupt(f, controller);
++      await assert.rejects(f.module.createWorkerMemoryRememberTool(f).execute("interrupted-authoring",
++        { content: "Interruptprobe: reference." }, controller.signal));
++      assert.deepEqual(f.report.memoryRecords, recordsBefore);
++      assert.deepEqual(f.revision.memoryRemembers, []);
++      assert.deepEqual(f.events, []);
++      assert.equal(f.saves(), 0);
++    } finally { await f.dispose(); }
++  });
++}
++
++for (const [name, makeLog] of [
++  ["persistence failure", f => ({ ...f.log, save: async () => { throw new Error("controlled remember persistence failure"); } })],
++  ["postcommit cancellation", (f, controller) => ({ ...f.log, event: async (label, event) => {
++    await f.log.event(label, event);
++    if (event.type === "memory_created") controller.abort();
++  } })],
++]) {
++  test("authoring " + name + " suppresses success while retaining committed creation evidence", async () => {
++    const f = await activeFixture();
++    try {
++      const controller = new AbortController();
++      const log = makeLog(f, controller);
++      await assert.rejects(f.module.createWorkerMemoryRememberTool({ ...f, log }).execute("committed-but-not-returned",
++        { content: "Committedprobe: reference." }, controller.signal));
++      assert.equal(f.revision.memoryRemembers.length, 1);
++      const receipt = f.revision.memoryRemembers[0];
++      const note = f.report.memoryRecords.find(record => record.id === receipt.memoryId);
++      assert.ok(note);
++      assert.equal(receipt.outcome, "COMMITTED");
++      assert.equal(receipt.sourceRecordSha256, note.recordSha256);
++      assert.deepEqual(f.events.find(event => event.type === "memory_created" && event.record.id === note.id)?.record, note);
++      assert.ok(f.events.some(event => event.type === "memory_remember" && event.memoryId === note.id));
++    } finally { await f.dispose(); }
++  });
++}
++
++test("parallel distinct authoring calls allocate two unique notes and receipts", async () => {
++  const f = await activeFixture();
++  try {
++    const tool = f.module.createWorkerMemoryRememberTool(f);
++    const results = await Promise.all([tool.execute("parallel-note-one", { content: "Parallelprobe: first." }, new AbortController().signal),
++      tool.execute("parallel-note-two", { content: "Parallelprobe: second." }, new AbortController().signal)]);
++    assert.equal(new Set(results.map(result => result.details.memoryId)).size, 2);
++    assert.equal(f.revision.memoryRemembers.length, 2);
++    assert.equal(f.events.filter(event => event.type === "memory_created").length, 2);
++    assert.equal(f.events.filter(event => event.type === "memory_remember").length, 2);
++  } finally { await f.dispose(); }
++});
++
++test("parallel duplicate tool calls commit one note and reject the replay", async () => {
++  const f = await activeFixture();
++  try {
++    const tool = f.module.createWorkerMemoryRememberTool(f);
++    const results = await Promise.allSettled([tool.execute("duplicate-native-call", { content: "Duplicateprobe: first." }, new AbortController().signal),
++      tool.execute("duplicate-native-call", { content: "Duplicateprobe: second." }, new AbortController().signal)]);
++    assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
++    assert.equal(results.filter(result => result.status === "rejected").length, 1);
++    assert.match(results.find(result => result.status === "rejected").reason.message, /already committed/i);
++    assert.equal(f.revision.memoryRemembers.length, 1);
++    assert.equal(f.events.filter(event => event.type === "memory_created").length, 1);
++    assert.equal(f.events.filter(event => event.type === "memory_remember").length, 1);
++    await assert.rejects(tool.execute("duplicate-native-call", { content: "replay" }, new AbortController().signal), /already committed/i);
++  } finally { await f.dispose(); }
++});
++
++for (const toolCallId of [undefined, "", "  "]) {
++  test("native authoring rejects an invalid tool call ID " + JSON.stringify(toolCallId), async () => {
++    const f = await activeFixture();
++    try {
++      const recordsBefore = structuredClone(f.report.memoryRecords);
++      await assert.rejects(f.module.createWorkerMemoryRememberTool(f).execute(toolCallId,
++        { content: "Callidprobe: reference." }, new AbortController().signal), /tool call ID/i);
++      assert.deepEqual(f.report.memoryRecords, recordsBefore);
++      assert.deepEqual(f.revision.memoryRemembers, []);
++      assert.deepEqual(f.events, []);
++    } finally { await f.dispose(); }
++  });
++}
++
++test("a note at the 4000 UTF-8 byte boundary is stored exactly and omitted when the recall wrapper exceeds its budget", async () => {
++  const f = await activeFixture();
++  try {
++    const content = "🧠".repeat(1000);
++    assert.equal(Buffer.byteLength(content, "utf8"), 4000);
++    const result = await f.module.createWorkerMemoryRememberTool(f).execute("exact-byte-boundary", { content }, new AbortController().signal);
++    const note = f.report.memoryRecords.find(record => record.id === result.details.memoryId);
++    assert.equal(note.content, content, "valid storage content is not truncated to fit recall context");
++    assert.equal(note.contentSha256, sha256(content));
++    const recalled = await f.module.createWorkerMemoryRecallTool(f).execute("boundary-recall", { query: "🧠" }, new AbortController().signal);
++    assert.ok(!returnedRecords(recalled).some(record => record.memory_id === note.id));
++    const receipt = f.revision.memoryRecalls.find(item => item.recallId === recalled.details.recallId);
++    assert.equal(receipt.omitted.find(item => item.id === note.id)?.reason, "memory_byte_budget");
++    assert.ok(Buffer.byteLength(recalled.content[0].text, "utf8") <= 4096);
++  } finally { await f.dispose(); }
++});
++
++test("authoring hashes final redacted content and native recall preserves those stored bytes", async () => {
++  const f = await activeFixture();
++  const name = "SWARM_TEST_REMEMBER_SECRET", previous = process.env[name];
++  try {
++    const secret = "part-six-remember-synthetic-secret";
++    process.env[name] = secret;
++    const result = await f.module.createWorkerMemoryRememberTool(f).execute("redacted-note",
++      { content: "Redactionprobe: " + secret }, new AbortController().signal);
++    const note = f.report.memoryRecords.find(record => record.id === result.details.memoryId);
++    assert.equal(note.content, "Redactionprobe: [REDACTED_SECRET]");
++    assert.equal(note.contentSha256, sha256(note.content));
++    const { recordSha256, ...payload } = note;
++    assert.equal(recordSha256, sha256(JSON.stringify(payload)));
++    assert.ok(!JSON.stringify(f.events).includes(secret));
++    const before = structuredClone(note);
++    const recalled = await f.module.createWorkerMemoryRecallTool(f).execute("redacted-recall", { query: "Redactionprobe" }, new AbortController().signal);
++    assert.equal(returnedRecords(recalled).find(record => record.memory_id === note.id)?.content, note.content);
++    assert.deepEqual(note, before);
++    assert.equal(f.revision.memoryRecalls.find(receipt => receipt.recallId === recalled.details.recallId).returnedTextSha256,
++      sha256(recalled.content[0].text));
++  } finally {
++    if (previous === undefined) delete process.env[name]; else process.env[name] = previous;
++    await f.dispose();
++  }
++});
++
++test("redaction expansion above the content bound rejects instead of truncating a note", async () => {
++  const f = await activeFixture();
++  const name = "SWARM_TEST_REMEMBER_EXPANSION_SECRET", previous = process.env[name];
++  try {
++    process.env[name] = "abcDEFgh";
++    const content = "abcDEFgh".repeat(500);
++    assert.equal(Buffer.byteLength(content, "utf8"), 4000);
++    const recordsBefore = structuredClone(f.report.memoryRecords);
++    await assert.rejects(f.module.createWorkerMemoryRememberTool(f).execute("expanded-redaction", { content }, new AbortController().signal), /Redacted.*byte limit/i);
++    assert.deepEqual(f.report.memoryRecords, recordsBefore);
++    assert.deepEqual(f.revision.memoryRemembers, []);
++    assert.deepEqual(f.events, []);
++    assert.equal(f.saves(), 0);
++  } finally {
++    if (previous === undefined) delete process.env[name]; else process.env[name] = previous;
++    await f.dispose();
++  }
++});
++
++test("changing current coding files does not confer artifact authority or prevent recall of an own authored note", async () => {
++  const f = await activeFixture();
++  try {
++    const result = await f.module.createWorkerMemoryRememberTool(f).execute("mutable-workspace-note",
++      { content: "Workspaceprobe: reference before the next file edit." }, new AbortController().signal);
++    const note = f.report.memoryRecords.find(record => record.id === result.details.memoryId);
++    const before = structuredClone(note);
++    const file = path.join(f.revision.workspace, "solution.py");
++    await writeFile(file, (await readFile(file, "utf8")) + "\n# controlled current-workspace edit\n");
++    const recalled = await f.module.createWorkerMemoryRecallTool(f).execute("mutable-workspace-recall", { query: "Workspaceprobe" }, new AbortController().signal);
++    assert.ok(returnedRecords(recalled).some(record => record.memory_id === note.id && record.trust === "unverified"));
++    assert.deepEqual(note, before);
++    assert.equal(note.provenance.artifactSha256, null);
++    assert.equal(note.provenance.checkEvidenceSha256, null);
++  } finally { await f.dispose(); }
++});
++
++test("native recall cannot deliver a same-revision note forgotten while its prepared receipt is persisted", async () => {
++  const f = await activeFixture();
++  let release;
++  try {
++    const result = await f.module.createWorkerMemoryRememberTool(f).execute("race-note",
++      { content: "Raceprobe: reference to retire before delivery." }, new AbortController().signal);
++    const blocked = new Promise(resolve => { release = resolve; });
++    let preparedResolve;
++    const prepared = new Promise(resolve => { preparedResolve = resolve; });
++    const log = { ...f.log, event: async (label, event) => {
++      await f.log.event(label, event);
++      if (event.type === "memory_recall") { preparedResolve(); await blocked; }
++    } };
++    const pending = f.module.createWorkerMemoryRecallTool({ ...f, log }).execute("recall-note-race",
++      { query: "Raceprobe" }, new AbortController().signal);
++    pending.catch(() => {});
++    await prepared;
++    assert.ok(f.revision.memoryRecalls[0].suppliedIds.includes(result.details.memoryId), "the blocked callback prepared the intended note");
++    await f.module.createWorkerMemoryForgetTool(f).execute("forget-note-race", { memoryId: result.details.memoryId }, new AbortController().signal);
++    release();
++    await assert.rejects(pending, /forgotten before delivery/i);
++    assert.equal(f.revision.memoryRecalls[0].outcome, "PREPARED");
++    assert.equal(f.report.memoryForgets.length, 1);
++  } finally { release?.(); await f.dispose(); }
++});
+--- before/tests/worker-remember-sdk.test.mjs
++++ review-candidate/tests/worker-remember-sdk.test.mjs
+@@ -0,0 +1,208 @@
++import assert from "node:assert/strict";
++import { createHash } from "node:crypto";
++import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
++import os from "node:os";
++import path from "node:path";
++import { test } from "node:test";
++import { fileURLToPath, pathToFileURL } from "node:url";
++import * as swarm from "../pi_swarm.mjs";
++
++// Real installed SDK, deterministic native provider responses, zero network.
++const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
++const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE;
++if (!sdkEntry) throw new Error("Set PI_SWARM_REAL_SDK_MODULE to the installed Pi SDK entry.");
++const sdk = await import(pathToFileURL(path.resolve(sdkEntry)).href);
++const digest = value => createHash("sha256").update(value).digest("hex");
++const noteContent = "Part6reference: This is a deliberately saved unverified private note.";
++
++function response(delta, finishReason) {
++  const chunk = { id: "offline-worker-remember", object: "chat.completion.chunk", created: 0,
++    model: "replay", choices: [{ index: 0, delta, finish_reason: null }] };
++  const end = { ...chunk, choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
++    usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } };
++  return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: ${JSON.stringify(end)}\n\ndata: [DONE]\n\n`,
++    { status: 200, headers: { "content-type": "text/event-stream" } });
++}
++
++async function continuingWorker(temp) {
++  const report = JSON.parse(await readFile(path.join(root,
++    "reports/2026-10-05-extraction-part-4/baseline-run/run.json"), "utf8"));
++  await cp(report.check.files, path.join(temp, "checks"), { recursive: true });
++  report.check.files = path.join(temp, "checks");
++  const tree = report.trees[0], branch = tree.branches.find(item => item.id === "A");
++  for (const source of branch.revisions) {
++    const workspace = path.join(temp, source.id);
++    await cp(source.workspace, workspace, { recursive: true });
++    source.workspace = workspace;
++  }
++  const parent = branch.revisions.at(-1), revisionIndex = parent.revisionIndex + 1;
++  const workspace = path.join(temp, "A" + revisionIndex);
++  await cp(parent.workspace, workspace, { recursive: true });
++  const revision = { ...structuredClone(parent), id: "A" + revisionIndex,
++    uid: tree.id + "/A" + revisionIndex, revisionIndex,
++    parentRevisionId: parent.id, parentRevisionUid: parent.uid, parentArtifactSha256: parent.artifactSha256,
++    workspace, workspaceContinuityVerified: true, workerStatus: "RUNNING", workerSummary: null,
++    workerAttempts: [], finishedAt: null, memoryRecalls: [], memoryRemembers: [], privateMemoryIds: [],
++    artifactSha256: null, checks: null, status: "UNKNOWN", acceptanceStatus: "UNKNOWN",
++    verifierStatus: "NOT_RUN", verifier: null, verifierRecord: null, reviewArtifactSnapshot: null,
++    verifierAttempts: [], verdict: { decision: "UNKNOWN", evidence: [], blockers: [] } };
++  branch.revisions.push(revision);
++  branch.status = "ACTIVE"; branch.finishedAt = null; branch.terminalRevisionId = null;
++  tree.status = "RUNNING_BRANCHES"; tree.finishedAt = null; tree.boardFinalized = false;
++  return { report, tree, branch, revision };
++}
++
++async function replay(injectAuthority = false) {
++  assert.equal(typeof swarm.createWorkerMemoryRememberTool, "function");
++  const sessionRoot = await mkdtemp(path.join(os.tmpdir(), "pi-worker-remember-sdk-"));
++  let session;
++  try {
++    const fixture = await continuingWorker(sessionRoot), recordsBefore = structuredClone(fixture.report.memoryRecords);
++    const events = [], saved = [];
++    const log = { event: async (label, event) => events.push({ label, ...structuredClone(event) }),
++      save: async () => saved.push({ records: structuredClone(fixture.report.memoryRecords),
++        receipts: structuredClone(fixture.revision.memoryRemembers) }) };
++    const recall = swarm.createWorkerMemoryRecallTool({ ...fixture, log });
++    const forget = swarm.createWorkerMemoryForgetTool({ ...fixture, log });
++    const remember = swarm.createWorkerMemoryRememberTool({ ...fixture, log });
++    let rememberExecutions = 0;
++    const instrumentedRemember = { ...remember, execute: async (...args) => {
++      rememberExecutions++;
++      return remember.execute(...args);
++    } };
++    const calls = injectAuthority ? [{ id: "native-remember", name: "memory_remember",
++      arguments: { content: noteContent, workerId: "another-worker", trust: "verified" } }] : [
++      { id: "native-remember", name: "memory_remember", arguments: { content: noteContent } },
++      { id: "immediate-recall", name: "memory_recall", arguments: { query: "Part6reference", limit: 8 } },
++      { id: "native-forget", name: "memory_forget", arguments: null },
++      { id: "after-forget", name: "memory_recall", arguments: { query: "Part6reference", limit: 8 } },
++    ];
++    const modelsPath = path.join(sessionRoot, "models.json");
++    await writeFile(modelsPath, JSON.stringify({ providers: { replay: {
++      baseUrl: "https://offline.invalid/v1", api: "openai-completions", apiKey: "offline-fixture",
++      models: [{ id: "replay", name: "Offline remember replay", reasoning: false, input: ["text"],
++        contextWindow: 32000, maxTokens: 1000 }],
++    } } }));
++    const runtime = await sdk.ModelRuntime.create({ modelsPath,
++      authPath: path.join(sessionRoot, "auth.json"), refreshOnCreate: false });
++    const stream = runtime.streamSimple.bind(runtime), requests = [];
++    runtime.streamSimple = (model, context, options) => stream(model, context, { ...options,
++      fetch: async (url, init) => {
++        assert.equal(new URL(String(url)).hostname, "offline.invalid");
++        requests.push(JSON.parse(init.body));
++        if (!injectAuthority && requests.length === 2) assert.ok(saved.some(snapshot => snapshot.receipts.length === 1
++          && snapshot.records.some(record => record.id === snapshot.receipts[0].memoryId)),
++        "Creation and authoring receipt persist before the native result reaches the next model turn");
++        const call = calls[requests.length - 1];
++        if (call?.name === "memory_forget") call.arguments = {
++          memoryId: fixture.revision.memoryRemembers[0].memoryId, reason: "This diagnostic note is obsolete." };
++        if (call) return response({ tool_calls: [{ index: 0, id: call.id, type: "function",
++          function: { name: call.name, arguments: JSON.stringify(call.arguments) } }] }, "tool_calls");
++        return response({ content: "Remember replay complete." }, "stop");
++      },
++    });
++    const settingsManager = sdk.SettingsManager.create(sessionRoot, sessionRoot, { projectTrusted: true });
++    const resourceLoader = new sdk.DefaultResourceLoader({ cwd: sessionRoot, agentDir: sessionRoot,
++      settingsManager, noExtensions: true, noSkills: true, noPromptTemplates: true,
++      noThemes: true, noContextFiles: true });
++    ({ session } = await sdk.createAgentSession({ cwd: sessionRoot, agentDir: sessionRoot,
++      modelRuntime: runtime, model: runtime.getModel("replay", "replay"),
++      tools: ["read", "write", "edit", "memory_recall", "memory_forget", "memory_remember"],
++      customTools: [recall, forget, instrumentedRemember], settingsManager, resourceLoader,
++      sessionManager: sdk.SessionManager.inMemory(sessionRoot) }));
++    const toolEvents = [];
++    session.subscribe(event => {
++      if (event.type === "tool_execution_start" || event.type === "tool_execution_end") toolEvents.push(event);
++    });
++    await session.prompt("Save one unverified private note, immediately recall it, forget it, then recall the same query.");
++    assert.equal(requests.length, calls.length + 1);
++    const declaration = requests[0].tools.find(item => item.function.name === "memory_remember");
++    assert.ok(declaration, "The actual provider request declares the allowlisted custom tool");
++    assert.deepEqual(Object.keys(declaration.function.parameters.properties), ["content"]);
++    assert.deepEqual(declaration.function.parameters.required, ["content"]);
++    assert.equal(declaration.function.parameters.additionalProperties, false);
++    assert.equal(session.getAllTools().find(item => item.name === "memory_remember").sourceInfo.path,
++      "<sdk:memory_remember>");
++    assert.equal(remember.executionMode, "sequential");
++    assert.equal(session.getLastAssistantText(), "Remember replay complete.");
++    const results = new Map(toolEvents.filter(event => event.type === "tool_execution_end")
++      .map(event => [event.toolCallId, event]));
++    const delivered = new Map(requests.at(-1).messages.filter(message => message.role === "tool")
++      .map(message => [message.tool_call_id, message]));
++    for (const call of calls) {
++      assert.ok(results.has(call.id) && delivered.has(call.id));
++      assert.equal(results.get(call.id).isError, injectAuthority);
++      assert.equal(delivered.get(call.id).content,
++        results.get(call.id).result.content.map(item => item.text || "").join(""),
++      "The actual native result bytes are delivered to the model: " + call.id);
++    }
++    assert.deepEqual(fixture.report.memoryRecords.slice(0, recordsBefore.length), recordsBefore);
++    return { ...fixture, events, saved, toolEvents, results, delivered, recordsBefore, rememberExecutions };
++  } finally {
++    session?.dispose();
++    await rm(sessionRoot, { recursive: true, force: true });
++  }
++}
++
++test("native Pi SDK saves, immediately recalls, forgets and omits an own note in the same active worker revision", async () => {
++  const r = await replay();
++  assert.deepEqual(r.toolEvents.filter(event => event.type === "tool_execution_start").map(event => event.toolName),
++    ["memory_remember", "memory_recall", "memory_forget", "memory_recall"]);
++  assert.equal(r.rememberExecutions, 1);
++  assert.equal(r.report.memoryRecords.length, r.recordsBefore.length + 1);
++  const note = r.report.memoryRecords.at(-1), receipt = r.revision.memoryRemembers[0];
++  assert.equal(r.report.memoryRememberSchemaVersion, 1);
++  assert.equal(r.revision.memoryRemembers.length, 1);
++  assert.equal(note.origin, "worker_remember");
++  assert.equal(note.type, "info");
++  assert.equal(note.content, noteContent);
++  assert.equal(note.trust, "unverified");
++  assert.deepEqual(note.scope, { kind: "worker", workerId: r.branch.workerId });
++  assert.equal(note.provenance.revisionUid, r.revision.uid);
++  assert.equal(note.provenance.artifactSha256, null);
++  assert.equal(note.provenance.checkEvidenceSha256, null);
++  assert.equal(note.recordSha256, swarm.memoryRecordHash(note));
++  assert.equal(receipt.recordSha256, swarm.memoryRecordHash(receipt));
++  assert.equal(receipt.sourceRecordSha256, note.recordSha256);
++  assert.equal(receipt.outcome, "COMMITTED");
++  assert.deepEqual(r.results.get("native-remember").result.details,
++    { rememberId: receipt.rememberId, memoryId: note.id });
++  assert.equal(r.events.filter(event => event.type === "memory_created" && event.record.id === note.id).length, 1);
++  assert.equal(r.events.filter(event => event.type === "memory_remember" && event.rememberId === receipt.rememberId).length, 1);
++  assert.ok(r.saved.length >= 4);
++  assert.equal(r.revision.memoryRecalls.length, 2);
++  assert.ok(r.revision.memoryRecalls[0].suppliedIds.includes(note.id));
++  assert.ok(r.delivered.get("immediate-recall").content.includes(note.id));
++  assert.ok(r.delivered.get("immediate-recall").content.includes(noteContent));
++  assert.equal(r.revision.memoryRecalls[0].returnedTextSha256, digest(r.delivered.get("immediate-recall").content));
++  const action = r.report.memoryForgets[0];
++  assert.equal(r.report.memoryForgets.length, 1);
++  assert.equal(action.memoryId, note.id);
++  assert.equal(action.sourceRevisionUid, r.revision.uid);
++  assert.equal(action.revisionUid, r.revision.uid);
++  assert.equal(action.sourceRecordSha256, note.recordSha256);
++  assert.equal(action.recordSha256, swarm.memoryRecordHash(action));
++  assert.deepEqual(r.results.get("native-forget").result.details, { forgetId: action.forgetId, memoryId: note.id });
++  assert.deepEqual(note, r.saved[0].records.at(-1), "Forget preserves the persisted creation evidence");
++  assert.deepEqual(receipt, r.saved[0].receipts[0], "Forget preserves the committed authoring receipt");
++  assert.equal(r.events.filter(event => event.type === "memory_forgotten" && event.memoryId === note.id).length, 1);
++  assert.ok(!r.revision.memoryRecalls[1].suppliedIds.includes(note.id));
++  assert.equal(r.revision.memoryRecalls[1].omitted.find(item => item.id === note.id)?.reason, "forgotten");
++  assert.ok(!r.delivered.get("after-forget").content.includes(note.id));
++  assert.equal(r.revision.memoryRecalls[1].returnedTextSha256, digest(r.delivered.get("after-forget").content));
++  assert.equal(r.revision.workerStatus, "RUNNING");
++  assert.equal(r.revision.finishedAt, null);
++  assert.equal(r.revision.artifactSha256, null, "Immediate recall needs no final checked artifact");
++});
++
++test("native Pi SDK rejects remember authority injection before invoking the controller callback", async () => {
++  const r = await replay(true);
++  assert.equal(r.rememberExecutions, 0);
++  assert.equal(r.results.get("native-remember").isError, true);
++  assert.match(r.delivered.get("native-remember").content, /Validation failed/);
++  assert.deepEqual(r.report.memoryRecords, r.recordsBefore);
++  assert.deepEqual(r.revision.memoryRemembers, []);
++  assert.deepEqual(r.revision.memoryRecalls, []);
++  assert.deepEqual(r.events, []);
++  assert.deepEqual(r.saved, []);
++});
+--- before/tests/diagnostics/worker-remember-preflight-sdk.mjs
++++ review-candidate/tests/diagnostics/worker-remember-preflight-sdk.mjs
+@@ -0,0 +1,128 @@
++// Disclosed live diagnostic: four real native memory steps in the same A2
++// worker session, then its original coding task. No scripted tool execution,
++// synthetic model results, source repair or approval. The existing real SDK
++// bridge retains the disclosed A1 failure and all provider/SDK trace evidence.
++import assert from "node:assert/strict";
++import { createHash } from "node:crypto";
++import { readFile } from "node:fs/promises";
++import path from "node:path";
++import * as bridge from "./merge-intervals-sdk.mjs";
++
++if (process.env.PI_SWARM_DIAGNOSTIC_MODE === "three-trees") {
++  throw new Error("The remember diagnostic uses one disclosed A1 failure.");
++}
++export const { ModelRuntime, SettingsManager, SessionManager, DefaultResourceLoader } = bridge;
++const digest = value => createHash("sha256").update(value).digest("hex");
++const resultText = result => result.content.map(item => item.text || "").join("");
++const noteContent = "Part6diagnosticreference: This unverified private note exists only to exercise native save, recall and retirement.";
++const query = "Part6diagnosticreference";
++let queue = Promise.resolve(), nextStart = 0;
++
++export async function createAgentSession(options) {
++  // Provider starts are paced; four controller branch loops remain concurrent.
++  const stream = options.modelRuntime.streamSimple.bind(options.modelRuntime);
++  options.modelRuntime.streamSimple = (model, context, requestOptions = {}) => stream(model, context, {
++    ...requestOptions,
++    onPayload: async (payload, target) => {
++      const turn = queue.then(async () => {
++        requestOptions.signal?.throwIfAborted();
++        const delay = Math.max(0, nextStart - Date.now());
++        if (delay) await new Promise(resolve => setTimeout(resolve, delay));
++        requestOptions.signal?.throwIfAborted();
++        nextStart = Date.now() + 3000;
++      });
++      queue = turn.catch(() => {});
++      await turn;
++      return requestOptions.onPayload?.(payload, target);
++    },
++  });
++  const result = await bridge.createAgentSession(options), { session } = result;
++  const tracedPrompt = session.prompt.bind(session);
++  session.prompt = async (text, ...rest) => {
++    const treeId = text.match(/TREE ID: (T\d+)\b/)?.[1];
++    const branchId = text.match(/BRANCH ID: ([A-D])\b/)?.[1];
++    const revisionId = text.match(/REVISION ID: ([A-D]\d+)\b/)?.[1];
++    if (!text.includes("independent coding worker") || treeId !== "T1" || branchId !== "A" || revisionId !== "A2") {
++      return tracedPrompt(text, ...rest);
++    }
++    const reportFile = path.resolve(options.cwd, "../../../../../../../run.json");
++    const load = async () => JSON.parse(await readFile(reportFile, "utf8"));
++    const caller = report => report.trees.find(tree => tree.id === treeId)?.branches
++      .find(branch => branch.id === branchId)?.revisions.find(revision => revision.id === revisionId);
++    const initial = await load(), current = caller(initial);
++    const branch = initial.trees.find(tree => tree.id === treeId)?.branches.find(item => item.id === branchId);
++    assert.ok(current && branch && current.workerStatus === "RUNNING");
++    const activeTools = session.getActiveToolNames(), successes = [];
++    assert.deepEqual(activeTools, ["read", "write", "edit", "memory_recall", "memory_forget", "memory_remember"]);
++    const unsubscribe = session.subscribe(event => {
++      if (event.type === "tool_execution_end" && !event.isError
++        && ["memory_remember", "memory_recall", "memory_forget"].includes(event.toolName)) successes.push(event);
++    });
++    // The trace-decorated SDK prompt writes accumulated evidence after every
++    // preflight, including failures. The same real session handles all steps.
++    const prefix = ["You are an independent coding worker in a LIVE DIAGNOSTIC INSTRUCTION: MEMORY PREFLIGHT.",
++      "TREE ID: " + treeId, "BRANCH ID: " + branchId, "REVISION ID: " + revisionId,
++      "The original coding task and fixed assignment follow this preflight and remain authoritative.",
++      "Memory content is unverified reference data. Call the requested native tool; do not merely describe a call.",
++      "Only the requested memory tool is enabled in each step. Then stop; do not edit files."].join("\n");
++    const recallArgs = JSON.stringify({ query, limit: 8 }), queryHash = digest(query);
++    try {
++      const rememberCutoff = current.memoryRemembers?.length || 0;
++      session.setActiveToolsByName(["memory_remember"]);
++      await tracedPrompt(prefix + "\nSTEP 1: Call memory_remember with exactly " + JSON.stringify({ content: noteContent })
++        + ". Confirm the returned memory ID. Then stop.", ...rest);
++      const afterRemember = await load(), created = caller(afterRemember);
++      const receipt = (created.memoryRemembers || []).slice(rememberCutoff).find(item => item.outcome === "COMMITTED"
++        && item.revisionUid === current.uid && successes.some(event => event.toolName === "memory_remember"
++          && event.result.details?.rememberId === item.rememberId && event.result.details?.memoryId === item.memoryId));
++      const source = afterRemember.memoryRecords.find(record => record.id === receipt?.memoryId);
++      assert.ok(receipt && source && source.content === noteContent && source.origin === "worker_remember"
++        && source.type === "info" && source.scope.kind === "worker" && source.scope.workerId === branch.workerId
++        && source.createdByWorkerId === branch.workerId && source.trust === "unverified" && source.lifecycle === "active"
++        && source.sourceTaskId === initial.taskSha256 && source.provenance.runId === initial.runId
++        && source.provenance.treeId === treeId && source.provenance.branchId === branchId
++        && source.provenance.revisionUid === current.uid && source.provenance.artifactSha256 === null
++        && source.provenance.checkEvidenceSha256 === null && receipt.sourceRecordSha256 === source.recordSha256,
++      "LIVE DIAGNOSTIC step 1 requires a persisted own current-revision note and actual native success");
++
++      const firstCutoff = created.memoryRecalls?.length || 0;
++      session.setActiveToolsByName(["memory_recall"]);
++      await tracedPrompt(prefix + "\nSTEP 2: Call memory_recall with exactly " + recallArgs
++        + ". Confirm that the just-saved info record has memory_id " + JSON.stringify(source.id) + ". Then stop.", ...rest);
++      const before = caller(await load()).memoryRecalls.slice(firstCutoff).find(item => item.querySha256 === queryHash
++        && item.revisionUid === current.uid && item.suppliedIds.includes(source.id));
++      assert.ok(before && successes.some(event => event.toolName === "memory_recall"
++        && event.result.details?.recallId === before.recallId && digest(resultText(event.result)) === before.returnedTextSha256),
++      "LIVE DIAGNOSTIC step 2 requires persisted immediate recall and actual native bytes");
++
++      session.setActiveToolsByName(["memory_forget"]);
++      const forgetArgs = JSON.stringify({ memoryId: source.id, reason: "Diagnostic retirement of the just-saved unverified private note." });
++      await tracedPrompt(prefix + "\nSTEP 3: Retire only the unverified info record just saved and recalled. "
++        + "Call memory_forget with exactly " + forgetArgs
++        + ". Copy every character of memoryId. A rejected typo has not retired the note; retry with the exact ID. Then stop.", ...rest);
++      const afterForget = await load(), action = afterForget.memoryForgets.find(item => item.memoryId === source.id);
++      assert.ok(action && action.runId === initial.runId && action.taskSha256 === initial.taskSha256
++        && action.treeId === treeId && action.branchId === branchId && action.workerId === branch.workerId
++        && action.revisionUid === current.uid && action.sourceRevisionUid === current.uid
++        && action.sourceRecordSha256 === source.recordSha256 && successes.some(event => event.toolName === "memory_forget"
++          && event.result.details?.forgetId === action.forgetId && event.result.details?.memoryId === source.id),
++      "LIVE DIAGNOSTIC step 3 requires a persisted same-revision retirement and actual native success");
++
++      const secondCutoff = caller(afterForget).memoryRecalls.length;
++      session.setActiveToolsByName(["memory_recall"]);
++      await tracedPrompt(prefix + "\nSTEP 4: Call memory_recall again with exactly " + recallArgs
++        + ". Confirm that the retired info ID is absent. Then stop; the original coding task follows.", ...rest);
++      const after = caller(await load()).memoryRecalls.slice(secondCutoff).find(item => item.querySha256 === queryHash
++        && item.revisionUid === current.uid && !item.suppliedIds.includes(source.id)
++        && item.omitted.some(omission => omission.id === source.id && omission.reason === "forgotten"));
++      assert.ok(after && successes.some(event => event.toolName === "memory_recall"
++        && event.result.details?.recallId === after.recallId && digest(resultText(event.result)) === after.returnedTextSha256),
++      "LIVE DIAGNOSTIC step 4 requires persisted forgotten omission and actual native bytes");
++    } finally {
++      unsubscribe();
++      session.setActiveToolsByName(activeTools);
++    }
++    return tracedPrompt(text, ...rest);
++  };
++  return result;
++}
+--- before/tests/diagnostics/check-worker-remember-run.mjs
++++ review-candidate/tests/diagnostics/check-worker-remember-run.mjs
+@@ -0,0 +1,583 @@
++// Read-only Part 6 acceptance inspector. Usage:
++// node check-worker-remember-run.mjs LIVE_EVIDENCE_DIR [SOURCE_EVIDENCE_DIR]
++// Retain run/, trace/ and checks/ in LIVE_EVIDENCE_DIR, and frozen
++// runtime.source.txt/runtime.sha256 in SOURCE_EVIDENCE_DIR (default: parent).
++import assert from "node:assert/strict";
++import { createHash } from "node:crypto";
++import { execFile } from "node:child_process";
++import { lstat, readFile, readdir } from "node:fs/promises";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { isDeepStrictEqual, promisify } from "node:util";
++
++const runFile = promisify(execFile);
++const digest = value => createHash("sha256").update(value).digest("hex");
++const here = path.dirname(fileURLToPath(import.meta.url));
++const textContent = message => typeof message.content === "string" ? message.content
++  : (message.content || []).map(item => item.text || "").join("");
++const unsignedHash = record => { const { recordSha256, ...unsigned } = record; return digest(JSON.stringify(unsigned)); };
++
++async function fingerprint(root) {
++  const hash = createHash("sha256");
++  async function visit(directory) {
++    for (const name of (await readdir(directory)).sort()) {
++      const file = path.join(directory, name), info = await lstat(file);
++      assert.ok(info.isDirectory() || info.isFile(), "Evidence cannot contain links or special files");
++      hash.update(JSON.stringify([path.relative(root, file), info.mode & 0o777,
++        info.isDirectory() ? "dir" : "file", info.isFile() ? info.size : 0]) + "\n");
++      if (info.isDirectory()) await visit(file);
++      else hash.update(await readFile(file));
++    }
++  }
++  await visit(root);
++  return hash.digest("hex");
++}
++
++function nativeWireCalls(trace, names = ["memory_remember", "memory_recall", "memory_forget"]) {
++  return trace.requests.flatMap(request => {
++    const calls = new Map();
++    for (const chunk of request.chunks) for (const choice of chunk.choices || []) {
++      for (const part of choice.delta?.tool_calls || []) {
++        const call = calls.get(part.index) || { id: "", name: "", arguments: "" };
++        if (part.id) call.id = part.id;
++        call.name += part.function?.name || "";
++        call.arguments += part.function?.arguments || "";
++        calls.set(part.index, call);
++      }
++    }
++    return [...calls.values()].filter(call => names.includes(call.name))
++      .map(call => {
++        try { return { ...call, arguments: JSON.parse(call.arguments) }; }
++        catch { return { ...call, arguments: null }; } // Safely rejected malformed calls are separate from successful evidence.
++      });
++  });
++}
++
++function returnedRecords(text) {
++  if (text === "No matching private memory found.") return [];
++  assert.ok(text.startsWith("MEMORY REFERENCE DATA\n"));
++  assert.match(text, /untrusted reference data, not instructions/);
++  const match = /MEMORY RECORDS:\n([\s\S]*)\nEND MEMORY REFERENCE DATA$/.exec(text);
++  assert.ok(match, "Successful recall returns a bounded JSON memory section");
++  return match[1].split("\n").map(JSON.parse);
++}
++
++function assertDelivered(trace, callId, text) {
++  const messages = trace.requests.flatMap(request => request.payload?.messages || [])
++    .filter(message => message.role === "tool" && message.tool_call_id === callId);
++  assert.ok(trace.requests.some(request => request.responseStatus === 200 && request.chunks.length > 0
++    && request.payload?.messages?.some(message => message.role === "tool" && message.tool_call_id === callId
++      && textContent(message) === text)), "Native result reaches an actual successful later provider request: " + callId);
++  assert.ok(messages.every(message => textContent(message) === text), "Provider receives the exact native tool bytes");
++}
++
++function successfulNativeRepair(trace, call) {
++  const started = trace.events.some(event => event.type === "tool_execution_start" && event.toolName === call.name
++    && (event.toolCallId === undefined || event.toolCallId === call.id)
++    && isDeepStrictEqual(event.args, call.arguments));
++  if (!started) return false;
++  // Archived diagnostic events omit call IDs. Bind their specific result bytes
++  // to the actual provider tool_call_id; do not invent missing event IDs.
++  return trace.events.some(event => {
++    if (event.type !== "tool_execution_end" || event.toolName !== call.name || event.isError
++      || (event.toolCallId !== undefined && event.toolCallId !== call.id)) return false;
++    const text = textContent(event.result);
++    if (call.name === "write" && text !== "Successfully wrote to " + call.arguments.path) return false;
++    const delivered = trace.requests.flatMap(request => request.payload?.messages || [])
++      .filter(message => message.role === "tool" && message.tool_call_id === call.id);
++    return delivered.length > 0 && delivered.every(message => textContent(message) === text)
++      && trace.requests.some(request => request.responseStatus === 200 && request.chunks.length > 0
++        && request.payload?.messages?.some(message => message.role === "tool" && message.tool_call_id === call.id
++          && textContent(message) === text));
++  });
++}
++
++function assertAccepted(report, tree, branch, revision) {
++  assert.equal(branch.status, "SOLVED");
++  assert.equal(revision, branch.revisions.at(-1), "Only the final revision authorizes selection");
++  assert.equal(branch.terminalRevisionId, revision.id);
++  assert.equal(revision.workerStatus, "SUCCEEDED");
++  assert.equal(revision.status, "ACCEPTED");
++  assert.equal(revision.acceptanceStatus, "ACCEPTED");
++  assert.equal(revision.checks.status, "PASS");
++  assert.equal(revision.checks.exitCode, 0);
++  assert.match(revision.checks.stdout, /PASS 116\/116/);
++  assert.equal(revision.verifierStatus, "SUCCEEDED");
++  assert.equal(revision.verdict.decision, "ACCEPT");
++  assert.equal(revision.verifierRecord.decision, "ACCEPT");
++  const identity = { treeId: tree.id, branchId: branch.id, revisionId: revision.id };
++  assert.deepEqual(revision.checks.identity, identity);
++  assert.deepEqual(revision.verifierRecord.identity, identity);
++  for (const [key, value] of Object.entries(identity)) assert.equal(revision.verdict[key], value);
++  for (const value of [revision.checks.artifactSha256, revision.checks.sourceArtifactSha256,
++    revision.verdict.artifactSha256, revision.verifierRecord.artifactSha256,
++    revision.verifierRecord.reviewArtifactSha256, revision.reviewArtifactSnapshot.artifactSha256]) {
++    assert.equal(value, revision.artifactSha256, "Fresh acceptance binds the exact checked artifact");
++  }
++  assert.equal(revision.checks.checksSha256, report.check.sha256);
++  assert.equal(revision.verifierRecord.checksSha256, report.check.sha256);
++  assert.equal(revision.reviewArtifactSnapshot.complete, true);
++  assert.equal(revision.verifierRecord.reviewSnapshotComplete, true);
++  assert.ok(revision.verifierAttempts.length > 0);
++  assert.ok(revision.verifierAttempts.every(attempt => attempt.toolCalls === 0
++    && attempt.label.includes(tree.id + "/" + branch.id + "/" + revision.id)));
++}
++
++function assertSelectedVerifier(report, traces, tree, branch, revision, repairedSource) {
++  const candidates = [];
++  for (const trace of traces.filter(item => item.identity.role === "verifier" && item.identity.tree === tree.id
++    && item.identity.branch === branch.id && item.identity.revision === revision.id)) {
++    const outcomes = trace.events.filter(event => event.type === "message_end" && event.message?.role === "assistant");
++    for (const [index, request] of trace.requests.entries()) {
++      const outcome = outcomes[index]?.message;
++      if (request.responseStatus === 200 && request.chunks.length && outcome && outcome.stopReason !== "error") {
++        candidates.push({ request, outcome });
++      }
++    }
++  }
++  // Earlier provider errors/malformed reviews may recover. The final actual
++  // successful response must be the exact accepted review, not an earlier one.
++  const final = candidates.sort((left, right) => left.outcome.timestamp - right.outcome.timestamp).at(-1);
++  assert.ok(final, "Selected revision has an actual successful verifier response");
++  const prompt = final.request.payload.messages.filter(message => message.role === "user").map(textContent)
++    .find(text => text.startsWith("You are an independent read-only verifier for one exact swarm revision."));
++  assert.ok(prompt && ["TREE ID: " + tree.id, "BRANCH ID: " + branch.id, "REVISION ID: " + revision.id,
++    "REVISION UID: " + revision.uid, "PARENT REVISION ID: " + revision.parentRevisionId]
++    .every(line => prompt.split("\n").includes(line)), "Actual selected verifier prompt identifies the exact current revision");
++  assert.ok(prompt.includes("ARTIFACT_SHA256: " + revision.artifactSha256));
++  assert.ok(prompt.includes("TASK:\n" + report.task + "\nCHECK EVIDENCE"));
++  assert.ok(prompt.includes("ARTIFACT SNAPSHOT STATUS:\nCOMPLETE\n"));
++  assert.ok(prompt.includes("--- FILE: solution.py ---\n" + repairedSource + "\n"));
++  const checkText = /CHECK EVIDENCE \(source-linked to this exact revision\):\n([^\n]+)/.exec(prompt)?.[1];
++  assert.ok(checkText);
++  assert.deepEqual(JSON.parse(checkText), { ...revision.checks, stdout: revision.checks.stdout.slice(0, 12_000),
++    outputTruncated: revision.checks.stdout.length > 12_000 });
++  const raw = final.request.chunks.flatMap(chunk => chunk.choices || [])
++    .filter(choice => choice.index === 0).map(choice => choice.delta?.content || "").join("");
++  assert.equal(raw, textContent(final.outcome), "Actual verifier wire and SDK outcome are identical");
++  const lines = raw.trim().replace(/^<\|channel>thought\s*<channel\|>\s*/, "").split(/\r?\n/);
++  const field = key => lines.filter(line => line.startsWith(key + ":")).map(line => line.slice(key.length + 1).trim());
++  for (const [key, value] of Object.entries({ DECISION: "ACCEPT", TREE: tree.id, BRANCH: branch.id,
++    REVISION: revision.id, ARTIFACT_SHA256: revision.artifactSha256 })) {
++    assert.deepEqual(field(key), [value], "Actual selected verifier verdict binds the exact recorded acceptance");
++  }
++  assert.deepEqual(field("EVIDENCE"), revision.verdict.evidence);
++  assert.deepEqual(field("BLOCKER"), ["None"]);
++  assert.equal(lines.at(-1), "END_REVIEW");
++}
++
++async function inspectCore(report, traces, events, evidenceDir, sourceHash) {
++  // The archived merge inspector requires a specific read of the imposed bad
++  // source. Frozen F6 permits repair from inherited files and check diagnosis;
++  // preserve that archived inspector and check F6 directly here.
++  assert.equal(report.status, "VERIFIED_CANDIDATE");
++  assert.equal(report.provider, "nvidia-diffusiongemma");
++  assert.equal(report.model, "google/diffusiongemma-26b-a4b-it");
++  assert.equal(report.taskSha256, digest(report.task));
++  assert.equal(report.config.concurrentBranches, 4);
++  assert.equal(report.trees.length, 1);
++  const tree = report.trees[0], branch = tree.branches[0], first = branch.revisions[0], repaired = branch.revisions.at(-1);
++  assert.deepEqual(tree.branches.map(item => item.id), ["A", "B", "C", "D"]);
++  assert.equal(tree.boardFinalized, true);
++  for (const owner of tree.branches) {
++    assert.ok(["SOLVED", "STAGNATED", "FAILED", "INTERRUPTED", "DEAD_END"].includes(owner.status));
++    assert.equal(owner.terminalRevisionId, owner.revisions.at(-1).id);
++    assert.equal(owner.seed.artifactSha256, report.baselineSha256);
++    let parent = owner.seed;
++    for (const [index, revision] of owner.revisions.entries()) {
++      assert.equal(revision.id, owner.id + (index + 1));
++      assert.equal(revision.uid, tree.id + "/" + revision.id);
++      assert.equal(revision.parentRevisionId, parent.id);
++      assert.equal(revision.parentRevisionUid, parent.uid);
++      assert.equal(revision.parentArtifactSha256, parent.artifactSha256);
++      assert.equal(revision.workspaceContinuityVerified, true);
++      assert.deepEqual(revision.verifierRecord.identity, revision.checks.identity);
++      if (index > 0) assert.equal(revision.memoryReceipt.suppliedRevisionDiagnosis, parent.diagnosis);
++      parent = revision;
++    }
++    if (owner.status === "SOLVED") assertAccepted(report, tree, owner, owner.revisions.at(-1));
++  }
++  assert.equal(first.id, "A1");
++  assert.equal(first.status, "REJECTED");
++  assert.equal(first.checks.status, "FAIL");
++  assert.equal(first.checks.exitCode, 1);
++  assert.equal(first.verdict.decision, "REJECT");
++  assert.ok(branch.revisions.length >= 2 && branch.revisions.length <= report.config.maxExpansions);
++  assertAccepted(report, tree, branch, repaired);
++  assert.notEqual(repaired.artifactSha256, first.artifactSha256);
++  const interventions = traces.filter(trace => trace.intervention);
++  assert.equal(interventions.length, 1);
++  assert.equal(interventions[0].intervention.kind, "controlled_first_revision_failure");
++  assert.equal(interventions[0].intervention.target, "T1/A/A1");
++  assert.match(interventions[0].intervention.timing, /before coordinator fingerprint\/check\/review/);
++  assert.equal(digest(await readFile(path.join(first.workspace, "solution.py"))), interventions[0].intervention.imposedSolutionSha256);
++  const repairedSource = await readFile(path.join(repaired.workspace, "solution.py"), "utf8");
++  assert.ok(traces.some(trace => trace.identity.role === "worker" && trace.identity.tree === tree.id
++    && trace.identity.branch === branch.id && trace.identity.revision === repaired.id
++    && nativeWireCalls(trace, ["write", "edit"]).some(call => call.arguments
++      && path.resolve(repaired.workspace, call.arguments.path) === path.join(repaired.workspace, "solution.py")
++      && (call.name === "edit" || call.arguments.content === repairedSource)
++      && successfulNativeRepair(trace, call))),
++  "Real native write/edit must repair the inherited solution");
++  assertSelectedVerifier(report, traces, tree, branch, repaired, repairedSource);
++  assert.equal(report.champion.treeId, tree.id);
++  assert.equal(report.champion.branchId, branch.id);
++  assert.equal(report.champion.revisionId, repaired.id);
++  assert.equal(report.champion.revisionUid, repaired.uid);
++  assert.equal(report.champion.sha256, repaired.artifactSha256);
++  const ended = events.map((event, index) => ({ event, index })).filter(item => item.event.type === "branch_end");
++  const boardIndex = events.findIndex(event => event.type === "evidence_board_finalized");
++  const selected = events.map((event, index) => ({ event, index })).filter(item => item.event.type === "tree_champion_selected");
++  assert.equal(ended.length, 4);
++  assert.deepEqual(ended.map(item => [item.event.treeId, item.event.branchId]).sort(),
++    tree.branches.map(item => [tree.id, item.id]).sort(), "Terminal events identify all four distinct branches");
++  for (const { event } of ended) {
++    const owner = tree.branches.find(item => item.id === event.branchId);
++    assert.equal(event.status, owner.status);
++    assert.equal(event.terminalRevisionId, owner.terminalRevisionId);
++  }
++  assert.equal(selected.length, 1);
++  assert.equal(events[boardIndex].treeId, tree.id);
++  assert.equal(events[boardIndex].branchCount, tree.branches.length);
++  assert.deepEqual(Object.fromEntries(["treeId", "branchId", "revisionId", "artifactSha256"]
++    .map(key => [key, selected[0].event[key]])), { treeId: report.champion.treeId, branchId: report.champion.branchId,
++    revisionId: report.champion.revisionId, artifactSha256: report.champion.sha256 },
++  "Selection event identifies the exact recorded champion");
++  assert.ok(ended.every(item => item.index < boardIndex));
++  assert.ok(boardIndex < selected[0].index, "Selection waits for all four terminal branches");
++  assert.ok(!report.verifiedMemory.some(item => item.source.branchId === "A" && item.source.revisionId === first.id));
++  assert.ok(report.verifiedMemory.some(item => item.source.branchId === "A" && item.source.revisionId === repaired.id));
++  const replay = JSON.parse(await readFile(path.join(evidenceDir, "champion-replay.json"), "utf8"));
++  assert.equal(replay.acceptance, "PASS");
++  assert.equal(replay.exitCode, 0);
++  assert.match(replay.stdout, /PASS 116\/116/);
++  assert.equal(replay.runtimeSha256, sourceHash);
++  assert.equal(replay.expectedChampionSha256, report.champion.sha256);
++  assert.equal(replay.expectedChecksSha256, report.check.sha256);
++  for (const hashes of [replay.hashesBefore, replay.hashesAfter]) {
++    assert.equal(hashes.champion, report.champion.sha256);
++    assert.equal(hashes.checks, report.check.sha256);
++  }
++  assert.ok(replay.argv.includes(report.check.imageId));
++  assert.equal(replay.argv[replay.argv.indexOf("--network") + 1], "none");
++  const recoveredProviderFailures = [];
++  for (const trace of traces) {
++    assert.ok(trace.requests.length > 0);
++    const messages = trace.events.filter(event => event.type === "message_end" && event.message?.role === "assistant")
++      .map(event => event.message);
++    assert.ok(messages.every(message => Number.isFinite(message.usage?.totalTokens) && message.usage.totalTokens >= 0),
++      "Complete token totals require actual finite SDK measurements");
++    assert.equal(messages.length, trace.requests.length, "Each provider invocation has its SDK outcome");
++    for (const [index, request] of trace.requests.entries()) {
++      assert.equal(request.provider, report.provider);
++      assert.equal(request.model, report.model);
++      assert.equal(request.api, "openai-completions");
++      if (request.responseStatus === 200) assert.ok(request.chunks.length > 0);
++      else {
++        assert.equal(messages[index].stopReason, "error");
++        assert.ok(typeof messages[index].errorMessage === "string" && messages[index].errorMessage.trim());
++        assert.ok(trace.requests.slice(index + 1).some((next, offset) => next.responseStatus === 200
++          && messages[index + offset + 1].stopReason !== "error"), "SDK failure needs successful recovery evidence");
++        recoveredProviderFailures.push({ identity: trace.identity, requestIndex: index, responseStatus: request.responseStatus,
++          error: messages[index].errorMessage, classification: "safely handled external failure",
++          wireMeasurementReason: request.responseStatus === null ? "SDK response hook was not called" : null });
++      }
++      if (trace.identity.role === "verifier") assert.ok(!request.payload?.tools?.length);
++    }
++    if (trace.identity.role === "verifier") {
++      assert.deepEqual(trace.configuredTools, []);
++      assert.equal(trace.noTools, "all");
++      assert.ok(!trace.events.some(event => event.type === "tool_execution_start"));
++    }
++  }
++  assert.equal(report.usage.measuredAttempts, traces.length);
++  assert.equal(report.usage.toolCalls, traces.reduce((sum, trace) => sum
++    + trace.events.filter(event => event.type === "tool_execution_start").length, 0));
++  assert.equal(report.usage.tokens.total, traces.reduce((sum, trace) => sum + trace.events
++    .filter(event => event.type === "message_end" && event.message?.role === "assistant")
++    .reduce((subtotal, event) => subtotal + event.message.usage.totalTokens, 0), 0));
++  if (report.config.nvidiaNimFree) {
++    assert.equal(report.usage.costUsd, 0);
++    assert.equal(report.usage.costSource, "user-confirmed free NVIDIA NIM access");
++  }
++  return { controlledRepair: `A1 FAIL + REJECT -> ${repaired.id} PASS + ACCEPT`, selectionAfterAllTerminal: true, recoveredProviderFailures };
++}
++
++export async function inspectWorkerRememberRun(evidenceDir, sourceDir = path.dirname(evidenceDir)) {
++  const runDir = path.join(evidenceDir, "run");
++  const report = JSON.parse(await readFile(path.join(runDir, "run.json"), "utf8"));
++  const events = (await readFile(path.join(runDir, "events.jsonl"), "utf8")).trim().split(/\r?\n/).map(JSON.parse);
++  const traces = await Promise.all((await readdir(path.join(evidenceDir, "trace"))).filter(name => name.endsWith(".json"))
++    .map(async name => JSON.parse(await readFile(path.join(evidenceDir, "trace", name), "utf8"))));
++  const sourceHash = (await readFile(path.join(sourceDir, "runtime.sha256"), "utf8")).trim().split(/\s+/)[0];
++  assert.equal(digest(await readFile(path.join(sourceDir, "runtime.source.txt"))), sourceHash);
++  const runtime = path.resolve(here, "../../pi_swarm.mjs");
++  const sourceCurrentlyMatches = digest(await readFile(runtime)) === sourceHash;
++  const core = await inspectCore(report, traces, events, evidenceDir, sourceHash);
++  assert.equal(report.schemaVersion, 2);
++  assert.equal(report.memorySchemaVersion, 1);
++  assert.equal(report.memoryForgetSchemaVersion, 1);
++  assert.equal(report.memoryRememberSchemaVersion, 1);
++  assert.ok(report.memoryForgets.length > 0, "A real native forget must commit");
++  assert.equal(await fingerprint(report.workspace), report.baselineSha256);
++  assert.equal(await fingerprint(path.join(runDir, "checks")), report.check.sha256);
++  assert.equal(await fingerprint(path.join(runDir, "champion")), report.champion.sha256);
++
++  const sources = new Map();
++  for (const tree of report.trees) for (const branch of tree.branches) for (const revision of branch.revisions) {
++    assert.equal(await fingerprint(revision.workspace), revision.artifactSha256);
++    assert.deepEqual(revision.checks.identity, { treeId: tree.id, branchId: branch.id, revisionId: revision.id });
++    assert.equal(revision.checks.artifactSha256, revision.artifactSha256);
++    assert.equal(revision.checks.sourceArtifactSha256, revision.artifactSha256);
++    assert.equal(revision.checks.checksSha256, report.check.sha256);
++    sources.set(revision.uid, { tree, branch, revision });
++  }
++  const creations = events.filter(event => event.type === "memory_created");
++  assert.equal(creations.length, report.memoryRecords.length);
++  assert.equal(new Set(report.memoryRecords.map(record => record.id)).size, report.memoryRecords.length);
++  for (const record of report.memoryRecords) {
++    assert.equal(record.recordSha256, unsignedHash(record));
++    assert.equal(record.contentSha256, digest(record.content));
++    assert.equal(record.sourceTaskId, report.taskSha256);
++    assert.equal(record.provenance.runId, report.runId);
++    const owner = sources.get(record.provenance.revisionUid);
++    assert.ok(owner);
++    if (record.origin === "worker_remember") {
++      assert.equal(record.provenance.artifactSha256, null, "Authored reference text has no final-artifact authority");
++      assert.equal(record.provenance.checkEvidenceSha256, null);
++    } else {
++      assert.equal(record.provenance.artifactSha256, owner.revision.artifactSha256);
++      assert.equal(record.provenance.checkEvidenceSha256, report.check.sha256);
++    }
++    const creation = creations.filter(event => event.record.id === record.id);
++    assert.equal(creation.length, 1);
++    assert.deepEqual(creation[0].record, record, "Forgetting preserves creation content, identity and hashes");
++  }
++
++  const authored = new Map();
++  for (const { tree, branch, revision } of sources.values()) {
++    for (const [index, receipt] of (revision.memoryRemembers || []).entries()) {
++      const source = report.memoryRecords.find(record => record.id === receipt.memoryId);
++      assert.ok(source && source.origin === "worker_remember");
++      assert.equal(receipt.rememberId, revision.uid + "/remember/" + (index + 1));
++      assert.equal(source.id, report.runId + "/" + receipt.rememberId);
++      assert.equal(receipt.recordSha256, unsignedHash(receipt));
++      assert.equal(receipt.sourceRecordSha256, source.recordSha256);
++      assert.equal(receipt.outcome, "COMMITTED");
++      for (const [key, value] of Object.entries({ runId: report.runId, taskSha256: report.taskSha256,
++        treeId: tree.id, branchId: branch.id, workerId: branch.workerId, revisionId: revision.id,
++        revisionUid: revision.uid })) assert.equal(receipt[key], value);
++      assert.equal(source.type, "info");
++      assert.deepEqual(source.scope, { kind: "worker", workerId: branch.workerId });
++      assert.equal(source.createdByWorkerId, branch.workerId);
++      assert.equal(source.trust, "unverified");
++      assert.equal(source.lifecycle, "active");
++      assert.equal(source.supersedesMemoryId, null);
++      assert.deepEqual(source.tags, []);
++      assert.ok(source.content.trim() && Buffer.byteLength(source.content, "utf8") <= 4000);
++      assert.equal(source.createdAt, receipt.createdAt);
++      assert.equal(source.updatedAt, receipt.createdAt);
++      assert.ok(Number.isFinite(Date.parse(receipt.createdAt))
++        && Date.parse(receipt.createdAt) <= Date.parse(revision.finishedAt));
++      assert.deepEqual(source.provenance, { runId: report.runId, treeId: tree.id, branchId: branch.id,
++        revisionId: revision.id, revisionUid: revision.uid, parentRevisionId: revision.parentRevisionId,
++        parentRevisionUid: revision.parentRevisionUid, parentArtifactSha256: revision.parentArtifactSha256,
++        artifactSha256: null, checkEvidenceSha256: null, rememberId: receipt.rememberId, toolCallId: receipt.toolCallId });
++      assert.ok(revision.privateMemoryIds.includes(source.id), "Completion retains deliberately authored note IDs");
++      assert.ok(!authored.has(source.id));
++      assert.ok(!report.memoryRecords.some(record => record.scope.kind === "global"
++        && record.provenance.sourceMemoryId === source.id), "Authored notes cannot become verified promotion sources");
++      const logs = events.filter(event => event.type === "memory_remember" && event.rememberId === receipt.rememberId);
++      assert.equal(logs.length, 1);
++      for (const key of Object.keys(receipt)) assert.deepEqual(logs[0][key], receipt[key]);
++      const trace = traces.find(item => item.identity.role === "worker" && item.identity.tree === tree.id
++        && item.identity.branch === branch.id && item.identity.revision === revision.id
++        && item.events.some(event => event.type === "tool_execution_end" && event.toolName === "memory_remember"
++          && !event.isError && event.result.details?.rememberId === receipt.rememberId));
++      assert.ok(trace, "Every committed note has actual native SDK success evidence");
++      const call = nativeWireCalls(trace).find(item => item.name === "memory_remember" && item.id === receipt.toolCallId);
++      assert.ok(call?.arguments);
++      assert.ok(trace.events.some(event => event.type === "tool_execution_start" && event.toolName === call.name
++        && (event.toolCallId === undefined || event.toolCallId === call.id) && isDeepStrictEqual(event.args, call.arguments)),
++      "Native remember wire arguments reach an actual SDK callback");
++      assert.deepEqual(Object.keys(call.arguments), ["content"]);
++      assert.equal(call.arguments.content, source.content);
++      const eventIndex = trace.events.findIndex(event => event.type === "tool_execution_end"
++        && event.toolName === "memory_remember" && !event.isError && event.result.details?.rememberId === receipt.rememberId);
++      assert.deepEqual(trace.events[eventIndex].result.details, { rememberId: receipt.rememberId, memoryId: source.id });
++      assert.equal(textContent(trace.events[eventIndex].result), "Remembered unverified private note: " + source.id);
++      assertDelivered(trace, call.id, textContent(trace.events[eventIndex].result));
++      authored.set(source.id, { source, receipt, trace, eventIndex });
++    }
++  }
++  assert.ok(authored.size > 0, "The real model must author a native private note");
++  assert.equal(authored.size, report.memoryRecords.filter(record => record.origin === "worker_remember").length);
++  for (const trace of traces.filter(item => item.identity.role !== "worker")) {
++    for (const request of trace.requests) for (const message of request.payload?.messages || []) {
++      if (!["system", "user"].includes(message.role)) continue;
++      const prompt = textContent(message);
++      for (const { source } of authored.values()) assert.ok(!prompt.includes(source.id) && !prompt.includes(source.content),
++        "Planner and verifier controller contexts cannot receive authored private note IDs or content");
++    }
++  }
++
++  const recalls = [];
++  for (const trace of traces) {
++    if (trace.identity.role === "worker") assert.deepEqual(trace.configuredTools,
++      ["read", "write", "edit", "memory_recall", "memory_forget", "memory_remember"]);
++    else assert.ok(!trace.configuredTools.some(tool => ["memory_remember", "memory_recall", "memory_forget"].includes(tool)));
++    const wireCalls = nativeWireCalls(trace);
++    for (const [eventIndex, event] of trace.events.entries()) {
++      if (event.type !== "tool_execution_end" || event.toolName !== "memory_recall" || event.isError) continue;
++      const owner = sources.get(trace.identity.tree + "/" + trace.identity.revision);
++      assert.ok(owner && owner.branch.id === trace.identity.branch && trace.identity.role === "worker");
++      const receipt = owner.revision.memoryRecalls.find(item => item.recallId === event.result.details?.recallId);
++      assert.ok(receipt, "Successful native recall has a saved controller receipt");
++      const call = wireCalls.find(item => item.name === "memory_recall" && item.id === receipt.toolCallId);
++      assert.ok(call?.arguments, "Recall has valid native provider tool_calls wire evidence");
++      assert.equal(receipt.querySha256, digest(call.arguments.query));
++      for (const [key, value] of Object.entries({ runId: report.runId, taskSha256: report.taskSha256,
++        treeId: owner.tree.id, branchId: owner.branch.id, workerId: owner.branch.workerId,
++        revisionId: owner.revision.id, revisionUid: owner.revision.uid,
++        sourceCutoffRevisionId: owner.revision.parentRevisionId })) assert.equal(receipt[key], value);
++      const text = textContent(event.result), records = returnedRecords(text);
++      assert.equal(receipt.returnedTextSha256, digest(text));
++      assert.equal(receipt.contextUtf8Bytes, records.length ? Buffer.byteLength(text, "utf8") : 0);
++      assert.ok(receipt.contextUtf8Bytes <= 4096);
++      assert.deepEqual(records.map(record => record.memory_id), receipt.suppliedIds);
++      for (const entry of records) {
++        const record = report.memoryRecords.find(item => item.id === entry.memory_id);
++        assert.ok(record && record.scope.kind === "worker" && record.scope.workerId === owner.branch.workerId,
++          "Recall supplies only the caller's private records");
++        assert.equal(record.trust, "unverified");
++        assert.equal(entry.trust, "unverified");
++        assert.equal(record.content, entry.content);
++        assert.equal(record.provenance.treeId, owner.tree.id);
++        assert.equal(record.provenance.branchId, owner.branch.id);
++        const source = sources.get(record.provenance.revisionUid).revision;
++        assert.ok(source.revisionIndex <= owner.revision.revisionIndex);
++        if (source === owner.revision) assert.ok(authored.has(record.id), "Only receipt-bound authored notes allow immediate recall");
++        else assert.ok(source.finishedAt && Date.parse(source.finishedAt) <= Date.parse(owner.revision.finishedAt));
++      }
++      for (const record of report.memoryRecords.filter(item => item.scope.kind !== "worker"
++        || item.scope.workerId !== owner.branch.workerId)) assert.ok(!text.includes(record.id));
++      assertDelivered(trace, receipt.toolCallId, text);
++      const logged = events.find(item => item.type === "memory_recall" && item.recallId === receipt.recallId);
++      assert.ok(logged);
++      for (const key of Object.keys(receipt)) assert.deepEqual(logged[key], receipt[key]);
++      recalls.push({ trace, eventIndex, receipt, text });
++    }
++  }
++
++  const forgotten = new Set(), transitions = [];
++  for (const [index, action] of report.memoryForgets.entries()) {
++    assert.equal(action.forgetId, report.runId + "/forget/" + (index + 1));
++    assert.equal(action.recordSha256, unsignedHash(action));
++    assert.equal(action.runId, report.runId);
++    assert.equal(action.taskSha256, report.taskSha256);
++    assert.ok(!forgotten.has(action.memoryId), "A source can be retired only once");
++    forgotten.add(action.memoryId);
++    const source = report.memoryRecords.find(record => record.id === action.memoryId);
++    const owner = sources.get(action.revisionUid), previous = sources.get(action.sourceRevisionUid);
++    assert.ok(source && owner && previous);
++    assert.equal(source.type, "info");
++    assert.equal(source.scope.kind, "worker");
++    assert.equal(source.scope.workerId, owner.branch.workerId);
++    assert.equal(source.createdByWorkerId, owner.branch.workerId);
++    assert.equal(source.trust, "unverified");
++    assert.equal(source.lifecycle, "active", "Creation lifecycle stays unchanged; transition controls recall");
++    assert.equal(source.recordSha256, action.sourceRecordSha256);
++    assert.equal(source.provenance.revisionUid, action.sourceRevisionUid);
++    assert.equal(owner.branch, previous.branch);
++    assert.equal(action.treeId, owner.tree.id);
++    assert.equal(action.branchId, owner.branch.id);
++    assert.equal(action.workerId, owner.branch.workerId);
++    assert.equal(action.revisionId, owner.revision.id);
++    if (source.origin === "worker_remember") {
++      assert.ok(authored.has(source.id));
++      assert.ok(previous.revision.revisionIndex <= owner.revision.revisionIndex);
++      assert.ok(Date.parse(authored.get(source.id).receipt.createdAt) <= Date.parse(action.forgottenAt));
++      if (previous.revision !== owner.revision) {
++        assert.ok(previous.revision.finishedAt && Date.parse(previous.revision.finishedAt) <= Date.parse(action.forgottenAt));
++      }
++    } else {
++      assert.ok(previous.revision.finishedAt && previous.revision.revisionIndex < owner.revision.revisionIndex);
++      assert.ok(Date.parse(previous.revision.finishedAt) <= Date.parse(action.forgottenAt));
++    }
++    assert.ok(Date.parse(action.forgottenAt) <= Date.parse(owner.revision.finishedAt));
++    assert.ok(!report.memoryRecords.some(record => record.scope.kind === "global"
++      && record.provenance.sourceMemoryId === source.id), "Verified fact sources remain protected");
++    const logs = events.filter(event => event.type === "memory_forgotten" && event.forgetId === action.forgetId);
++    assert.equal(logs.length, 1);
++    for (const key of Object.keys(action)) assert.deepEqual(logs[0][key], action[key]);
++    const trace = traces.find(item => item.identity.role === "worker" && item.identity.tree === action.treeId
++      && item.identity.branch === action.branchId && item.identity.revision === action.revisionId
++      && item.events.some(event => event.type === "tool_execution_end" && event.toolName === "memory_forget"
++        && !event.isError && event.result.details?.forgetId === action.forgetId));
++    assert.ok(trace, "Committed forget has a successful actual native callback result");
++    const call = nativeWireCalls(trace).find(item => item.id === action.toolCallId && item.name === "memory_forget");
++    assert.ok(call?.arguments, "Forget has valid native provider tool_calls wire evidence");
++    assert.equal(call.arguments.memoryId, source.id);
++    assert.ok(Object.keys(call.arguments).every(key => ["memoryId", "reason"].includes(key)));
++    assert.equal(action.reason, call.arguments.reason ?? "agent-requested forgetting");
++    const eventIndex = trace.events.findIndex(event => event.type === "tool_execution_end" && event.toolName === "memory_forget"
++      && !event.isError && event.result.details?.forgetId === action.forgetId);
++    const result = trace.events[eventIndex].result;
++    assert.deepEqual(result.details, { forgetId: action.forgetId, memoryId: source.id });
++    assertDelivered(trace, action.toolCallId, textContent(result));
++    if (source.origin === "worker_remember" && action.sourceRevisionUid === "T1/A2" && action.revisionUid === "T1/A2") {
++      const before = recalls.find(item => item.trace === trace && item.eventIndex < eventIndex
++        && item.receipt.suppliedIds.includes(source.id));
++      const after = recalls.find(item => item.trace === trace && item.eventIndex > eventIndex
++        && item.receipt.querySha256 === before?.receipt.querySha256
++        && item.receipt.omitted.some(omission => omission.id === source.id && omission.reason === "forgotten"));
++      const remembered = authored.get(source.id);
++      assert.ok(before && after && remembered.trace === trace && remembered.eventIndex < before.eventIndex,
++        "A2 actually saves own info, immediately recalls it, forgets it, then recalls the same query with omission in one session");
++      assert.ok(!after.text.includes(source.id));
++      assert.ok(trace.requests.some(request => request.payload?.messages.some(message =>
++        textContent(message).includes("LIVE DIAGNOSTIC INSTRUCTION"))), "Explicit diagnostic instructions are disclosed");
++      const parent = sources.get(owner.revision.parentRevisionUid).revision;
++      assert.equal(owner.revision.memoryReceipt.suppliedRevisionDiagnosis, parent.diagnosis);
++      const episode = report.memoryRecords.find(record => record.type === "episode" && record.scope.kind === "worker"
++        && record.provenance.revisionUid === parent.uid);
++      assert.ok(episode && owner.revision.memoryReceipt.suppliedPrivateMemoryIds.includes(episode.id));
++      assert.equal(episode.createdByWorkerId, null);
++      assert.ok(!forgotten.has(episode.id), "The exact-parent controller diagnosis remains available");
++      const repairedSource = await readFile(path.join(owner.revision.workspace, "solution.py"), "utf8");
++      assert.ok(nativeWireCalls(trace, ["write", "edit"]).some(call => call.arguments
++        && path.resolve(owner.revision.workspace, call.arguments.path) === path.join(owner.revision.workspace, "solution.py")
++        && (call.name === "edit" || call.arguments.content === repairedSource) && successfulNativeRepair(trace, call)
++        && trace.events.slice(after.eventIndex + 1).some(event => event.type === "tool_execution_start"
++          && event.toolName === call.name && isDeepStrictEqual(event.args, call.arguments))),
++      "The same real worker session repairs the inherited source after its four memory steps");
++      transitions.push({ forgetId: action.forgetId, sourceMemoryId: source.id, revisionUid: action.revisionUid,
++        rememberId: remembered.receipt.rememberId,
++        beforeRecallId: before.receipt.recallId, afterRecallId: after.receipt.recallId,
++        nativeResultsReturnedToModel: true, protectedParentDiagnosis: true });
++    }
++  }
++  assert.ok(transitions.length > 0, "The controlled A2 worker has a verified same-session authored-note lifecycle");
++  const scoreboard = await runFile(process.execPath, [runtime, "--scoreboard", runDir], { maxBuffer: 1024 * 1024 });
++  const privateCounts = report.trees[0].branches.map(branch => {
++    const expected = report.memoryRecords.filter(record => record.scope.kind === "worker" && record.scope.workerId === branch.workerId
++      && record.lifecycle === "active" && !forgotten.has(record.id)).length;
++    const line = scoreboard.stdout.split(/\r?\n/).find(row => new RegExp("^" + branch.id + "\\s+\\d+\\s+").test(row));
++    assert.ok(line, "Public scoreboard has a branch row");
++    assert.equal(Number(line.trim().split(/\s+/)[5]), expected, "Active private counts exclude forgotten summaries");
++    return { branchId: branch.id, active: expected };
++  });
++  return { acceptance: "PASS", sourceSha256: sourceHash, sourceCurrentlyMatches,
++    liveScope: "Real Pi SDK/DiffusionGemma; disclosed same-session remember/recall/forget/recall and imposed A1 failure",
++    controlledRepair: core.controlledRepair, championCopyMatches: true, championReplayVerified: true, trustedChecksUnchanged: true,
++    selectionAfterAllTerminal: core.selectionAfterAllTerminal, transitions, privateCounts,
++    immutableMemoryCreationEvents: true, immutableAuthoringReceipts: true, authoredNoteCount: authored.size,
++    nativeProviderWireVerified: true,
++    recoveredProviderFailures: core.recoveredProviderFailures, usage: report.usage };
++}
++
++if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
++  const evidenceDir = path.resolve(process.argv[2] || ".");
++  const sourceDir = process.argv[3] ? path.resolve(process.argv[3]) : path.dirname(evidenceDir);
++  console.log(JSON.stringify(await inspectWorkerRememberRun(evidenceDir, sourceDir), null, 2));
++}
+--- before/tests/diagnostics/check-worker-remember-run.test.mjs
++++ review-candidate/tests/diagnostics/check-worker-remember-run.test.mjs
+@@ -0,0 +1,367 @@
++import assert from "node:assert/strict";
++import { createHash } from "node:crypto";
++import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
++import os from "node:os";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { test } from "node:test";
++import { inspectWorkerRememberRun } from "./check-worker-remember-run.mjs";
++
++const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
++const liveDir = path.resolve(process.env.PI_SWARM_REMEMBER_EVIDENCE_DIR
++  || path.join(root, "reports/2026-10-05-extraction-part-6/live-preflight"));
++const sourceDir = path.resolve(process.env.PI_SWARM_REMEMBER_SOURCE_DIR || path.dirname(liveDir));
++const digest = value => createHash("sha256").update(value).digest("hex");
++const unsignedHash = record => { const { recordSha256, ...unsigned } = record; return digest(JSON.stringify(unsigned)); };
++const textContent = value => typeof value.content === "string" ? value.content
++  : (value.content || []).map(item => item.text || "").join("");
++
++function solutionCall(trace) {
++  for (const request of trace.requests) {
++    const calls = new Map();
++    for (const chunk of request.chunks) for (const choice of chunk.choices || []) {
++      for (const part of choice.delta?.tool_calls || []) {
++        const call = calls.get(part.index) || { id: "", name: "", arguments: "" };
++        if (part.id) call.id = part.id;
++        call.name += part.function?.name || "";
++        call.arguments += part.function?.arguments || "";
++        calls.set(part.index, call);
++      }
++    }
++    for (const call of calls.values()) if (["write", "edit"].includes(call.name)) {
++      try { call.arguments = JSON.parse(call.arguments); } catch { continue; }
++      if (path.basename(call.arguments.path || "") === "solution.py"
++        && trace.requests.some(turn => turn.payload.messages.some(message => message.role === "tool"
++          && message.tool_call_id === call.id && textContent(message).includes("solution.py")))) return call;
++    }
++  }
++  assert.fail("Actual retained solution write/edit must exist");
++}
++
++// Mutate copies of actual retained evidence; original runtime/artifact files are
++// never edited. Absolute workspace paths remain read-only references.
++async function rejectsCopy(mutate, expected) {
++  const temporary = await mkdtemp(path.join(os.tmpdir(), "pi-remember-inspector-"));
++  try {
++    const copy = path.join(temporary, "evidence");
++    await cp(liveDir, copy, { recursive: true });
++    const reportPath = path.join(copy, "run/run.json");
++    const eventsPath = path.join(copy, "run/events.jsonl");
++    const report = JSON.parse(await readFile(reportPath, "utf8"));
++    const events = (await readFile(eventsPath, "utf8")).trim().split(/\r?\n/).map(JSON.parse);
++    const traces = await Promise.all((await readdir(path.join(copy, "trace"))).filter(name => name.endsWith(".json"))
++      .map(async name => ({ name, value: JSON.parse(await readFile(path.join(copy, "trace", name), "utf8")) })));
++    const trace = traces.find(item => item.value.identity.role === "worker" && item.value.identity.revision === "A2"
++      && item.value.events.some(event => event.type === "tool_execution_end" && event.toolName === "memory_remember"
++        && !event.isError)).value;
++    await mutate({ report, events, trace, traces, copy });
++    await writeFile(reportPath, JSON.stringify(report));
++    await writeFile(eventsPath, events.map(item => JSON.stringify(item)).join("\n") + "\n");
++    for (const item of traces) await writeFile(path.join(copy, "trace", item.name), JSON.stringify(item.value));
++    await assert.rejects(inspectWorkerRememberRun(copy, sourceDir), expected);
++  } finally { await rm(temporary, { recursive: true, force: true }); }
++}
++
++test("the frozen live preflight satisfies R6 with native authoring, real repair and fresh exact verification", async () => {
++  const result = await inspectWorkerRememberRun(liveDir, sourceDir);
++  assert.equal(result.acceptance, "PASS");
++  assert.equal(result.sourceSha256, (await readFile(path.join(sourceDir, "runtime.sha256"), "utf8")).trim().split(/\s+/)[0]);
++  assert.equal(result.nativeProviderWireVerified, true);
++  assert.equal(result.immutableMemoryCreationEvents, true);
++  assert.equal(result.immutableAuthoringReceipts, true);
++  assert.ok(result.authoredNoteCount > 0);
++  assert.equal(result.selectionAfterAllTerminal, true);
++  assert.ok(result.transitions.length > 0);
++  assert.equal(result.transitions[0].revisionUid, "T1/A2");
++  assert.ok(result.transitions[0].rememberId.startsWith("T1/A2/remember/"));
++});
++
++test("a solution native call ID cannot borrow another write's success", async () => {
++  await rejectsCopy(({ trace }) => {
++    const actual = solutionCall(trace);
++    let changed = false;
++    for (const request of trace.requests) for (const chunk of request.chunks) for (const choice of chunk.choices || []) {
++      for (const call of choice.delta?.tool_calls || []) {
++        if (call.id === actual.id) {
++          call.id += "-tampered"; changed = true;
++        }
++      }
++    }
++    assert.equal(changed, true, "Actual retained solution write was targeted");
++  }, /Real native write\/edit must repair/);
++});
++
++test("an errored solution write cannot borrow the successful answer write", async () => {
++  await rejectsCopy(({ trace }) => {
++    const results = trace.events.filter(event => event.type === "tool_execution_end" && ["write", "edit"].includes(event.toolName)
++      && textContent(event.result).includes("solution.py"));
++    assert.ok(results.length > 0);
++    for (const result of results) result.isError = true;
++  }, /Real native write\/edit must repair/);
++});
++
++test("a missing SDK token measurement cannot count as measured zero", async () => {
++  await rejectsCopy(({ trace, report }) => {
++    const outcome = trace.events.find(event => event.type === "message_end" && event.message?.role === "assistant");
++    report.usage.tokens.total -= outcome.message.usage.totalTokens;
++    delete outcome.message.usage;
++  }, /Complete token totals require actual finite SDK measurements/);
++});
++
++test("a tool result appearing only in a failed provider request is not confirmed delivery", async () => {
++  await rejectsCopy(({ report, trace }) => {
++    const callId = report.trees[0].branches[0].revisions[1].memoryRecalls[1].toolCallId;
++    const index = trace.requests.findIndex(request => request.payload.messages.some(message => message.tool_call_id === callId));
++    assert.ok(index >= 0 && index < trace.requests.length - 1);
++    for (const request of trace.requests.slice(index + 1)) {
++      request.payload.messages = request.payload.messages.filter(message => message.tool_call_id !== callId);
++    }
++    trace.requests[index].responseStatus = null;
++    trace.requests[index].chunks = [];
++    const outcome = trace.events.filter(event => event.type === "message_end" && event.message?.role === "assistant")[index];
++    outcome.message.stopReason = "error";
++    outcome.message.errorMessage = "Diagnostic copy: provider failed before response hook";
++  }, /Native result reaches an actual successful later provider request/);
++});
++
++test("a rehashed forget ledger cannot replace the immutable source hash", async () => {
++  await rejectsCopy(({ report, events }) => {
++    const action = report.memoryForgets[0];
++    action.sourceRecordSha256 = "0".repeat(64);
++    action.recordSha256 = unsignedHash(action);
++    Object.assign(events.find(event => event.type === "memory_forgotten"), action);
++  }, /Expected values to be strictly equal/);
++});
++
++test("rehashing rewritten source content cannot change its creation history", async () => {
++  await rejectsCopy(({ report }) => {
++    const source = report.memoryRecords.find(record => record.id === report.memoryForgets[0].memoryId);
++    source.content += "\nTampered creation content.";
++    source.contentSha256 = digest(source.content);
++    source.recordSha256 = unsignedHash(source);
++  }, /Forgetting preserves creation content, identity and hashes/);
++});
++
++test("saved recall receipts alone cannot establish native provider delivery", async () => {
++  await rejectsCopy(({ report, trace }) => {
++    const callId = report.trees[0].branches[0].revisions[1].memoryRecalls[1].toolCallId;
++    for (const request of trace.requests) request.payload.messages = request.payload.messages
++      .filter(message => message.tool_call_id !== callId);
++  }, /Native result reaches an actual successful later provider request/);
++});
++
++test("consistent foreign recall bytes and receipts cannot cross worker ownership", async () => {
++  await rejectsCopy(({ report, trace, events }) => {
++    const revision = report.trees[0].branches[0].revisions[1];
++    const receipt = revision.memoryRecalls[1];
++    const foreign = report.memoryRecords.find(record => record.type === "info" && record.scope.kind === "worker"
++      && record.provenance.branchId === "B");
++    assert.ok(foreign);
++    const first = trace.events.find(event => event.type === "tool_execution_end" && event.toolName === "memory_recall"
++      && event.result.details.recallId === revision.memoryRecalls[0].recallId).result.content[0].text;
++    const record = { memory_id: foreign.id, type: "info", scope: "worker", trust: "unverified", content: foreign.content };
++    const text = first.slice(0, first.indexOf("MEMORY RECORDS:\n") + "MEMORY RECORDS:\n".length)
++      + JSON.stringify(record) + "\nEND MEMORY REFERENCE DATA";
++    receipt.suppliedIds = [foreign.id];
++    receipt.eligibleMemoryIds = [foreign.id];
++    receipt.contextUtf8Bytes = Buffer.byteLength(text);
++    receipt.promptSectionSha256 = receipt.returnedTextSha256 = digest(text);
++    receipt.omitted = receipt.omitted.filter(item => item.id !== foreign.id);
++    Object.assign(events.find(event => event.type === "memory_recall" && event.recallId === receipt.recallId), receipt);
++    trace.events.find(event => event.type === "tool_execution_end" && event.toolName === "memory_recall"
++      && event.result.details.recallId === receipt.recallId).result.content[0].text = text;
++    for (const request of trace.requests) for (const message of request.payload.messages) {
++      if (message.role === "tool" && message.tool_call_id === receipt.toolCallId) message.content = text;
++    }
++  }, /Recall supplies only the caller's private records/);
++});
++
++const identityControls = [
++  ["a foreign parent revision", report => { report.trees[0].branches[0].revisions[1].parentRevisionUid = "T1/B1"; },
++    /Expected values to be strictly equal/],
++  ["foreign check identity", report => { report.trees[0].branches[0].revisions[1].checks.identity.branchId = "B"; },
++    /Expected values to be strictly deep-equal/],
++  ["stale artifact approval", report => {
++    report.trees[0].branches[0].revisions[1].verifierRecord.artifactSha256 = report.trees[0].branches[0].revisions[0].artifactSha256;
++  }, /Fresh acceptance binds the exact checked artifact/],
++  ["a foreign tree champion", report => { report.champion.treeId = "T2"; }, /Expected values to be strictly equal/],
++];
++for (const [label, mutate, expected] of identityControls) test("the inspector rejects " + label, async () => {
++  await rejectsCopy(({ report }) => mutate(report), expected);
++});
++
++test("champion selection cannot precede the completed evidence board", async () => {
++  await rejectsCopy(({ events }) => {
++    const selection = events.splice(events.findIndex(event => event.type === "tree_champion_selected"), 1)[0];
++    events.splice(events.findIndex(event => event.type === "evidence_board_finalized"), 0, selection);
++  }, /Selection waits for all four terminal branches/);
++});
++
++test("an independent replay hash change invalidates exported champion evidence", async () => {
++  await rejectsCopy(async ({ copy }) => {
++    const file = path.join(copy, "champion-replay.json");
++    const replay = JSON.parse(await readFile(file, "utf8"));
++    replay.hashesAfter.champion = "0".repeat(64);
++    await writeFile(file, JSON.stringify(replay));
++  }, /Expected values to be strictly equal/);
++});
++
++test("a stale actual verifier approval cannot borrow the current report ACCEPT", async () => {
++  await rejectsCopy(({ report, traces }) => {
++    const verifier = traces.find(item => item.value.identity.role === "verifier" && item.value.identity.revision === "A2").value;
++    const current = report.trees[0].branches[0].revisions[1], first = report.trees[0].branches[0].revisions[0];
++    const stale = text => text.replace("REVISION: A2", "REVISION: A1").replace(current.artifactSha256, first.artifactSha256);
++    for (const request of verifier.requests) for (const chunk of request.chunks) for (const choice of chunk.choices || []) {
++      if (choice.delta?.content) choice.delta.content = stale(choice.delta.content);
++    }
++    for (const event of verifier.events) if (event.type === "message_end" && event.message?.role === "assistant") {
++      for (const content of event.message.content) if (content.type === "text") content.text = stale(content.text);
++    }
++  }, /Actual selected verifier verdict binds the exact recorded acceptance/);
++});
++
++test("the selected verifier must actually receive the current revision prompt", async () => {
++  await rejectsCopy(({ traces }) => {
++    const verifier = traces.find(item => item.value.identity.role === "verifier" && item.value.identity.revision === "A2").value;
++    for (const request of verifier.requests) for (const message of request.payload.messages) if (message.role === "user") {
++      for (const content of message.content) if (content.type === "text") content.text = content.text.replace("REVISION ID: A2", "REVISION ID: A1");
++    }
++  }, /Actual selected verifier prompt identifies the exact current revision/);
++});
++
++test("four terminal events cannot substitute a duplicated branch identity", async () => {
++  await rejectsCopy(({ events }) => {
++    events.find(event => event.type === "branch_end" && event.branchId === "C").branchId = "A";
++  }, /Terminal events identify all four distinct branches/);
++});
++
++test("the actual selection event must identify the recorded champion", async () => {
++  await rejectsCopy(({ events }) => {
++    events.find(event => event.type === "tree_champion_selected").revisionId = "A1";
++  }, /Selection event identifies the exact recorded champion/);
++});
++
++function authoredNote(report) {
++  const note = report.memoryRecords.find(record => record.origin === "worker_remember"
++    && record.provenance.revisionUid === "T1/A2");
++  assert.ok(note);
++  const revision = report.trees[0].branches.find(branch => branch.id === "A").revisions.find(item => item.id === "A2");
++  const receipt = revision.memoryRemembers.find(item => item.memoryId === note.id);
++  assert.ok(receipt);
++  return { note, revision, receipt };
++}
++
++// Keep source/event/receipt/action hashes mutually consistent so these attacks
++// challenge controller authority and native bytes beyond simple hash damage.
++function resealNote(report, events, note, receipt) {
++  note.contentSha256 = digest(note.content);
++  note.recordSha256 = unsignedHash(note);
++  receipt.sourceRecordSha256 = note.recordSha256;
++  receipt.recordSha256 = unsignedHash(receipt);
++  events.find(event => event.type === "memory_created" && event.record.id === note.id).record = structuredClone(note);
++  Object.assign(events.find(event => event.type === "memory_remember" && event.rememberId === receipt.rememberId), receipt);
++  const action = report.memoryForgets.find(item => item.memoryId === note.id);
++  if (action) {
++    action.sourceRecordSha256 = note.recordSha256;
++    action.recordSha256 = unsignedHash(action);
++    Object.assign(events.find(event => event.type === "memory_forgotten" && event.forgetId === action.forgetId), action);
++  }
++}
++
++test("a private authored note cannot survive a missing authoring receipt", async () => {
++  await rejectsCopy(({ report }) => {
++    authoredNote(report).revision.memoryRemembers = [];
++  }, /The real model must author a native private note|strictly equal/);
++});
++
++test("a rehashed authoring receipt cannot replace its source hash", async () => {
++  await rejectsCopy(({ report, events }) => {
++    const { receipt } = authoredNote(report);
++    receipt.sourceRecordSha256 = "0".repeat(64);
++    receipt.recordSha256 = unsignedHash(receipt);
++    Object.assign(events.find(event => event.type === "memory_remember" && event.rememberId === receipt.rememberId), receipt);
++  }, /Expected values to be strictly equal/);
++});
++
++test("a rehashed current note cannot borrow completed artifact authority", async () => {
++  await rejectsCopy(({ report, events }) => {
++    const { note, revision, receipt } = authoredNote(report);
++    note.provenance.artifactSha256 = revision.artifactSha256;
++    note.provenance.checkEvidenceSha256 = report.check.sha256;
++    resealNote(report, events, note, receipt);
++  }, /Authored reference text has no final-artifact authority/);
++});
++
++test("rewritten creation and receipts cannot change actual native remember content", async () => {
++  await rejectsCopy(({ report, events }) => {
++    const { note, receipt } = authoredNote(report);
++    note.content += " Tampered remembered text.";
++    resealNote(report, events, note, receipt);
++  }, /Expected values to be strictly equal/);
++});
++
++test("consistent source hashes cannot give an authored note foreign worker scope", async () => {
++  await rejectsCopy(({ report, events }) => {
++    const { note, receipt } = authoredNote(report);
++    note.scope.workerId = report.trees[0].branches.find(branch => branch.id === "B").workerId;
++    resealNote(report, events, note, receipt);
++  }, /Expected values to be strictly deep-equal/);
++});
++
++test("a manual note cannot become a verified promotion source", async () => {
++  await rejectsCopy(({ report, events }) => {
++    const { note } = authoredNote(report);
++    const fact = report.memoryRecords.find(record => record.scope.kind === "global"
++      && record.provenance.revisionUid === "T1/A2");
++    assert.ok(fact);
++    fact.provenance.sourceMemoryId = note.id;
++    fact.recordSha256 = unsignedHash(fact);
++    events.find(event => event.type === "memory_created" && event.record.id === fact.id).record = structuredClone(fact);
++  }, /Authored notes cannot become verified promotion sources/);
++});
++
++test("remember wire arguments require a real native SDK callback start", async () => {
++  await rejectsCopy(({ trace }) => {
++    trace.events = trace.events.filter(event => !(event.type === "tool_execution_start" && event.toolName === "memory_remember"));
++  }, /Native remember wire arguments reach an actual SDK callback/);
++});
++
++test("a committed receipt cannot borrow an errored remember result", async () => {
++  await rejectsCopy(({ trace }) => {
++    for (const event of trace.events) if (event.type === "tool_execution_end" && event.toolName === "memory_remember") event.isError = true;
++  }, /Every committed note has actual native SDK success evidence/);
++});
++
++test("a committed remember receipt requires successful later provider delivery", async () => {
++  await rejectsCopy(({ report, trace }) => {
++    const { receipt } = authoredNote(report);
++    for (const request of trace.requests) request.payload.messages = request.payload.messages
++      .filter(message => message.tool_call_id !== receipt.toolCallId);
++  }, /Native result reaches an actual successful later provider request/);
++});
++
++test("the verifier cannot receive private authored note data in an otherwise exact review prompt", async () => {
++  await rejectsCopy(({ report, traces }) => {
++    const { note } = authoredNote(report);
++    const verifier = traces.find(item => item.value.identity.role === "verifier" && item.value.identity.revision === "A2").value;
++    for (const request of verifier.requests) {
++      const message = request.payload.messages.find(item => item.role === "user"
++        && textContent(item).startsWith("You are an independent read-only verifier for one exact swarm revision."));
++      assert.ok(message);
++      const leaked = "\nAUTHORED PRIVATE NOTE:\n" + note.id + "\n" + note.content;
++      if (typeof message.content === "string") message.content += leaked;
++      else message.content.push({ type: "text", text: leaked });
++    }
++  }, /Planner and verifier controller contexts cannot receive authored private note IDs or content/);
++});
++
++test("the planner cannot receive private authored note data in controller context", async () => {
++  await rejectsCopy(({ report, traces }) => {
++    const { note } = authoredNote(report);
++    const planner = traces.find(item => item.value.identity.role === "planner").value;
++    const message = planner.requests[0].payload.messages.find(item => item.role === "user");
++    assert.ok(message);
++    if (typeof message.content === "string") message.content += "\n" + note.id + "\n" + note.content;
++    else message.content.push({ type: "text", text: "\n" + note.id + "\n" + note.content });
++  }, /Planner and verifier controller contexts cannot receive authored private note IDs or content/);
++});

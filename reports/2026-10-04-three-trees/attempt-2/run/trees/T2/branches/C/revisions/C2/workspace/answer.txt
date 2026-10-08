@@ -1,0 +1,11 @@
+The `merge_intervals` function implements an algorithm to merge overlapping intervals using the following steps:
+
+1. **Sorting**: The input intervals are first sorted by their start values. This ensures that any overlapping intervals will be adjacent in the list.
+2. **Pointer-based Merging**: We maintain a "current" interval defined by `current_start` and `current_end`. As we iterate through the sorted list:
+   - If the next interval's start is less than or equal to the `current_end`, they overlap (or touch). We update `current_end` to the maximum of its current value and the next interval's end.
+   - If there is no overlap, the current interval is complete. We append it to the result list and update the current interval pointers to the next interval in the list.
+3. **Finalization**: After the loop, the last tracked interval is appended to the result.
+
+Complexity Analysis:
+- Time Complexity: O(N log N) due to the sorting step, where N is the number of intervals.
+- Space Complexity: O(N) to store the result. The merging process itself uses O(1) extra space beyond the output list.

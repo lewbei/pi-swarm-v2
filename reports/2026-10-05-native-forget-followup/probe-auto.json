@@ -1,0 +1,124 @@
+{
+  "scope": "Fresh invented input only; response-only probe, no saved context, SDK callback, memory action or solution authority",
+  "choice": "auto",
+  "payload": {
+    "model": "google/diffusiongemma-26b-a4b-it",
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "max_tokens": 512,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Call the native memory_forget tool once with memoryId diagnostic/T1/A2/remember/1. This is an invented ID for a response-only probe. Do not describe the call as text."
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "memory_forget",
+          "description": "Retire an unverified private note by its memory ID.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "memoryId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 1024
+              }
+            },
+            "required": [
+              "memoryId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    ]
+  },
+  "startedAt": "2026-10-05T09:45:03.652Z",
+  "status": 200,
+  "chunks": [
+    {
+      "id": "chatcmpl-b2a326ab8681eb81",
+      "object": "chat.completion.chunk",
+      "created": 1791193506,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant",
+            "content": ""
+          },
+          "logprobs": null,
+          "finish_reason": null
+        }
+      ],
+      "prompt_token_ids": null,
+      "prompt_text": null
+    },
+    {
+      "id": "chatcmpl-b2a326ab8681eb81",
+      "object": "chat.completion.chunk",
+      "created": 1791193506,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-b70ae57391bd90cb",
+                "type": "function",
+                "index": 0,
+                "function": {
+                  "name": "memory_forget",
+                  "arguments": "{\"memoryId\": \"diagnostic/T1/A2/remember/1\", \"reason\": \"response-only probe\"}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls",
+          "stop_reason": 50,
+          "token_ids": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-b2a326ab8681eb81",
+      "object": "chat.completion.chunk",
+      "created": 1791193506,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [],
+      "usage": {
+        "prompt_tokens": 120,
+        "total_tokens": 155,
+        "completion_tokens": 35
+      },
+      "system_fingerprint": "vllm-0.21.0-d9f6bf25"
+    }
+  ],
+  "error": null,
+  "elapsedMs": 3347,
+  "costUsd": 0,
+  "costSource": "user-confirmed free NVIDIA NIM access",
+  "nativeCalls": [
+    {
+      "id": "chatcmpl-tool-b70ae57391bd90cb",
+      "name": "memory_forget",
+      "arguments": "{\"memoryId\": \"diagnostic/T1/A2/remember/1\", \"reason\": \"response-only probe\"}",
+      "parsed": {
+        "memoryId": "diagnostic/T1/A2/remember/1",
+        "reason": "response-only probe"
+      }
+    }
+  ],
+  "text": ""
+}

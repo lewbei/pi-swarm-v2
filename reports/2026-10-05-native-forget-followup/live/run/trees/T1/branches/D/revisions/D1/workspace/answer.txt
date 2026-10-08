@@ -1,0 +1,29 @@
+# Interval Merging Implementation Details
+
+## Logic
+The `merge_intervals` function follows these steps to merge overlapping closed intervals:
+1. **Edge Case**: If the input list is empty, it returns an empty list immediately.
+2. **Sorting**: The input intervals are sorted based on their start points. This is crucial because it ensures that any intervals that can be merged are adjacent or near each other in the sorted list.
+3. **Linear Scan**:
+   - We initialize the "current" interval (`curr_start`, `curr_end`) with the first sorted interval.
+   - We iterate through the remaining intervals.
+   - For each interval (`next_start`, `next_end`):
+     - If `next_start` is less than or equal to `curr_end`, the intervals overlap or touch. We update `curr_end` to be the maximum of the existing `curr_end` and `next_end`.
+     - If `next_start` is greater than `curr_end`, there is no overlap. We append the current interval to the result list and update the current interval to the next one in the list.
+4. **Finalization**: After the loop, the last tracked interval is appended to the result list.
+
+## Complexity Analysis
+- **Time Complexity**: $O(N \log N)$, where $N$ is the number of intervals.
+  - The sorting step takes $O(N \log N)$.
+  - The subsequent linear scan takes $O(N)$.
+- **Space Complexity**: $O(N)$.
+  - We create a sorted copy of the list to avoid mutating the input ($O(N)$).
+  - In the worst case (no overlaps), the result list stores $N$ tuples.
+
+## Handling Specific Interval Types
+- **Overlapping Intervals**: e.g., [1, 5] and [3, 7]. These are merged because $3 \le 5$, resulting in [1, 7].
+- **Touching Endpoints**: e.g., [1, 2] and [2, 4]. These are merged because $2 \le 2$, resulting in [1, 4].
+- **Nested Intervals**: e.g., [1, 10] and [2, 5]. These are merged because $2 \le 10$, and the end remains $\max(10, 5) = 10$, resulting in [1, 10].
+- **Zero-width Intervals**: e.g., [1, 1] and [1, 2]. These are handled correctly by the $\le$ comparison.
+- **Negative Endpoints**: The logic uses standard integer comparison, so negative values are processed correctly.
+- **Duplicates**: e.g., [1, 5] and [1, 5]. These are merged into [1, 5].

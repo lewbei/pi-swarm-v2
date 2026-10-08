@@ -1,0 +1,166 @@
+{
+  "status": "FAIL",
+  "completed": 1,
+  "required": 1,
+  "completionErrors": [],
+  "failures": [
+    {
+      "caseId": "smoke-sum-original-0001",
+      "family": "legacy-smoke-not-qualifying",
+      "input": [
+        {
+          "type": "list",
+          "items": [
+            {
+              "type": "int",
+              "value": "1"
+            },
+            {
+              "type": "int",
+              "value": "2"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "type": "int",
+        "value": "3"
+      },
+      "actual": {
+        "type": "bool",
+        "value": true
+      },
+      "postArgs": [
+        {
+          "type": "list",
+          "items": [
+            {
+              "type": "int",
+              "value": "1"
+            },
+            {
+              "type": "int",
+              "value": "2"
+            }
+          ]
+        }
+      ],
+      "exception": null,
+      "invoked": true,
+      "criteria": [
+        "wrong_result_or_type"
+      ]
+    }
+  ],
+  "outcomes": [
+    {
+      "caseId": "smoke-sum-original-0001",
+      "invoked": true,
+      "actual": {
+        "type": "bool",
+        "value": true
+      },
+      "postArgs": [
+        {
+          "type": "list",
+          "items": [
+            {
+              "type": "int",
+              "value": "1"
+            },
+            {
+              "type": "int",
+              "value": "2"
+            }
+          ]
+        }
+      ],
+      "exception": null,
+      "passed": false
+    }
+  ],
+  "schemaVersion": 1,
+  "scope": {
+    "caseId": "control:wrong_result_type",
+    "treeId": "CONTROL",
+    "branchId": "A",
+    "revisionId": "A1",
+    "taskSha256": "c03663e0ec9bdd186d7973e967e6e70ec4510ad6f07f3f80237ad281f31f061e",
+    "artifactSha256": "eb4939ab603df1d586ec1f0c4cc04bd70cbb8528c5392033b4b399d22233977c",
+    "catalogSha256": "6cacd238aa5c1990ed17afd06439c8d51eea3e870c6709882ba2d4764e1e1f4a",
+    "checkerSha256": "820caf57ba786888a3f82f9b031f4f1f5c258bbcb2e0110bfad7514295ab09ca"
+  },
+  "scopeAfter": {
+    "caseId": "control:wrong_result_type",
+    "treeId": "CONTROL",
+    "branchId": "A",
+    "revisionId": "A1",
+    "taskSha256": "c03663e0ec9bdd186d7973e967e6e70ec4510ad6f07f3f80237ad281f31f061e",
+    "artifactSha256": "eb4939ab603df1d586ec1f0c4cc04bd70cbb8528c5392033b4b399d22233977c",
+    "catalogSha256": "6cacd238aa5c1990ed17afd06439c8d51eea3e870c6709882ba2d4764e1e1f4a",
+    "checkerSha256": "820caf57ba786888a3f82f9b031f4f1f5c258bbcb2e0110bfad7514295ab09ca"
+  },
+  "suite": "control",
+  "sourceObservations": {
+    "requiredExplanation": false,
+    "importRoots": [],
+    "stdlibConstraint": "static imports inspected; no general hostile-code guarantee",
+    "intervalComplexity": null
+  },
+  "execution": {
+    "command": [
+      "docker",
+      "run",
+      "--rm",
+      "--name",
+      "pi-acceptance-pilot-fc8ae654672841aea0d22f98e8483559",
+      "-i",
+      "--network",
+      "none",
+      "--read-only",
+      "--user",
+      "65534:65534",
+      "--cap-drop",
+      "ALL",
+      "--security-opt",
+      "no-new-privileges",
+      "--memory",
+      "256m",
+      "--cpus",
+      "1",
+      "--pids-limit",
+      "64",
+      "--tmpfs",
+      "/tmp:rw,nosuid,nodev,size=32m",
+      "-e",
+      "PYTHONDONTWRITEBYTECODE=1",
+      "-e",
+      "PYTHONHASHSEED=0",
+      "-v",
+      "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-deterministic-acceptance-pilot/checks/control-wrong_result_type:/workspace:ro",
+      "-v",
+      "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-deterministic-acceptance-pilot/child.py:/runner.py:ro",
+      "-w",
+      "/workspace",
+      "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+      "python",
+      "-B",
+      "/runner.py"
+    ],
+    "containerName": "pi-acceptance-pilot-fc8ae654672841aea0d22f98e8483559",
+    "freshContainer": true,
+    "inputSha256": "118433047ab9aa3879995a4e5b3b8a446e1a6480cf149df1f3942338e3b93d41",
+    "expectedValuesSent": false,
+    "startedAt": "2026-10-08T00:56:43.614853+00:00",
+    "stdout": "{\"schemaVersion\":1,\"complete\":true,\"rows\":[{\"caseId\":\"smoke-sum-original-0001\",\"invoked\":true,\"actual\":{\"type\":\"bool\",\"value\":true},\"postArgs\":[{\"type\":\"list\",\"items\":[{\"type\":\"int\",\"value\":\"1\"},{\"type\":\"int\",\"value\":\"2\"}]}],\"exception\":null}],\"loadException\":null,\"diagnostics\":{\"stdout\":\"\",\"stderr\":\"\",\"trust\":\"untrusted candidate text\"}}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "outputLimited": false,
+    "error": null,
+    "elapsedMs": 492,
+    "finishedAt": "2026-10-08T00:56:44.107153+00:00"
+  },
+  "evidenceIntegrity": true,
+  "childTextTrust": "Untrusted diagnostics; hashes bind provenance, not explanation truth",
+  "sha256": "07bdf9a61f915ac233636d76003232134c830acc7c4daa2045c5e76e05973666"
+}

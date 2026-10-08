@@ -1,0 +1,138 @@
+{
+  "scope": "Actual installed SDK bundled parser/serializer functions with supplied deterministic JSON; no provider request, native execution or live acceptance",
+  "sdkModule": "/home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/dist/index.js",
+  "cases": [
+    {
+      "name": "exact16",
+      "decodedTag": " boundary label ",
+      "utf8Bytes": 16,
+      "codepoints": [
+        32,
+        98,
+        111,
+        117,
+        110,
+        100,
+        97,
+        114,
+        121,
+        32,
+        108,
+        97,
+        98,
+        101,
+        108,
+        32
+      ],
+      "rawIncomingArguments": "{\"content\":\"This unverified private note exists only to exercise native save, recall and retirement.\",\"tags\":[\"Part8TagOnlyProbe\",\" boundary label \"]}",
+      "parsedArguments": {
+        "content": "This unverified private note exists only to exercise native save, recall and retirement.",
+        "tags": [
+          "Part8TagOnlyProbe",
+          " boundary label "
+        ]
+      },
+      "outboundArguments": "{\"content\":\"This unverified private note exists only to exercise native save, recall and retirement.\",\"tags\":[\"Part8TagOnlyProbe\",\" boundary label \"]}",
+      "exactLiteralAccepted": true
+    },
+    {
+      "name": "missing-leading15",
+      "decodedTag": "boundary label ",
+      "utf8Bytes": 15,
+      "codepoints": [
+        98,
+        111,
+        117,
+        110,
+        100,
+        97,
+        114,
+        121,
+        32,
+        108,
+        97,
+        98,
+        101,
+        108,
+        32
+      ],
+      "rawIncomingArguments": "{\"content\":\"This unverified private note exists only to exercise native save, recall and retirement.\",\"tags\":[\"Part8TagOnlyProbe\",\"boundary label \"]}",
+      "parsedArguments": {
+        "content": "This unverified private note exists only to exercise native save, recall and retirement.",
+        "tags": [
+          "Part8TagOnlyProbe",
+          "boundary label "
+        ]
+      },
+      "outboundArguments": "{\"content\":\"This unverified private note exists only to exercise native save, recall and retirement.\",\"tags\":[\"Part8TagOnlyProbe\",\"boundary label \"]}",
+      "exactLiteralAccepted": false
+    },
+    {
+      "name": "missing-trailing15",
+      "decodedTag": " boundary label",
+      "utf8Bytes": 15,
+      "codepoints": [
+        32,
+        98,
+        111,
+        117,
+        110,
+        100,
+        97,
+        114,
+        121,
+        32,
+        108,
+        97,
+        98,
+        101,
+        108
+      ],
+      "rawIncomingArguments": "{\"content\":\"This unverified private note exists only to exercise native save, recall and retirement.\",\"tags\":[\"Part8TagOnlyProbe\",\" boundary label\"]}",
+      "parsedArguments": {
+        "content": "This unverified private note exists only to exercise native save, recall and retirement.",
+        "tags": [
+          "Part8TagOnlyProbe",
+          " boundary label"
+        ]
+      },
+      "outboundArguments": "{\"content\":\"This unverified private note exists only to exercise native save, recall and retirement.\",\"tags\":[\"Part8TagOnlyProbe\",\" boundary label\"]}",
+      "exactLiteralAccepted": false
+    },
+    {
+      "name": "suffix18",
+      "decodedTag": " boundary label \"]",
+      "utf8Bytes": 18,
+      "codepoints": [
+        32,
+        98,
+        111,
+        117,
+        110,
+        100,
+        97,
+        114,
+        121,
+        32,
+        108,
+        97,
+        98,
+        101,
+        108,
+        32,
+        34,
+        93
+      ],
+      "rawIncomingArguments": "{\"content\":\"This unverified private note exists only to exercise native save, recall and retirement.\",\"tags\":[\"Part8TagOnlyProbe\",\" boundary label \\\"]\"]}",
+      "parsedArguments": {
+        "content": "This unverified private note exists only to exercise native save, recall and retirement.",
+        "tags": [
+          "Part8TagOnlyProbe",
+          " boundary label \"]"
+        ]
+      },
+      "outboundArguments": "{\"content\":\"This unverified private note exists only to exercise native save, recall and retirement.\",\"tags\":[\"Part8TagOnlyProbe\",\" boundary label \\\"]\"]}",
+      "exactLiteralAccepted": false
+    }
+  ]
+}

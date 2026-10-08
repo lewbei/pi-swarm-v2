@@ -1,0 +1,9 @@
+The implementation uses a functional approach with `functools.reduce`.
+
+1. **Sorting**: The intervals are first sorted by their start points to ensure we can process them linearly.
+2. **Reduction**: We iterate through the sorted list, maintaining an accumulator of merged intervals.
+3. **Merging Logic**:
+   - For each interval, if its start point is less than or equal to the end point of the last interval in the accumulator, they overlap or touch. We update the end point of the last interval to be the maximum of its current end and the new interval's end.
+   - If they do not overlap, we append the new interval to the accumulator.
+4. **Complexity**: The time complexity is O(N log N) due to sorting, and space complexity is O(N) to store the result.
+5. **Output**: The function returns a list of `(start, end)` tuples.

@@ -1,0 +1,10 @@
+The implementation of `merge_intervals` follows a functional programming paradigm using `functools.reduce`.
+
+Key steps:
+1. **Sorting**: The input intervals are first sorted by their start values. This ensures that we only need to compare the current interval with the last merged interval in our accumulator.
+2. **Reduce Function**: We use `functools.reduce` to iterate through the sorted intervals. The accumulator (`acc`) maintains the list of merged intervals so far.
+3. **Immutability**: Instead of modifying the list in place, the reducer returns a new list using concatenation (`acc[:-1] + [new_interval]` or `acc + [current]`).
+4. **Merging Logic**:
+   - If the current interval's start is less than or equal to the last merged interval's end, they overlap. We create a new interval with the start of the previous and the maximum of the ends of both.
+   - If there is no overlap, the current interval is simply appended to the accumulator.
+5. **Output**: The final list is converted to contain tuples to satisfy the task requirements.

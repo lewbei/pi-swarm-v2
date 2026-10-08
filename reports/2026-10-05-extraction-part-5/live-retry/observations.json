@@ -1,0 +1,21 @@
+{
+  "acceptance": "F6_INCOMPLETE",
+  "runtimeSha256": "07265e83bac4e2f26b5b24e74a2b4f71571c762deec7effcd8c1e6e5357fcf22",
+  "runStatus": "VERIFIED_CANDIDATE",
+  "champion": "T1/A2",
+  "repair": "A1 FAIL+REJECT -> real A2 repair PASS+ACCEPT",
+  "observations": [
+    {
+      "category": "safely handled external failure",
+      "observation": "Model omitted characters from its own recalled memory ID. Callback rejected missing ID, recorded rejection, and preserved summary. No fuzzy ID match or unauthorized transition occurred."
+    },
+    {
+      "category": "expected behavior",
+      "observation": "Subsequent recall still returned the unchanged unforgotten summary. A2 passed checks and independent exact verification; all four branches solved before A2 selection."
+    },
+    {
+      "category": "unverified observation",
+      "observation": "No successful forget transition in this attempt; strict F6 inspector rejected empty ledger."
+    }
+  ]
+}

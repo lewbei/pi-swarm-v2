@@ -1,0 +1,69 @@
+TAP version 13
+# Subtest: planner retrieval rejects changed diagnostic identity before rendering its text
+not ok 1 - planner retrieval rejects changed diagnostic identity before rendering its text
+  ---
+  duration_ms: 1611.45283
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/shared-memory.test.mjs:371:1'
+  failureType: 'testCodeFailure'
+  error: 'diagnostic identity must bind its original source evidence'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/shared-memory.test.mjs:380:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: planner retrieval excludes an entire source tree with another active branch
+not ok 2 - planner retrieval excludes an entire source tree with another active branch
+  ---
+  duration_ms: 15.122332
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/shared-memory.test.mjs:386:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    all branches must be terminal before the tree becomes a completed source
+    + actual - expected
+    
+    + [
+    +   '08034a23b5258fea9abfd3a31f327618c05b43625ba5056d91b23afb86a79cd1',
+    +   '632cfd58be047832736f158db966ccf12c8c6f5cce7db1bccd4fb81ea4cf2219',
+    +   'ad1751a1646789a666fcfac5d070ccbe8f9c5cbb1ce448bf2ee70e68721ec082',
+    +   'c0903bb58ff1cb119636df2cb2bac04f0d623a523655b0e404537bc572a7e24c',
+    +   '826242873d29969ba6cd1af4a30d66cdca676dd6c4dd3e4f50eeccee794d384b',
+    +   'c195c228fa4946b5157a147a3478cc2230db1f8dc2561bc1b460779afdbecb0b',
+    +   '9b66df2caf86aa690fbeb8fd4f1792cdbf7418a49ce51ef07cc4ba1f57f8a6a1',
+    +   'b1a6c2b4de8fb32ef7b8ef198698bd0523194679cb4c668332dfe0b5f4ecb075'
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0: '08034a23b5258fea9abfd3a31f327618c05b43625ba5056d91b23afb86a79cd1'
+    1: '632cfd58be047832736f158db966ccf12c8c6f5cce7db1bccd4fb81ea4cf2219'
+    2: 'ad1751a1646789a666fcfac5d070ccbe8f9c5cbb1ce448bf2ee70e68721ec082'
+    3: 'c0903bb58ff1cb119636df2cb2bac04f0d623a523655b0e404537bc572a7e24c'
+    4: '826242873d29969ba6cd1af4a30d66cdca676dd6c4dd3e4f50eeccee794d384b'
+    5: 'c195c228fa4946b5157a147a3478cc2230db1f8dc2561bc1b460779afdbecb0b'
+    6: '9b66df2caf86aa690fbeb8fd4f1792cdbf7418a49ce51ef07cc4ba1f57f8a6a1'
+    7: 'b1a6c2b4de8fb32ef7b8ef198698bd0523194679cb4c668332dfe0b5f4ecb075'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/shared-memory.test.mjs:394:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1722.586441

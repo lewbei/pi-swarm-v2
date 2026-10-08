@@ -1,0 +1,13 @@
+The implementation of `merge_intervals` follows a functional programming paradigm to ensure immutability and clarity.
+
+1. **Immutability**: The input list is never mutated. Instead, we use the `sorted()` function to create a new list of intervals ordered by their start points.
+2. **Recursion**: The core logic uses a helper function `merge_recursive(idx)` that processes intervals from right to left.
+   - **Base Case**: When the index reaches the last element, it returns that element as a tuple.
+   - **Recursive Step**: 
+     - It first calls itself for the next index (`idx + 1`).
+     - It compares the current interval (`idx`) with the first interval of the result from the recursion (`rest[0]`).
+     - If the current interval's end is greater than or equal to the next interval's start, they overlap or are adjacent. A new merged interval is created using the current start and the maximum of the ends. This merged interval is then prepended to the rest of the processed list.
+     - If they do not overlap, the current interval is simply prepended to the result of the recursion.
+3. **Complexity**:
+   - **Time**: O(N log N) due to the initial sorting. The recursive traversal itself is O(N).
+   - **Space**: O(N) for the recursion stack and the newly created list.

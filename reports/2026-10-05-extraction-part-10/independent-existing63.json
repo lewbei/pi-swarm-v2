@@ -1,0 +1,54 @@
+{
+  "scope": "Existing local regression and actual installed-SDK deterministic provider replay; no hosted/provider calls",
+  "tests": 63,
+  "pass": 63,
+  "fail": 0,
+  "skipped": 0,
+  "execution": "Direct local Node subprocess with require_escalated",
+  "suites": [
+    {
+      "name": "historical30",
+      "command": "node tests/diagnostics/check-worker-remember-run.test.mjs",
+      "tests": 30,
+      "pass": 30,
+      "output": "independent-historical30-green.txt"
+    },
+    {
+      "name": "scoped8",
+      "command": "node tests/check-worker-tags-scope.test.mjs",
+      "tests": 8,
+      "pass": 8,
+      "output": "independent-scoped8-green.txt"
+    },
+    {
+      "name": "part8-negative3",
+      "command": "node tests/check-worker-tags-run.test.mjs",
+      "tests": 3,
+      "pass": 3,
+      "output": "independent-part8-negative3-green.txt"
+    },
+    {
+      "name": "retry-evidence6",
+      "command": "node tests/check-worker-tags-retry-evidence.test.mjs",
+      "tests": 6,
+      "pass": 6,
+      "output": "independent-retry-evidence6-green.txt"
+    },
+    {
+      "name": "ordinary13",
+      "command": "node tests/check-worker-ordinary-tags-run.test.mjs",
+      "tests": 13,
+      "pass": 13,
+      "output": "independent-ordinary13-green.txt"
+    },
+    {
+      "name": "native-sdk3",
+      "command": "PI_SWARM_REAL_SDK_MODULE=/home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/dist/index.js node tests/worker-remember-sdk.test.mjs",
+      "tests": 3,
+      "pass": 3,
+      "output": "independent-native-sdk3-green.txt"
+    }
+  ],
+  "existingSDKCoverage": "Actual installed agent/controller native four-step replay preserves leading+trailing spaces in SecondLiteralTag, frozen copied tag array, exact record/receipt hashes and all delivered native bytes; upstream model generation and exact boundary-label16case are separate.",
+  "acceptanceGuards": "Frozen Part8wrapper expects exact array with secondtag one leading and one trailing U+0020,16characters; deep equality rejects either15charmissingboundary or18charsuffixed variant irrespective of normalized scoring."
+}

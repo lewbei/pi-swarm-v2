@@ -1,0 +1,10 @@
+The `merge_intervals` function follows these steps:
+
+1. Handle Edge Case: If the input list is empty, it returns an empty list.
+2. Sorting: The input intervals are sorted by their start times. This ensures that any intervals that can be merged will be adjacent in the list.
+3. Iterative Merging:
+   - We initialize a list `merged` to store the result.
+   - We iterate through the sorted intervals.
+   - If `merged` is empty or the start of the current interval is greater than the end of the last interval in `merged`, there is no overlap. We add the current interval to `merged`.
+   - If the start of the current interval is less than or equal to the end of the last interval in `merged`, they overlap. We update the end of the last interval in `merged` to be the maximum of its current end and the end of the current interval.
+4. Formatting: Finally, we convert the internal list representations in `merged` into tuples as required and return them.

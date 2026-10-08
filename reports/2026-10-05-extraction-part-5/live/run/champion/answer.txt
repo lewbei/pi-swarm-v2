@@ -1,0 +1,10 @@
+The interval merging algorithm is implemented using a functional approach with `functools.reduce`.
+
+1. **Sorting**: The intervals are first sorted by their start times. This ensures that any potentially overlapping or adjacent intervals are adjacent in the sorted list.
+2. **Reduction**: We use `reduce` to iterate through the sorted intervals while maintaining an accumulator of merged intervals (`acc`).
+   - If the accumulator is empty, the current interval is added as a tuple.
+   - If the accumulator is not empty, we compare the start of the current interval with the end of the last interval in the accumulator.
+   - If they overlap or are adjacent (`start <= prev_end`), we update the last interval to be the maximum of the two ends.
+   - If they do not overlap, we append the current interval as a new entry.
+
+This approach maintains O(N log N) time complexity due to sorting, and O(N) space complexity for the result.

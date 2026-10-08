@@ -1,0 +1,7 @@
+The `merge_intervals` function uses a sorting-based approach.
+1. First, it sorts the input intervals based on their start points. This ensures that any potentially overlapping intervals are adjacent in the list.
+2. It iterates through the sorted intervals, maintaining a `merged` list.
+3. For each interval:
+   - If `merged` is empty or the current interval's start is strictly greater than the end of the last merged interval, there is no overlap. The current interval is added as a new merged interval.
+   - If the current interval's start is less than or equal to the end of the last merged interval, they overlap. The end of the last merged interval is updated to the maximum of its own end and the current interval's end.
+The time complexity is O(N log N) due to sorting, and the space complexity is O(N) to store the result.

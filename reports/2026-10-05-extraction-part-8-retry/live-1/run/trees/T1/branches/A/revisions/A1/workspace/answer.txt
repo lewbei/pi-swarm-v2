@@ -1,0 +1,7 @@
+The implementation follows these steps:
+1. Edge Case: If the input list is empty, return an empty list immediately.
+2. Sorting: We create a sorted copy of the intervals based on their start values. This ensures that we can process them linearly.
+3. Merging: We iterate through the sorted intervals:
+   - If the `merged` list is empty or the current interval's start is greater than the end of the last merged interval, there is no overlap. We add the current interval to `merged`.
+   - If the current interval's start is less than or equal to the end of the last merged interval, they overlap or are adjacent. We update the end of the last interval in `merged` to be the maximum of its current end and the current interval's end.
+4. Output: Finally, we convert the merged lists into tuples to satisfy the return requirement.

@@ -1,0 +1,77 @@
+{
+  "acceptance": "PASS",
+  "checks": 116,
+  "controlledRepair": "A1 FAIL + REJECT -> A2 PASS + ACCEPT",
+  "branches": [
+    {
+      "id": "A",
+      "status": "SOLVED",
+      "revisions": 2
+    },
+    {
+      "id": "B",
+      "status": "STAGNATED",
+      "revisions": 2
+    },
+    {
+      "id": "C",
+      "status": "SOLVED",
+      "revisions": 1
+    },
+    {
+      "id": "D",
+      "status": "SOLVED",
+      "revisions": 2
+    }
+  ],
+  "exactParentVerified": true,
+  "freshVerifierVerified": true,
+  "selectionAfterAllTerminal": true,
+  "championCopyMatches": true,
+  "trustedChecksUnchanged": true,
+  "providerRequestsObserved": 40,
+  "providerRequestsCaptured": 39,
+  "recoveredProviderFailures": [
+    {
+      "identity": {
+        "role": "verifier",
+        "tree": "T1",
+        "branch": "A",
+        "revision": "A2"
+      },
+      "requestIndex": 0,
+      "responseStatus": null,
+      "error": "429 {\"status\":429,\"title\":\"Too Many Requests\"}",
+      "classification": "safely handled external failure",
+      "wireMeasurementReason": "SDK response hook was not called for this failed request"
+    }
+  ],
+  "textOnlyToolOutputs": 0,
+  "usage": {
+    "measuredAttempts": 15,
+    "successfulAttempts": 15,
+    "toolCalls": 29,
+    "toolCallMeasurement": "complete",
+    "tokens": {
+      "input": 94375,
+      "output": 8943,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "reasoning": null,
+      "total": 103318,
+      "measuredSubtotal": 103318,
+      "completeness": "complete",
+      "reason": null
+    },
+    "providerModels": [
+      {
+        "provider": "nvidia-diffusiongemma",
+        "model": "google/diffusiongemma-26b-a4b-it",
+        "api": "openai-completions"
+      }
+    ],
+    "costUsd": 0,
+    "costSource": "user-confirmed free NVIDIA NIM access",
+    "costReason": null
+  }
+}

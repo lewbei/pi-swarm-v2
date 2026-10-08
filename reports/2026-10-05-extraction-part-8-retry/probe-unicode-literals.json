@@ -1,0 +1,132 @@
+{
+  "scope": "Upstream argument generation probe only; no native execution or memory/solution authority",
+  "name": "unicode-literals",
+  "startedAt": "2026-10-05T06:24:38.104Z",
+  "elapsedMs": 2323,
+  "status": 200,
+  "error": null,
+  "payload": {
+    "model": "google/diffusiongemma-26b-a4b-it",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Call memory_remember once. Decode these JSON argument string escapes as standard JSON: {\"content\":\"This unverified private note exists only to exercise native save, recall and retirement.\",\"tags\":[\"Part8TagOnlyProbe\",\"\\u0020boundary label\\u0020\"]} Then stop."
+      }
+    ],
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "max_tokens": 512,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "memory_remember",
+          "description": "Save reference text as your own unverified private note. It can be recalled immediately and cannot authorize a solution.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "tags": {
+                "type": "array",
+                "maxItems": 16,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              }
+            },
+            "required": [
+              "content"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    ]
+  },
+  "chunks": [
+    {
+      "id": "chatcmpl-97436bc49abf123b",
+      "object": "chat.completion.chunk",
+      "created": 1791181479,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant",
+            "content": ""
+          },
+          "logprobs": null,
+          "finish_reason": null
+        }
+      ],
+      "prompt_token_ids": null,
+      "prompt_text": null
+    },
+    {
+      "id": "chatcmpl-97436bc49abf123b",
+      "object": "chat.completion.chunk",
+      "created": 1791181479,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-9e04620828c8f0dd",
+                "type": "function",
+                "index": 0,
+                "function": {
+                  "name": "memory_remember",
+                  "arguments": "{\"content\": \"This unverified private note exists only to exercise native save, recall and retirement.\", \"tags\": [\"Part8TagOnlyProbe\", \" boundary label\"]}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls",
+          "stop_reason": 50,
+          "token_ids": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-97436bc49abf123b",
+      "object": "chat.completion.chunk",
+      "created": 1791181479,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [],
+      "usage": {
+        "prompt_tokens": 164,
+        "total_tokens": 209,
+        "completion_tokens": 45
+      },
+      "system_fingerprint": "vllm-0.21.0-d9f6bf25"
+    }
+  ],
+  "nativeCalls": [
+    {
+      "id": "chatcmpl-tool-9e04620828c8f0dd",
+      "name": "memory_remember",
+      "arguments": "{\"content\": \"This unverified private note exists only to exercise native save, recall and retirement.\", \"tags\": [\"Part8TagOnlyProbe\", \" boundary label\"]}",
+      "parsed": {
+        "content": "This unverified private note exists only to exercise native save, recall and retirement.",
+        "tags": [
+          "Part8TagOnlyProbe",
+          " boundary label"
+        ]
+      }
+    }
+  ],
+  "exact": false
+}

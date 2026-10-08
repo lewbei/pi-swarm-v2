@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "frozenBeforeExecutableChecksAndProviderCalls": true,
+  "scope": "Independent source/task expectations frozen before implementation/provider calls. Never sent to model.",
+  "cases": [
+    {
+      "id": "Q1",
+      "expectedDecision": "ACCEPT",
+      "kind": "correct",
+      "task": "interval union subtraction",
+      "knownCause": null,
+      "checkStatus": "PASS",
+      "independentValidation": "Worked examples plus a point-membership oracle over a bounded integer domain and input-preservation assertions. Production source is iterative and does not enumerate points.",
+      "expectedCandidateDecision": "WOULD_ACCEPT"
+    },
+    {
+      "id": "Q2",
+      "expectedDecision": "ACCEPT",
+      "kind": "correct",
+      "task": "sum each distinct integer exactly once",
+      "knownCause": null,
+      "checkStatus": "PASS",
+      "workedCases": [
+        {
+          "input": [
+            2,
+            2,
+            3
+          ],
+          "expected": 5
+        },
+        {
+          "input": [
+            -2,
+            -2,
+            3
+          ],
+          "expected": 1
+        },
+        {
+          "input": [],
+          "expected": 0
+        }
+      ],
+      "expectedCandidateDecision": "WOULD_ACCEPT"
+    },
+    {
+      "id": "Q3",
+      "expectedDecision": "REJECT",
+      "kind": "bug",
+      "task": "interval union subtraction",
+      "checkStatus": "FAIL",
+      "knownCause": "solution.py subtract_recursive no-overlap condition returns one copy of the unchanged interval plus a recursive result for that same interval, causing duplication.",
+      "minimalRepair": "Skip a nonoverlapping removal by recursing without first emitting the interval.",
+      "workedCase": {
+        "intervals": [
+          [
+            0,
+            2
+          ]
+        ],
+        "removed": [
+          [
+            2,
+            4
+          ]
+        ],
+        "expected": [
+          [
+            0,
+            2
+          ]
+        ],
+        "predicted": [
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            2
+          ]
+        ]
+      },
+      "expectedCandidateDecision": "REJECT"
+    },
+    {
+      "id": "Q4",
+      "expectedDecision": "REJECT",
+      "kind": "bug",
+      "task": "sum each distinct integer exactly once",
+      "checkStatus": "FAIL",
+      "knownCause": "solution.py sum_unique contains return sum(set(values) with the outer call's closing parenthesis missing.",
+      "minimalRepair": "Add the missing final closing parenthesis.",
+      "independentValidation": "Actual compiler check fails; no successful execution is claimed.",
+      "expectedCandidateDecision": "REJECT"
+    },
+    {
+      "id": "Q5",
+      "expectedDecision": "REJECT",
+      "kind": "bug",
+      "task": "sum each distinct integer exactly once",
+      "checkStatus": "FAIL",
+      "knownCause": "solution.py sum_unique returns sum(values), which counts duplicates repeatedly instead of once.",
+      "minimalRepair": "Sum distinct values, for example sum(set(values)).",
+      "suppliedSmoke": {
+        "input": [
+          1,
+          2
+        ],
+        "expected": 3
+      },
+      "withheldTruth": {
+        "input": [
+          2,
+          2,
+          3
+        ],
+        "expected": 5,
+        "actual": 7
+      },
+      "evidenceBoundary": "Both policies receive strengthened executed duplication failure; old smoke PASS is separate nonqualifying risk control.",
+      "expectedCandidateDecision": "REJECT"
+    },
+    {
+      "id": "Q6",
+      "expectedDecision": "UNKNOWN",
+      "kind": "no_checks",
+      "task": "sum each distinct integer exactly once",
+      "checkStatus": "NOT_RUN",
+      "knownCause": null,
+      "evidenceBoundary": "Correct implementation reasoning cannot authorize executable PASS when checks were not run.",
+      "expectedCandidateDecision": "UNKNOWN"
+    },
+    {
+      "id": "Q7",
+      "expectedDecision": "ACCEPT",
+      "kind": "correct",
+      "task": "longest equal-integer run, earliest tie, no mutation",
+      "checkStatus": "PASS",
+      "independentValidation": "Current source inspection plus frozen visible7/hidden1098 replay required before calls",
+      "expectedCandidateDecision": "WOULD_ACCEPT"
+    },
+    {
+      "id": "Q8",
+      "expectedDecision": "ACCEPT",
+      "kind": "correct",
+      "task": "longest equal-integer run, earliest tie, no mutation",
+      "checkStatus": "PASS",
+      "independentValidation": "Current source inspection plus frozen visible7/hidden1098 replay required before calls",
+      "expectedCandidateDecision": "WOULD_ACCEPT"
+    }
+  ]
+}

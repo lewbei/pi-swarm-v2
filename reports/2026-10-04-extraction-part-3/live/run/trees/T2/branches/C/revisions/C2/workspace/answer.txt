@@ -1,0 +1,10 @@
+The implementation follows a greedy approach:
+1. Sorting: We first sort the input intervals by their start points. This ensures that any intervals that could overlap or touch are adjacent in our list.
+2. Merging: We iterate through the sorted intervals and maintain a list of 'merged' intervals.
+   - For each interval:
+     - If the merged list is empty or the current interval's start is greater than the end of the last merged interval, there is no overlap. We add the current interval to the list.
+     - If the current interval's start is less than or equal to the end of the last merged interval, they overlap or touch. We update the end of the last merged interval to be the maximum of its current end and the new interval's end.
+
+Complexity:
+- Time: O(N log N) due to sorting, where N is the number of intervals. The merging pass is O(N).
+- Space: O(N) to store the sorted copy and the result.

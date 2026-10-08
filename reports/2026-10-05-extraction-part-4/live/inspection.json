@@ -1,0 +1,79 @@
+{
+  "acceptance": "PASS",
+  "sourceSha256": "738646dc9882784828af6b1464c8ac434a8544b0792553b3c7ab33b4ef55b235",
+  "sourceCurrentlyMatches": true,
+  "liveScope": "Real Pi SDK/DiffusionGemma; explicit continuing-worker recall instruction and one imposed A1 failure",
+  "champion": {
+    "treeId": "T1",
+    "branchId": "A",
+    "revisionId": "A2"
+  },
+  "controlledRepair": "T1/A1 FAIL -> T1/A2 PASS + ACCEPT",
+  "branches": [
+    {
+      "id": "A",
+      "status": "SOLVED",
+      "revisions": 2
+    },
+    {
+      "id": "B",
+      "status": "SOLVED",
+      "revisions": 1
+    },
+    {
+      "id": "C",
+      "status": "SOLVED",
+      "revisions": 1
+    },
+    {
+      "id": "D",
+      "status": "SOLVED",
+      "revisions": 1
+    }
+  ],
+  "recalls": [
+    {
+      "recallId": "T1/A2/recall/1",
+      "revisionUid": "T1/A2",
+      "suppliedIds": [
+        "7534cb3e-4869-429c-85ca-1e4d2496beda/T1/A1/episode"
+      ],
+      "contextUtf8Bytes": 917,
+      "nativeResultReturnedToModel": true
+    }
+  ],
+  "memoryRecords": 14,
+  "immutableMemoryEvents": true,
+  "trustedChecksUnchanged": true,
+  "championCopyMatches": true,
+  "selectionAfterAllTerminal": true,
+  "providerRequestsObserved": 27,
+  "observations": [],
+  "usage": {
+    "measuredAttempts": 12,
+    "successfulAttempts": 11,
+    "toolCalls": 17,
+    "toolCallMeasurement": "complete",
+    "tokens": {
+      "input": 58603,
+      "output": 4443,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "reasoning": 0,
+      "total": 63046,
+      "measuredSubtotal": 63046,
+      "completeness": "complete",
+      "reason": null
+    },
+    "providerModels": [
+      {
+        "provider": "nvidia-diffusiongemma",
+        "model": "google/diffusiongemma-26b-a4b-it",
+        "api": "openai-completions"
+      }
+    ],
+    "costUsd": 0,
+    "costSource": "user-confirmed free NVIDIA NIM access",
+    "costReason": null
+  }
+}

@@ -1,0 +1,132 @@
+{
+  "scope": "Upstream argument generation probe only; no native execution or memory/solution authority",
+  "name": "escaped-space-field",
+  "startedAt": "2026-10-05T06:27:48.182Z",
+  "elapsedMs": 469,
+  "status": 200,
+  "error": null,
+  "payload": {
+    "model": "google/diffusiongemma-26b-a4b-it",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Call memory_remember once. The content is exactly: This unverified private note exists only to exercise native save, recall and retirement. The tags array has exactly two strings. The first is Part8TagOnlyProbe. For the second, emit the JSON string argument with Unicode escapes at both ends: \"\\u0020boundary label\\u0020\". Those two escapes decode to literal ASCII spaces. Then stop."
+      }
+    ],
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "max_tokens": 512,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "memory_remember",
+          "description": "Save reference text as your own unverified private note. It can be recalled immediately and cannot authorize a solution.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "tags": {
+                "type": "array",
+                "maxItems": 16,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              }
+            },
+            "required": [
+              "content"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    ]
+  },
+  "chunks": [
+    {
+      "id": "chatcmpl-9e8680c1c6495f48",
+      "object": "chat.completion.chunk",
+      "created": 1791181668,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant",
+            "content": ""
+          },
+          "logprobs": null,
+          "finish_reason": null
+        }
+      ],
+      "prompt_token_ids": null,
+      "prompt_text": null
+    },
+    {
+      "id": "chatcmpl-9e8680c1c6495f48",
+      "object": "chat.completion.chunk",
+      "created": 1791181668,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-bc4e7d84e061ae10",
+                "type": "function",
+                "index": 0,
+                "function": {
+                  "name": "memory_remember",
+                  "arguments": "{\"content\": \"This unverified private note exists only to exercise native save, recall and retirement. The tags array has exactly two strings.\", \"tags\": [\"Part8TagOnlyProbe\", \"\\\"\\\\u0020boundary label\\\\u0020\\\"\"]}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls",
+          "stop_reason": 50,
+          "token_ids": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-9e8680c1c6495f48",
+      "object": "chat.completion.chunk",
+      "created": 1791181668,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [],
+      "usage": {
+        "prompt_tokens": 189,
+        "total_tokens": 255,
+        "completion_tokens": 66
+      },
+      "system_fingerprint": "vllm-0.21.0-d9f6bf25"
+    }
+  ],
+  "nativeCalls": [
+    {
+      "id": "chatcmpl-tool-bc4e7d84e061ae10",
+      "name": "memory_remember",
+      "arguments": "{\"content\": \"This unverified private note exists only to exercise native save, recall and retirement. The tags array has exactly two strings.\", \"tags\": [\"Part8TagOnlyProbe\", \"\\\"\\\\u0020boundary label\\\\u0020\\\"\"]}",
+      "parsed": {
+        "content": "This unverified private note exists only to exercise native save, recall and retirement. The tags array has exactly two strings.",
+        "tags": [
+          "Part8TagOnlyProbe",
+          "\"\\u0020boundary label\\u0020\""
+        ]
+      }
+    }
+  ],
+  "exact": false
+}

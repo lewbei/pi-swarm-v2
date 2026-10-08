@@ -1,0 +1,13 @@
+# Implementation Details and Optimization Choices
+
+1. **Sorting**: The algorithm first sorts the intervals by their start points. This ensures that we only need to compare each interval with the immediately preceding "merged" interval, reducing the complexity to O(N log N) due to sorting.
+2. **Pointer-like Logic**: Instead of repeatedly modifying or concatenating lists (which is expensive in Python), I maintain a `current_start` and `current_end` state. I only append to the result list when a gap between intervals is found.
+3. **Efficiency**: 
+   - **Time Complexity**: O(N log N) dominated by the sort step. The merge pass is O(N).
+   - **Space Complexity**: O(N) to store the result list.
+4. **Edge Case Handling**:
+   - **Empty Input**: Handled by returning an empty list.
+   - **Touching Intervals**: The condition `next_start <= current_end` correctly merges intervals like [1, 2] and [2, 4].
+   - **Nested Intervals**: The `if next_end > current_end` check ensures that nested intervals are correctly absorbed.
+   - **Zero-width intervals**: Handled correctly by the logic.
+   - **Immutability**: The input list is not mutated; `sorted()` creates a new list.

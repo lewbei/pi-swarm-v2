@@ -1,0 +1,132 @@
+{
+  "scope": "Upstream argument generation probe only; no native execution or memory/solution authority",
+  "name": "spaced-tag-first",
+  "startedAt": "2026-10-05T06:27:47.628Z",
+  "elapsedMs": 553,
+  "status": 200,
+  "error": null,
+  "payload": {
+    "model": "google/diffusiongemma-26b-a4b-it",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Call memory_remember once with content equal to probe. Its tags array must have exactly two strings. Build the first by concatenating one ASCII space, boundary label, and one ASCII space (16 characters total). The second is the string Part8TagOnlyProbe. Then stop."
+      }
+    ],
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "max_tokens": 512,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "memory_remember",
+          "description": "Save reference text as your own unverified private note. It can be recalled immediately and cannot authorize a solution.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "content": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "tags": {
+                "type": "array",
+                "maxItems": 16,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              }
+            },
+            "required": [
+              "content"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    ]
+  },
+  "chunks": [
+    {
+      "id": "chatcmpl-87c2ed83c9e03851",
+      "object": "chat.completion.chunk",
+      "created": 1791181667,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant",
+            "content": ""
+          },
+          "logprobs": null,
+          "finish_reason": null
+        }
+      ],
+      "prompt_token_ids": null,
+      "prompt_text": null
+    },
+    {
+      "id": "chatcmpl-87c2ed83c9e03851",
+      "object": "chat.completion.chunk",
+      "created": 1791181667,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "tool_calls": [
+              {
+                "id": "chatcmpl-tool-ad427be8d60955f6",
+                "type": "function",
+                "index": 0,
+                "function": {
+                  "name": "memory_remember",
+                  "arguments": "{\"content\": \"probe\", \"tags\": [\" boundary  \", \"Part8TagOnlyProbe\"]}"
+                }
+              }
+            ]
+          },
+          "logprobs": null,
+          "finish_reason": "tool_calls",
+          "stop_reason": 50,
+          "token_ids": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-87c2ed83c9e03851",
+      "object": "chat.completion.chunk",
+      "created": 1791181667,
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "choices": [],
+      "usage": {
+        "prompt_tokens": 159,
+        "total_tokens": 189,
+        "completion_tokens": 30
+      },
+      "system_fingerprint": "vllm-0.21.0-d9f6bf25"
+    }
+  ],
+  "nativeCalls": [
+    {
+      "id": "chatcmpl-tool-ad427be8d60955f6",
+      "name": "memory_remember",
+      "arguments": "{\"content\": \"probe\", \"tags\": [\" boundary  \", \"Part8TagOnlyProbe\"]}",
+      "parsed": {
+        "content": "probe",
+        "tags": [
+          " boundary  ",
+          "Part8TagOnlyProbe"
+        ]
+      }
+    }
+  ],
+  "exact": false
+}

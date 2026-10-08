@@ -1,0 +1,8 @@
+The `merge_intervals` function follows an iterative sorting approach:
+
+1. Sorting: The input intervals are first sorted by their start times. This ensures that any potentially overlapping intervals are adjacent in the list.
+2. Initialization: An empty list `merged` is created to store the resulting merged intervals.
+3. Iteration: We iterate through the sorted intervals:
+   - If `merged` is empty, or the start of the current interval is greater than the end of the last interval in `merged`, there is no overlap. The current interval is added to `merged` (as a tuple).
+   - If the start of the current interval is less than or equal to the end of the last interval in `merged`, they overlap (or touch). We update the end of the last interval in `merged` to be the maximum of its current end and the end of the current interval.
+4. Result: The function returns the list of merged tuples, which is naturally sorted by start time.

@@ -1,0 +1,18 @@
+def has_close_elements(numbers, threshold):
+    """
+    Checks if any two distinct elements in the list have an absolute difference
+    less than the threshold.
+    
+    Args:
+        numbers (list): A list of numbers.
+        threshold (float/int): The threshold for comparison.
+        
+    Returns:
+        bool: True if any two elements are closer than the threshold, False otherwise.
+    """
+    n = len(numbers)
+    for i in range(n):
+        for j in range(i + 1, n):
+            if abs(numbers[i] - numbers[j]) < threshold:
+                return True
+    return False

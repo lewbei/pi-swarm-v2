@@ -1,0 +1,10 @@
+The `merge_intervals` function implements a sweep-line strategy to merge overlapping intervals efficiently.
+
+1. **Sorting**: The input intervals are first sorted by their start points. This ensures that as we iterate through the list, we only need to compare the current interval with the next one in sequence.
+2. **Initialization**: we track the current active interval boundaries (`curr_start`, `curr_end`).
+3. **Sweeping**: We iterate through the sorted intervals:
+   - If the next interval's start point is less than or equal to the current interval's end point, it means they overlap or touch. In this case, we update `curr_end` to be the maximum of the current end point and the next interval's end point.
+   - If there is no overlap, the current active interval is complete. We append it to the result list as a tuple and start a new active interval with the next interval's data.
+4. **Finalization**: After the loop finishes, the last active interval is appended to the result.
+
+This approach has a time complexity of O(N log N) due to sorting and a space complexity of O(N) to store the result.

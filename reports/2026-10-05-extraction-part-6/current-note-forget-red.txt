@@ -1,0 +1,32 @@
+TAP version 13
+# Subtest: an active worker remembers private reference text and recalls it immediately in the same revision
+ok 1 - an active worker remembers private reference text and recalls it immediately in the same revision
+  ---
+  duration_ms: 31.300838
+  type: 'test'
+  ...
+# Subtest: an active worker forgets its same-revision note and its private count drops while creation evidence remains intact
+not ok 2 - an active worker forgets its same-revision note and its private count drops while creation evidence remains intact
+  ---
+  duration_ms: 57.411909
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/worker-remember.test.mjs:85:1'
+  failureType: 'testCodeFailure'
+  error: 'memory_forget requires an earlier completed own revision'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    Object.execute (file:///home/lewbei/deep_learning/pi-swarm-v2/pi_swarm.mjs:573:17)
+    TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/worker-remember.test.mjs:98:52)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 93.86852

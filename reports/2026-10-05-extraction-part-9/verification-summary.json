@@ -1,0 +1,152 @@
+{
+  "acceptance": "PASS",
+  "scope": "Part9 forced ordinary-tag lifecycle and exact A2 repair on one fixture",
+  "originalWhitespaceContract": "NOT_VERIFIED",
+  "sourceSha256": "ffbde39f1b1bfd951d1a06363a7c2fe6a9db0ffcd4e28169b011de63f4818767",
+  "sourceUnchanged": true,
+  "launchSourcesUnchanged": true,
+  "sdk": {
+    "name": "@earendil-works/pi-coding-agent",
+    "version": "1.0.0",
+    "entry": "/home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/dist/index.js"
+  },
+  "provider": "nvidia-diffusiongemma",
+  "model": "google/diffusiongemma-26b-a4b-it",
+  "providerRequests": 41,
+  "allRolesSameModel": true,
+  "elapsedMs": 402348,
+  "usage": {
+    "measuredAttempts": 14,
+    "successfulAttempts": 13,
+    "toolCalls": 23,
+    "toolCallMeasurement": "complete",
+    "tokens": {
+      "input": 91573,
+      "output": 5983,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "reasoning": null,
+      "total": 97556,
+      "measuredSubtotal": 97556,
+      "completeness": "complete",
+      "reason": null
+    },
+    "providerModels": [
+      {
+        "provider": "nvidia-diffusiongemma",
+        "model": "google/diffusiongemma-26b-a4b-it",
+        "api": "openai-completions"
+      }
+    ],
+    "costUsd": 0,
+    "costSource": "user-confirmed free NVIDIA NIM access",
+    "costReason": null
+  },
+  "missingMeasurementReasons": {
+    "reasoningTokenBreakdown": "Provider/SDK did not supply this separate breakdown; null retained"
+  },
+  "champion": {
+    "treeId": "T1",
+    "branchId": "A",
+    "revisionId": "A2",
+    "revisionUid": "T1/A2",
+    "sha256": "25b0c176b325ea627981a72db365cc551b6c7c8338a9b7059fa74901fd055315",
+    "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-05-extraction-part-9/live-2/run/champion"
+  },
+  "checksSha256": "800f53d1626b94904d5b7d3c2024360da0955bae8791126bdab5bb7c0cc29a70",
+  "nativeTransition": {
+    "forgetId": "cde90690-8bf2-42fa-ad83-83e492a1c7eb/forget/1",
+    "sourceMemoryId": "cde90690-8bf2-42fa-ad83-83e492a1c7eb/T1/A2/remember/1",
+    "revisionUid": "T1/A2",
+    "rememberId": "T1/A2/remember/1",
+    "beforeRecallId": "T1/A2/recall/1",
+    "afterRecallId": "T1/A2/recall/2",
+    "nativeResultsReturnedToModel": true,
+    "protectedParentDiagnosis": true
+  },
+  "selectionJournal": {
+    "terminalEventIndexes": [
+      89,
+      123,
+      180,
+      196
+    ],
+    "boardEventIndex": 197,
+    "selectionEventIndex": 198
+  },
+  "scoreboard": {
+    "diagnostics": 6,
+    "verifiedMemory": 3,
+    "activePrivateCounts": [
+      {
+        "branchId": "A",
+        "active": 4
+      },
+      {
+        "branchId": "B",
+        "active": 2
+      },
+      {
+        "branchId": "C",
+        "active": 4
+      },
+      {
+        "branchId": "D",
+        "active": 2
+      }
+    ],
+    "laterPlannerInjection": "none; champion completed first tree"
+  },
+  "branches": [
+    {
+      "id": "A",
+      "status": "SOLVED",
+      "finalRevision": "A2",
+      "checks": "PASS",
+      "review": "ACCEPT"
+    },
+    {
+      "id": "B",
+      "status": "SOLVED",
+      "finalRevision": "B1",
+      "checks": "PASS",
+      "review": "ACCEPT"
+    },
+    {
+      "id": "C",
+      "status": "STAGNATED",
+      "finalRevision": "C2",
+      "checks": "FAIL",
+      "review": "REJECT"
+    },
+    {
+      "id": "D",
+      "status": "SOLVED",
+      "finalRevision": "D1",
+      "checks": "PASS",
+      "review": "ACCEPT"
+    }
+  ],
+  "tests": {
+    "combinedPass": 63,
+    "combinedFail": 0,
+    "ordinaryActualTests": 13,
+    "actualCopyTamperCases": 7
+  },
+  "nonBlockingAnomalies": [
+    {
+      "revision": "T1/D1",
+      "role": "T1/D/D1 worker",
+      "attempt": 1,
+      "classification": "safely handled external failure; bounded recovery"
+    }
+  ],
+  "classifications": {
+    "firstEmptyForgetReply": "safely handled external failure; retained and excluded",
+    "CStagnated": "expected behavior under repeated coarse FAIL+REJECT",
+    "coarseProgress": "known limitation; rich criterion tracking outside scope",
+    "whitespaceTags": "known unverified external capability; original contract not passed",
+    "forcedOneFixture": "known evidence limitation; no speed, spontaneous use or general safety proof"
+  },
+  "unresolvedRuntimeDefectsInRequestedScope": []
+}

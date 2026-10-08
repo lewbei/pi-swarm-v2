@@ -1,0 +1,13 @@
+The implementation uses a recursive divide-and-conquer strategy to merge intervals.
+
+1. **Preprocessing**: The input intervals are first sorted by their start points. This ensures that when we merge two sets, we only need to compare the boundaries of adjacent intervals. 
+2. **Recursion**: The `_recursive_merge` function splits the sorted list of intervals into two halves until it reaches the base case (empty or single interval).
+3. **Base Case**: A single interval is returned as a tuple.
+4. **Merge Step**: After the two halves are merged independently into two sorted lists of disjoint intervals, they are merged using `_merge_two_sets`. 
+   - Since both sets are already sorted and disjoint, we can iterate through them linearly.
+   - If the current interval overlaps or is adjacent to the last interval in the result (i.e., `curr_start <= prev_end`), we update the last interval's end point.
+   - Otherwise, we add the current interval as a new entry.
+
+Complexity:
+- Time: O(N log N) due to the initial sort. The recursive merge process also takes O(N log N) because each level of recursion processes O(N).
+- Space: O(N) to store the result and the recursion stack.

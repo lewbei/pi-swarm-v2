@@ -1,0 +1,12 @@
+The `merge_intervals` function follows an iterative approach to merge overlapping or adjacent closed intervals.
+
+1. Edge Case Handling: If the input list is empty, it immediately returns an empty list.
+2. Sorting: The intervals are sorted by their start points. This is crucial because it ensures that we only need to compare the current interval with the next one in the list.
+3. Iterative Merging:
+   - We initialize the first interval as the "current" interval to be merged.
+   - We iterate through the remaining sorted intervals.
+   - If the next interval's start is less than or equal to the current interval's end, they overlap or touch. We update the `curr_end` to the maximum of the existing `curr_end` and the next interval's end. This correctly handles nested intervals and overlaps.
+   - If the next interval's start is greater than the current end, there is no overlap. We append the current interval to the result list and update the current interval to the next one.
+4. Finalization: After the loop finishes, the last tracked interval is appended to the result.
+
+This approach has a time complexity of O(n log n) due to sorting and a space complexity of O(n) to store the result.

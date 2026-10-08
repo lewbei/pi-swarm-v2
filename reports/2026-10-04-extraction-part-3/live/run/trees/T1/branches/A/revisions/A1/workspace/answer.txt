@@ -1,0 +1,11 @@
+The `merge_intervals` function follows a standard sorting-based iterative approach:
+
+1. **Sorting**: We first create a sorted copy of the input intervals based on their start times. This ensures that for any interval we process, we only need to compare it with the last interval we successfully merged.
+2. **Iterative Merging**: We initialize an empty list `merged` to store results. For each interval `[start, end]` in the sorted list:
+   - If `merged` is empty, we add the interval.
+   - If the current interval's `start` is less than or equal to the `end` of the last interval in `merged`, they overlap or are adjacent. We update the end time of the last interval in `merged` to be the maximum of its current end and the current interval's end. 
+   - If they do not overlap, we append the current interval as a new entry in `merged`.
+
+**Complexity Analysis**:
+- **Time Complexity**: O(n log n), where n is the number of intervals. This is dominated by the sorting step. The subsequent linear scan takes O(n).
+- **Space Complexity**: O(n) to store the sorted intervals and the result.

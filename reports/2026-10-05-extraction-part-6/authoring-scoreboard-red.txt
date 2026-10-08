@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: an active worker remembers private reference text and recalls it immediately in the same revision
+ok 1 - an active worker remembers private reference text and recalls it immediately in the same revision
+  ---
+  duration_ms: 27.119282
+  type: 'test'
+  ...
+# Subtest: an active worker forgets its same-revision note and its private count drops while creation evidence remains intact
+ok 2 - an active worker forgets its same-revision note and its private count drops while creation evidence remains intact
+  ---
+  duration_ms: 82.081519
+  type: 'test'
+  ...
+# Subtest: the CLI exposes remember only to workers and persists authored notes while promoting the exact automatic summary
+ok 3 - the CLI exposes remember only to workers and persists authored notes while promoting the exact automatic summary
+  ---
+  duration_ms: 1255.562101
+  type: 'test'
+  ...
+# Subtest: public promotion skips a failed branch with no completed revision
+ok 4 - public promotion skips a failed branch with no completed revision
+  ---
+  duration_ms: 9.965646
+  type: 'test'
+  ...
+# Subtest: the public scoreboard rejects an authored private note after its authoring receipt is removed
+not ok 5 - the public scoreboard rejects an authored private note after its authoring receipt is removed
+  ---
+  duration_ms: 121.848608
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/worker-remember.test.mjs:207:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected rejection: a raw private record without its committed authoring receipt cannot inflate active counts'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  operator: 'rejects'
+  stack: |-
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/worker-remember.test.mjs:215:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 4
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1500.647949

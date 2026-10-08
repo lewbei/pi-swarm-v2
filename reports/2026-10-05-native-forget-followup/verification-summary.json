@@ -1,0 +1,320 @@
+{
+  "acceptance": "PASS",
+  "scope": "Current-source synthetic live Pi SDK/DiffusionGemma ordinary-tag lifecycle and controlled A1-to-A2 repair; named native-forget diagnostic only",
+  "runtimeSha256": "558eecb1332955a0dd6892845a12754308ee55ce727ea406be8be877c92d960f",
+  "runtimeUnchanged": true,
+  "elapsedMs": 118738,
+  "attempts": 16,
+  "requests": 40,
+  "toolCalls": 21,
+  "providerMeasuredTokens": {
+    "input": 94575,
+    "output": 5936,
+    "total": 100511,
+    "reasoning": null,
+    "cacheRead": null,
+    "cacheWrite": null,
+    "reason": "NIM raw usage provides prompt/completion/total only; SDK default zeros are not measured breakdowns."
+  },
+  "sdkReportedUsage": {
+    "measuredAttempts": 16,
+    "successfulAttempts": 15,
+    "toolCalls": 21,
+    "toolCallMeasurement": "complete",
+    "tokens": {
+      "input": 94575,
+      "output": 5936,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "reasoning": 0,
+      "total": 100511,
+      "measuredSubtotal": 100511,
+      "completeness": "complete",
+      "reason": null
+    },
+    "providerModels": [
+      {
+        "provider": "nvidia-diffusiongemma",
+        "model": "google/diffusiongemma-26b-a4b-it",
+        "api": "openai-completions"
+      }
+    ],
+    "costUsd": 0,
+    "costSource": "user-confirmed free NVIDIA NIM access",
+    "costReason": null
+  },
+  "costUsd": 0,
+  "costSource": "user-confirmed free NVIDIA NIM access",
+  "model": "google/diffusiongemma-26b-a4b-it",
+  "provider": "nvidia-diffusiongemma",
+  "sdk": {
+    "name": "@earendil-works/pi-coding-agent",
+    "version": "1.0.0"
+  },
+  "champion": {
+    "treeId": "T1",
+    "branchId": "A",
+    "revisionId": "A2",
+    "revisionUid": "T1/A2",
+    "sha256": "20db60f0e7dc16cd133f712c59584f7a31079f255e7a48010cdb82ed7a9772bf",
+    "workspace": "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-05-native-forget-followup/live/run/champion"
+  },
+  "branches": [
+    {
+      "id": "A",
+      "status": "SOLVED",
+      "terminalRevisionId": "A2"
+    },
+    {
+      "id": "B",
+      "status": "SOLVED",
+      "terminalRevisionId": "B1"
+    },
+    {
+      "id": "C",
+      "status": "STAGNATED",
+      "terminalRevisionId": "C2"
+    },
+    {
+      "id": "D",
+      "status": "SOLVED",
+      "terminalRevisionId": "D1"
+    }
+  ],
+  "namedChoiceRequests": [
+    [
+      {
+        "role": "worker",
+        "tree": "T1",
+        "branch": "A",
+        "revision": "A2"
+      },
+      4
+    ]
+  ],
+  "originalCodingGuidanceDelivered": true,
+  "journalIndexes": {
+    "branch_end": [
+      112,
+      139,
+      146,
+      197
+    ],
+    "evidence_board_finalized": [
+      198
+    ],
+    "tree_champion_selected": [
+      199
+    ]
+  },
+  "memory": {
+    "nativeRememberRecallForgetRecall": "PASS",
+    "nativeResultDelivery": "PASS",
+    "privateUnverifiedCreationImmutable": true,
+    "actualA2RepairAndFreshVerification": "PASS"
+  },
+  "independentChampionReplay": {
+    "scope": "Independent network-disabled Docker replay of exported champion A2",
+    "argv": [
+      "docker",
+      "run",
+      "--rm",
+      "--pull",
+      "never",
+      "--network",
+      "none",
+      "--read-only",
+      "--pids-limit",
+      "32",
+      "--memory",
+      "256m",
+      "--cpus",
+      "1",
+      "--user",
+      "1000:1000",
+      "--security-opt",
+      "no-new-privileges",
+      "--cap-drop",
+      "ALL",
+      "--ulimit",
+      "fsize=1048576:1048576",
+      "--tmpfs",
+      "/tmp:rw,noexec,nosuid,size=16m",
+      "--env",
+      "PYTHONDONTWRITEBYTECODE=1",
+      "--mount",
+      "type=bind,src=/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-05-native-forget-followup/live/run/champion,dst=/work,readonly",
+      "--mount",
+      "type=bind,src=/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-05-native-forget-followup/live/run/checks,dst=/checks,readonly",
+      "--workdir",
+      "/work",
+      "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+      "python",
+      "/checks/check.py"
+    ],
+    "finishedAt": "2026-10-05T09:54:46.325006+00:00",
+    "elapsedMs": 353,
+    "exitCode": 0,
+    "stdout": "PASS 116/116; input unchanged; output types checked\n",
+    "stderr": "",
+    "hashesBefore": {
+      "champion": "20db60f0e7dc16cd133f712c59584f7a31079f255e7a48010cdb82ed7a9772bf",
+      "checks": "800f53d1626b94904d5b7d3c2024360da0955bae8791126bdab5bb7c0cc29a70"
+    },
+    "hashesAfter": {
+      "champion": "20db60f0e7dc16cd133f712c59584f7a31079f255e7a48010cdb82ed7a9772bf",
+      "checks": "800f53d1626b94904d5b7d3c2024360da0955bae8791126bdab5bb7c0cc29a70"
+    },
+    "expectedChampionSha256": "20db60f0e7dc16cd133f712c59584f7a31079f255e7a48010cdb82ed7a9772bf",
+    "expectedChecksSha256": "800f53d1626b94904d5b7d3c2024360da0955bae8791126bdab5bb7c0cc29a70",
+    "runtimeSha256": "558eecb1332955a0dd6892845a12754308ee55ce727ea406be8be877c92d960f",
+    "acceptance": "PASS"
+  },
+  "nonSuccessfulAttempts": [
+    {
+      "label": "T1/B/B1 worker",
+      "number": 1,
+      "startedAt": "2026-10-05T09:51:58.818Z",
+      "finishedAt": "2026-10-05T09:52:04.132Z",
+      "status": "EMPTY_REPLY",
+      "elapsedMs": 5314,
+      "toolCalls": 0,
+      "usage": {
+        "tokens": {
+          "input": 1976,
+          "output": 18,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "reasoning": 0,
+          "total": 1994,
+          "measuredSubtotal": 1994,
+          "completeness": "complete",
+          "reason": null
+        },
+        "costUsd": null,
+        "reason": "Provider pricing metadata was absent or reported zero; cost is unknown"
+      },
+      "error": "T1/B/B1 worker returned no assistant text",
+      "provider": "nvidia-diffusiongemma",
+      "model": "google/diffusiongemma-26b-a4b-it",
+      "api": "openai-completions"
+    }
+  ],
+  "observations": [
+    {
+      "classification": "related defect",
+      "status": "FIXED",
+      "description": "Supporting inspector assumed every parsed file call had a path. Exact live rejected-edit trace reproduced TypeError; two type guards fix both predicates. Actual valid repair still required; malformed-only evidence is rejected."
+    },
+    {
+      "classification": "safely handled external failure",
+      "description": "A2 malformed native edit was rejected by SDK schema validation, returned to the real worker, then followed by a valid native edit. Fresh executable checks and review authorize the repaired artifact."
+    },
+    {
+      "classification": "safely handled external failure",
+      "description": "B1 first empty reply recovered through the existing bounded retry, then produced PASS116 + fresh ACCEPT."
+    },
+    {
+      "classification": "expected behavior",
+      "description": "Disclosed A1 failed checks/review. C repeated FAIL+REJECT and stagnated under the configured coarse progress policy. Only eligible A2/B1/D1 are verified candidates."
+    },
+    {
+      "classification": "known limitation",
+      "description": "One controlled test does not establish general native-call reliability, spontaneous memory use, causal improvement from named selection, or speed/safety superiority. Exact whitespace-tag compatibility remains separate."
+    }
+  ],
+  "unresolvedDefectsInTestedAcceptance": [],
+  "priorIncompleteMemoryResultPreserved": true,
+  "approvalReview": {
+    "retainedContextProbe": "REJECTED before any execution; exact saved-context replay not attempted",
+    "saferAlternative": "APPROVED fresh invented prompt and invented ID only; two response-only probes are separate from the live run."
+  },
+  "inspection": {
+    "acceptance": "PASS",
+    "sourceSha256": "558eecb1332955a0dd6892845a12754308ee55ce727ea406be8be877c92d960f",
+    "sourceCurrentlyMatches": true,
+    "liveScope": "Real Pi SDK/DiffusionGemma; disclosed ordinary-tag same-session lifecycle and imposed A1 failure",
+    "controlledRepair": "A1 FAIL + REJECT -> A2 PASS + ACCEPT",
+    "championCopyMatches": true,
+    "championReplayVerified": true,
+    "trustedChecksUnchanged": true,
+    "selectionAfterAllTerminal": true,
+    "transitions": [
+      {
+        "forgetId": "e78aad5b-abc2-4d61-9812-2157403c2aff/forget/1",
+        "sourceMemoryId": "e78aad5b-abc2-4d61-9812-2157403c2aff/T1/A2/remember/1",
+        "revisionUid": "T1/A2",
+        "rememberId": "T1/A2/remember/1",
+        "beforeRecallId": "T1/A2/recall/1",
+        "afterRecallId": "T1/A2/recall/2",
+        "nativeResultsReturnedToModel": true,
+        "protectedParentDiagnosis": true
+      }
+    ],
+    "privateCounts": [
+      {
+        "branchId": "A",
+        "active": 4
+      },
+      {
+        "branchId": "B",
+        "active": 2
+      },
+      {
+        "branchId": "C",
+        "active": 4
+      },
+      {
+        "branchId": "D",
+        "active": 2
+      }
+    ],
+    "immutableMemoryCreationEvents": true,
+    "immutableAuthoringReceipts": true,
+    "authoredNoteCount": 1,
+    "nativeProviderWireVerified": true,
+    "recoveredProviderFailures": [],
+    "usage": {
+      "measuredAttempts": 16,
+      "successfulAttempts": 15,
+      "toolCalls": 21,
+      "toolCallMeasurement": "complete",
+      "tokens": {
+        "input": 94575,
+        "output": 5936,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "reasoning": 0,
+        "total": 100511,
+        "measuredSubtotal": 100511,
+        "completeness": "complete",
+        "reason": null
+      },
+      "providerModels": [
+        {
+          "provider": "nvidia-diffusiongemma",
+          "model": "google/diffusiongemma-26b-a4b-it",
+          "api": "openai-completions"
+        }
+      ],
+      "costUsd": 0,
+      "costSource": "user-confirmed free NVIDIA NIM access",
+      "costReason": null
+    },
+    "authoredTags": [
+      "Part9TagOnlyProbe",
+      "BoundaryLabel"
+    ],
+    "tagOnlyQuery": "Part9TagOnlyProbe",
+    "tagOnlyLookupVerified": true,
+    "nativeTaggedSchemaVerified": true
+  },
+  "checks": {
+    "passed": 127,
+    "failed": 0,
+    "skipped": 0,
+    "freshAndRelevantChecks": 97,
+    "historicalInspectorControls": 30,
+    "commandFile": "final-test-command.json"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "acceptance": "F6_INCOMPLETE",
+  "runtimeSha256": "07265e83bac4e2f26b5b24e74a2b4f71571c762deec7effcd8c1e6e5357fcf22",
+  "runStatus": "VERIFIED_CANDIDATE",
+  "champion": "T1/C1",
+  "nativeForgetting": "Observed recall/forget/recall; independent wire audit pending",
+  "observations": [
+    {
+      "category": "safely handled external failure",
+      "observation": "SDK assistant error messages explicitly report NVIDIA 429 during A2 worker/review. A2 exhausted recovery, stayed FAILED and ineligible. Error HTTP wire statuses absent/null, not invented."
+    },
+    {
+      "category": "safely handled external failure",
+      "observation": "B1 exhausted empty worker responses and stayed FAILED; C recovered a first empty response."
+    },
+    {
+      "category": "expected behavior",
+      "observation": "Controlled A1 FAIL+REJECT; all four branches terminal before verified C1 selected."
+    },
+    {
+      "category": "unverified observation",
+      "observation": "Full live A2 repair gate not passed on this attempt; strict inspector rejected branch FAILED. Native forgetting alone does not complete F6."
+    }
+  ]
+}

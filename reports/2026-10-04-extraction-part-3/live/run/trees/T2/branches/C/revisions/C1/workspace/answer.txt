@@ -1,0 +1,11 @@
+The implementation follows a greedy approach after sorting the intervals.
+
+1. **Sorting**: We first sort the intervals based on their start points. This ensures that any intervals that could potentially be merged are adjacent in the list.
+2. **Linear Merging**: We maintain a "current" interval defined by `curr_start` and `curr_end`. We iterate through the sorted list:
+   - If the next interval's start is less than or equal to the current interval's end, they overlap or touch. We merge them by updating `curr_end` to the maximum of the current end and the next interval's end.
+   - If the next interval's start is greater than the current interval's end, there is a gap. We append the current interval to the result list and update the current interval to the next one.
+3. **Complexity**:
+   - Time: O(N log N) due to the sorting step. The merging pass itself is O(N).
+   - Space: O(N) to store the sorted intervals and the result.
+
+This approach correctly handles edge cases such as empty input, nested intervals, zero-width intervals, and shared endpoints.

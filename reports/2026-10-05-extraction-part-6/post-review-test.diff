@@ -1,0 +1,15 @@
+--- review-followup/test.mjs
++++ final/test.mjs
+@@ -321,8 +321,11 @@
+ });
+ 
+ test("remember wire arguments require a real native SDK callback start", async () => {
+-  await rejectsCopy(({ trace }) => {
++  await rejectsCopy(({ report, trace }) => {
++    const removed = trace.events.filter(event => event.type === "tool_execution_start" && event.toolName === "memory_remember").length;
++    assert.ok(removed > 0);
+     trace.events = trace.events.filter(event => !(event.type === "tool_execution_start" && event.toolName === "memory_remember"));
++    report.usage.toolCalls -= removed;
+   }, /Native remember wire arguments reach an actual SDK callback/);
+ });
+ 

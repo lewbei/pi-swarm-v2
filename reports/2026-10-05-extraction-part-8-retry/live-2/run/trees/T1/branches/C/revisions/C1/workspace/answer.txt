@@ -1,0 +1,9 @@
+Memory Efficiency Analysis
+
+The implementation focuses on memory efficiency through several strategies:
+
+1. **Immutability**: The input list is not mutated. We use `sorted()` which creates a new list for processing. 
+2. **Generator-based processing**: A generator function `generate_merged` is used to process the sorted intervals. While the final result is converted to a list, the logic itself avoids creating intermediate lists of intervals.
+3. **Complexity**:
+   - Time: O(N log N) due to the sorting step. The merging pass itself is O(N).
+   - Space: O(N) to store the sorted copy and the result list. The generator itself uses O(1) auxiliary space beyond the input/output.

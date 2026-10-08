@@ -1,0 +1,8 @@
+The `merge_intervals` function uses a functional approach with recursion to merge overlapping intervals.
+
+1. **Sorting**: The input intervals are first sorted by their start times. This ensures that we only need to compare adjacent intervals.
+2. **Recursive Merging**: An inner helper function `_merge` takes the `current` interval and the list of `remaining` intervals.
+   - If no intervals remain, the `current` interval (converted to a tuple) is returned.
+   - If the `next_interval` starts before or exactly when the `current` interval ends, they overlap. A new merged interval is created by taking the start of `current` and the maximum end of both, and this is then processed recursively.
+   - If there is no overlap, the `current` interval is converted to a tuple and concatenated with the result of recursing on the `next_interval`.
+3. **Immutability**: The implementation does not mutate the input list. It creates new lists and tuples throughout the process.

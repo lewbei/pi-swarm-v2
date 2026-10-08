@@ -1,0 +1,39 @@
+TAP version 13
+# Subtest: an active worker forgets its own earlier summary while preserving creation evidence and the exact-parent diagnosis
+ok 1 - an active worker forgets its own earlier summary while preserving creation evidence and the exact-parent diagnosis
+  ---
+  duration_ms: 37.104647
+  type: 'test'
+  ...
+# Subtest: the public scoreboard excludes forgotten summaries from active private counts without changing creation records
+not ok 2 - the public scoreboard excludes forgotten summaries from active private counts without changing creation records
+  ---
+  duration_ms: 98.226485
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/worker-forget.test.mjs:110:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    the unchanged creation lifecycle cannot be counted as effectively active after forgetting
+    
+    4 !== 3
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 3
+  actual: 4
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/worker-forget.test.mjs:118:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 198.009528

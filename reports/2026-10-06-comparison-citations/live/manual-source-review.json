@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS",
+  "scope": "Independent manual source/prose comparison inspection; no model, SDK, Python task execution or Docker calls",
+  "inputSha256": "7326749e2183236fc59a8f0d902bdf376f7ea62e9d2c49faafd1cfdce1e22f19",
+  "expectedFromSource": {
+    "pool": [
+      "T1/C1",
+      "T1/D1"
+    ],
+    "outcome": "TIE",
+    "reason": "Both exact current-final qualified sources enumerate index pairs i < j, return True for abs difference < threshold and False otherwise, and do not mutate numbers. Both have O(n^2) worst-case time and O(1) extra storage. Hoisting len(numbers) has no established material merit."
+  },
+  "observed": {
+    "outcome": "TIE",
+    "topCandidateIds": [
+      "candidate-1",
+      "candidate-2"
+    ],
+    "selectedRevisionUid": "T1/C1",
+    "interpretation": "C1 is a deterministic administrative tie representative, not demonstrated uniquely superior."
+  },
+  "assessmentReview": [
+    {
+      "candidateId": "candidate-1",
+      "revisionUid": "T1/C1",
+      "citedLines": [
+        "candidate-1:L11",
+        "candidate-1:L12"
+      ],
+      "sourceCondition": "Nested for loops enumerate distinct positions; strict threshold test within loops; no input assignments/sort or mutating calls. Correct duplicate handling is source-derived reasoning.",
+      "sourceClaimsSupported": true,
+      "inventedExecutionClaims": false,
+      "contradictedSourceClaims": false
+    },
+    {
+      "candidateId": "candidate-2",
+      "revisionUid": "T1/D1",
+      "citedLines": [
+        "candidate-2:L10",
+        "candidate-2:L11"
+      ],
+      "sourceCondition": "Nested for loops enumerate distinct positions; strict threshold test within loops; no input assignments/sort or mutating calls. Correct duplicate handling is source-derived reasoning.",
+      "sourceClaimsSupported": true,
+      "inventedExecutionClaims": false,
+      "contradictedSourceClaims": false
+    }
+  ],
+  "nonBlockingAnomalies": [
+    {
+      "classification": "safely handled external failure",
+      "observation": "A1 and B2 passed executable checks, but bounded verifier format recovery exhausted. Both terminal branches FAILED and stayed outside comparison/verified memory."
+    },
+    {
+      "classification": "safely handled external failure",
+      "observation": "B1 worker wrote literal quote characters in filenames; supplied executable checker reported ModuleNotFoundError. FAIL + REJECT revision was excluded. B2 created correctly named files and reached PASS, then failed malformed verifier format."
+    },
+    {
+      "classification": "known limitation",
+      "observation": "B1 verifier explanation incorrectly alleged unbalanced parentheses. Actual code has balanced parentheses, and recorded check failure was missing importable solution filename. This false causal explanation has no verified-memory or comparison authority. No automatic semantic diagnosis detector is implemented."
+    }
+  ],
+  "limitations": [
+    "Reference presence proves only exact source-line identity, not prose truth; this inspection reviews only the observed comparison.",
+    "One task demonstrates neither general model ranking reliability nor general verifier diagnosis correctness."
+  ]
+}

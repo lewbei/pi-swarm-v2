@@ -1,0 +1,10 @@
+The `merge_intervals` function follows these steps:
+
+1. **Sorting**: It first creates a copy of the input intervals sorted by their start times. This ensures that we only need to compare adjacent intervals in a single pass.
+2. **Initialization**: It initializes the `current_start` and `current_end` with the first interval in the sorted list.
+3. **Iteration**: It iterates through the remaining intervals:
+   - If the next interval's start is less than or equal to the `current_end`, they overlap or are adjacent. The function updates `current_end` to be the maximum of its current value and the next interval's end.
+   - If there is no overlap, the current interval is complete and added to the result list. Then `current_start` and `current_end` are updated to the next interval.
+4. **Finalization**: After the loop, the last tracked interval is appended to the result.
+
+This approach has a time complexity of O(n log n) due to sorting and a space complexity of O(n) to store the result. The input remains unmutated.

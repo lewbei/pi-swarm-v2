@@ -1,0 +1,9 @@
+The implementation follows a sorting and linear scan strategy:
+
+1. Sorting: We first sort the input intervals by their start points. This ensures that we only need to compare each interval with the one preceding it.
+2. Linear Scan: We iterate through the sorted list, maintaining a 'current' interval (curr_start, curr_end).
+3. Merging: For each new interval, if its start is less than or equal to the current interval's end, they overlap or are adjacent. We then update the current interval's end to be the maximum of its own end and the new interval's end.
+4. Result Collection: If they do not overlap, we append the current interval to the result list and update the current interval to be the new one.
+5. Final Step: After the loop, the last tracked interval is added to the result.
+
+The time complexity is O(N log N) due to sorting, and the space complexity is O(N) to store the output.

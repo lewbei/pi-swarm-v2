@@ -1,0 +1,21 @@
+# Implementation Details and Performance Considerations
+
+The `merge_intervals` function uses a generator-based approach to ensure efficiency.
+
+## Approach
+1. **Immutability**: The input list is never mutated. We use `sorted()` which creates a new list from the input intervals.
+2. **Generator-based processing**: An internal generator `_merge_generator` is used to process the intervals. While the final result is converted to a list as per the requirement, the logic itself follows a streaming pattern. 
+3. **Sorting**: By sorting intervals by their start point, we ensure that we can merge them in a single linear pass (O(N)).
+
+## Performance Considerations
+- **Time Complexity**: O(N log N), where N is the number of intervals. This is dominated by the sorting step. The subsequent linear pass through the intervals takes O(N).
+- **Space Complexity**: O(N). 
+    - We store the sorted copy of the input to maintain immutability.
+    - The output list can contain up to N intervals in the worst case (where no intervals overlap).
+    - The use of a generator minimizes the overhead of intermediate list creations during the merging logic.
+
+## Edge Cases Handled
+- Empty input returns an empty list.
+- Touching intervals (e.g., [1, 2] and [2, 4]) are correctly merged because `next_start <= current_end`.
+- Nested intervals (e.g., [1, 10] and [2, 3]) are handled by using `max(current_end, next_end)`.
+- Negative coordinates and zero-width intervals are processed correctly.

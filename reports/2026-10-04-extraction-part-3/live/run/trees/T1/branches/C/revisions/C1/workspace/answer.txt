@@ -1,0 +1,15 @@
+# Explanation of the Implementation
+
+The `merge_intervals` function is designed to merge overlapping or adjacent closed intervals while prioritizing memory efficiency.
+
+### Strategy
+1. **Sorting**: The algorithm first sorts the input intervals by their start points. This ensures that any potentially overlapping intervals are adjacent in the list, allowing for a single-pass merge.
+2. **Lazy Evaluation (Generators)**: Instead of building a list during the merging process, I used a generator function (`merged_generator`). This generator yields merged intervals one by one as they are completed.
+3. **Merging Logic**:
+   - We maintain a `current_start` and `current_end`.
+   - For each subsequent interval, if it starts before or exactly at the `current_end`, it overlaps or is adjacent. We update `current_end` to the maximum of the two ends.
+   - If it does not overlap, the current interval is finished. We yield it and start a new tracking interval with the current elements.
+
+### Complexity Analysis
+- **Time Complexity**: $O(N \log N)$, where $N$ is the number of intervals. This is dominated by the sorting step. The merging pass itself is $O(N)$.
+- **Space Complexity**: $O(N)$ for the sorted copy (to avoid mutating the input). The generator itself uses $O(1)$ auxiliary space beyond the output storage. By using a generator, we ensure that intermediate overhead is kept to a minimum before the final list is constructed.

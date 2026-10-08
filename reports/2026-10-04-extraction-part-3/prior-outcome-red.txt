@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: CLI replan omits invalid UNKNOWN evidence from prior outcomes while retaining failed lifecycle outcomes
+not ok 1 - CLI replan omits invalid UNKNOWN evidence from prior outcomes while retaining failed lifecycle outcomes
+  ---
+  duration_ms: 1778.713931
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/shared-memory.test.mjs:401:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    stale stdout and review cannot reenter planner through prior outcomes
+    + actual - expected
+    
+    + {
+    +   checks: {
+    +     artifactSha256: '063e5767f852201aadb001e2ad59c27b423aa19c987eaf2b0c301fbc4a53d2fa',
+    +     checksSha256: 'd86eb1555ebfb2a1ee932dc625cbaa486b821d8cb1868e024969339988b21764',
+    +     error: 'Artifact changed after checks or between revisions',
+    +     exitCode: 0,
+    +     status: 'UNKNOWN',
+    +     stderr: '',
+    +     stdout: 'PASS 14/14\n'
+    +   },
+    +   error: null,
+    +   id: 'A1',
+    +   parentRevisionId: 'A0',
+    +   status: 'UNKNOWN',
+    +   verdict: {
+    +     artifactSha256: '063e5767f852201aadb001e2ad59c27b423aa19c987eaf2b0c301fbc4a53d2fa',
+    +     blockers: [],
+    +     branchId: 'A',
+    +     decision: 'ACCEPT',
+    +     evidence: [
+    +       'Mock reviewed A/A1 and its recorded check.'
+    +     ],
+    +     revisionId: 'A1',
+    +     treeId: 'T1'
+    +   }
+    + }
+    - null
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  actual:
+    id: 'A1'
+    parentRevisionId: 'A0'
+    status: 'UNKNOWN'
+    checks:
+      status: 'UNKNOWN'
+      exitCode: 0
+      artifactSha256: '063e5767f852201aadb001e2ad59c27b423aa19c987eaf2b0c301fbc4a53d2fa'
+      checksSha256: 'd86eb1555ebfb2a1ee932dc625cbaa486b821d8cb1868e024969339988b21764'
+      stdout: |-
+        PASS 14/14
+        
+      stderr: ''
+      error: 'Artifact changed after checks or between revisions'
+    verdict:
+      decision: 'ACCEPT'
+      treeId: 'T1'
+      branchId: 'A'
+      revisionId: 'A1'
+      artifactSha256: '063e5767f852201aadb001e2ad59c27b423aa19c987eaf2b0c301fbc4a53d2fa'
+      evidence:
+        0: 'Mock reviewed A/A1 and its recorded check.'
+      blockers:
+    error: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/shared-memory.test.mjs:419:14)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1886.854949

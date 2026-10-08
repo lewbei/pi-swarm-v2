@@ -1,0 +1,12 @@
+The `longest_run` function uses a single-pass (O(n)) approach to identify the longest contiguous sequence of identical elements.
+
+### Logic:
+1. **Edge Case**: If the input list is empty, it immediately returns `(0, 0)`.
+2. **Tracking**: It maintains:
+   - `max_len`, `best_start`, `best_end`: The best run found so far.
+   - `current_start`, `current_len`: Details of the run currently being traversed.
+3. **Iteration**: It loops through the list with indices:
+   - If the current own is the same as the previous, the current run length increases.
+   - If the own is different (a new run starts), it compares the completed run length to the `max_len`. If it's strictly longer, it updates the best indices. Using strictly greater-than (`>`) ensures that in the event of a tie, the earliest run is preserved.
+4. **Finalization**: After the loop finishes, one last check is performed to ensure the final run processed in the loop is considered.
+5. **Return**: Returns the start and end indices of the longest run found.

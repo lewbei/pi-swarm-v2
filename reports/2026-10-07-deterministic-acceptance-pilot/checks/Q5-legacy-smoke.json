@@ -1,0 +1,118 @@
+{
+  "status": "PASS",
+  "completed": 1,
+  "required": 1,
+  "completionErrors": [],
+  "failures": [],
+  "outcomes": [
+    {
+      "caseId": "smoke-sum-original-0001",
+      "invoked": true,
+      "actual": {
+        "type": "int",
+        "value": "3"
+      },
+      "postArgs": [
+        {
+          "type": "list",
+          "items": [
+            {
+              "type": "int",
+              "value": "1"
+            },
+            {
+              "type": "int",
+              "value": "2"
+            }
+          ]
+        }
+      ],
+      "exception": null,
+      "passed": true
+    }
+  ],
+  "schemaVersion": 1,
+  "scope": {
+    "caseId": "Q5",
+    "treeId": "T1",
+    "branchId": "A",
+    "revisionId": "A1",
+    "taskSha256": "c03663e0ec9bdd186d7973e967e6e70ec4510ad6f07f3f80237ad281f31f061e",
+    "artifactSha256": "58e85a807a9a3340b1f72dc13c658a125f798990b0f1f7e5d144628505855fe6",
+    "catalogSha256": "99855b85427b6f77729b3c4ac86a0f693b7ffbbd8ea54994e074eca19cdf9e3a",
+    "checkerSha256": "820caf57ba786888a3f82f9b031f4f1f5c258bbcb2e0110bfad7514295ab09ca"
+  },
+  "scopeAfter": {
+    "caseId": "Q5",
+    "treeId": "T1",
+    "branchId": "A",
+    "revisionId": "A1",
+    "taskSha256": "c03663e0ec9bdd186d7973e967e6e70ec4510ad6f07f3f80237ad281f31f061e",
+    "artifactSha256": "58e85a807a9a3340b1f72dc13c658a125f798990b0f1f7e5d144628505855fe6",
+    "catalogSha256": "99855b85427b6f77729b3c4ac86a0f693b7ffbbd8ea54994e074eca19cdf9e3a",
+    "checkerSha256": "820caf57ba786888a3f82f9b031f4f1f5c258bbcb2e0110bfad7514295ab09ca"
+  },
+  "suite": "nonqualifying_legacy_smoke",
+  "sourceObservations": {
+    "requiredExplanation": false,
+    "importRoots": [],
+    "stdlibConstraint": "static imports inspected; no general hostile-code guarantee",
+    "intervalComplexity": null
+  },
+  "execution": {
+    "command": [
+      "docker",
+      "run",
+      "--rm",
+      "--name",
+      "pi-acceptance-pilot-1c94d684841042abb0de59830f6f97a7",
+      "-i",
+      "--network",
+      "none",
+      "--read-only",
+      "--user",
+      "65534:65534",
+      "--cap-drop",
+      "ALL",
+      "--security-opt",
+      "no-new-privileges",
+      "--memory",
+      "256m",
+      "--cpus",
+      "1",
+      "--pids-limit",
+      "64",
+      "--tmpfs",
+      "/tmp:rw,nosuid,nodev,size=32m",
+      "-e",
+      "PYTHONDONTWRITEBYTECODE=1",
+      "-e",
+      "PYTHONHASHSEED=0",
+      "-v",
+      "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-06-judge-feedback/live/cases/Q5/workspace:/workspace:ro",
+      "-v",
+      "/home/lewbei/deep_learning/pi-swarm-v2/reports/2026-10-07-deterministic-acceptance-pilot/child.py:/runner.py:ro",
+      "-w",
+      "/workspace",
+      "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
+      "python",
+      "-B",
+      "/runner.py"
+    ],
+    "containerName": "pi-acceptance-pilot-1c94d684841042abb0de59830f6f97a7",
+    "freshContainer": true,
+    "inputSha256": "118433047ab9aa3879995a4e5b3b8a446e1a6480cf149df1f3942338e3b93d41",
+    "expectedValuesSent": false,
+    "startedAt": "2026-10-08T00:56:42.548252+00:00",
+    "stdout": "{\"schemaVersion\":1,\"complete\":true,\"rows\":[{\"caseId\":\"smoke-sum-original-0001\",\"invoked\":true,\"actual\":{\"type\":\"int\",\"value\":\"3\"},\"postArgs\":[{\"type\":\"list\",\"items\":[{\"type\":\"int\",\"value\":\"1\"},{\"type\":\"int\",\"value\":\"2\"}]}],\"exception\":null}],\"loadException\":null,\"diagnostics\":{\"stdout\":\"\",\"stderr\":\"\",\"trust\":\"untrusted candidate text\"}}\n",
+    "stderr": "",
+    "exitCode": 0,
+    "outputLimited": false,
+    "error": null,
+    "elapsedMs": 499,
+    "finishedAt": "2026-10-08T00:56:43.047223+00:00"
+  },
+  "evidenceIntegrity": true,
+  "childTextTrust": "Untrusted diagnostics; hashes bind provenance, not explanation truth",
+  "sha256": "bea7440f37381b5c9c86a0859412abec5250673d49ce0853c0d52782b1380661"
+}

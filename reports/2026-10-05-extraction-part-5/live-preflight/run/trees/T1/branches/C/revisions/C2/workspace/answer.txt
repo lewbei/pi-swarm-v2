@@ -1,0 +1,18 @@
+# Implementation Explanation
+
+The solution uses a recursive approach to merge overlapping or touching closed intervals.
+
+### Logic
+1. **Sorting**: The input is first sorted by the start point. This ensures that any potentially overlapping intervals are adjacent in the list.
+2. **Recursion**: The function `_merge_recursive(idx)` processes the list from right to left.
+   - **Base Case**: When the index reaches the last element, it returns it as a tuple.
+   - **Recursive Step**: 
+     - It calls itself for the next index (`idx + 1`).
+     - It then compares the current interval with the first interval of the result returned from the recursive call.
+     - If the `current_end >= next_start`, the intervals overlap or touch, so they are merged into a single interval starting at `current_start` and ending at the maximum of the two ends.
+     - If they do not overlap, the current interval is simply prepended to the result of the recursion.
+
+### Performance Considerations
+- **Time Complexity**: $O(N \log N)$ where $N$ is the number of intervals. This is dominated by the initial sorting. The recursive traversal itself is $O(N)$.
+- **Space Complexity**: $O(N)$ due to the recursion stack depth and the creation of the new list.
+- **Stack Depth**: The recursion depth is $N$. For very large input lists, this might hit Python's recursion limit. In a production environment with extremely large datasets, an iterative approach would be more robust.

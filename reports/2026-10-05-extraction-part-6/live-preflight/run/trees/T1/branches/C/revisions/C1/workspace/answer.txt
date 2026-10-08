@@ -1,0 +1,11 @@
+The `merge_intervals` implementation follows these steps:
+
+1. **Edge Case Handling**: If the input list is empty, it immediately returns an empty list.
+2. **Sorting**: The intervals are sorted by their start points. This ensures that any intervals that could merge are adjacent in the sorted list.
+3. **Linear Merging**:
+   - We initialize the "current" interval with the first sorted item.
+   - We iterate through the remaining intervals:
+     - If the next interval's start is less than or equal to the current interval's end, they overlap or are adjacent. We update the current's end to be the maximum of its own end and the next interval's end.
+     - If there is no overlap, the current interval is finished and added to the result list. We start tracking a new "current" interval.
+4. **Finalization**: After the loop, the last tracked interval is appended to the result.
+5. **Complexity**: The time complexity is O(N log N) due to sorting, and space complexity is O(N) to store the result.

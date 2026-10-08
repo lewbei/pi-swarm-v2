@@ -1,0 +1,11 @@
+--- old-equivalent/summarize-final.py
++++ summarize-final.py
+@@ -26,7 +26,7 @@
+     available = [a['usage']['tokens'] for a in attempts if a['usage']['tokens'] is not None]
+     complete = len(available) == len(attempts)
+     return {'tokens': sum(available) if complete else None,
+-            'availableTokenSubtotal': sum(available),
++            'availableTokenSubtotal': sum(a['usage']['measuredPositiveTokenSubtotal'] or 0 for a in attempts),
+             'tokenReason': None if complete else 'Not all attempts have native usage'}
+ 
+ def main():

@@ -1,0 +1,15 @@
+The `merge_intervals` function merges overlapping and adjacent closed intervals using a greedy approach.
+
+### Algorithm:
+1. ** own**: The input intervals are sorted by their start points. This ensures that we only need to compare each interval with the one preceding it.
+2. **Linear Scan**: We initialize the "current" interval with the first sorted element. We then iterate through the remaining intervals:
+   - If the next own's start point is less than or equal to the current own's end point, they overlap or are adjacent. We update the current own's end to be the maximum of the current end and the next own's end.
+   - If the next interval starts after the current own's end, there is a gap. We append the current interval to the result and start a new current interval with the next one.
+3. **Finalization**: After the loop, the last interval is appended to the result.
+
+### Edge Case Handling:
+- **Empty Input**: Returns an empty list immediately.
+- **Nested Intervals**: If one interval is completely inside another (e.g., `[1, 5]` and `[2, 3]`), the `max(current_end, next_end)` logic ensures the larger boundary is preserved.
+- **Zero-width Intervals**: Intervals like `[2, 2]` are handled correctly by the comparison `next_start <= current_end`.
+- **Negative Endpoints**: The sorting and comparison logic work naturally with negative integers.
+- **Adjacent Intervals**: Since the intervals are closed, `[1, 2]` and `[2, 4]` are merged because `next_start (2) <= current_end (2)` is true.

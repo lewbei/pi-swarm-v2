@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: shared record hashes bind persisted normalized tags when a fake secret overlaps a task token
+not ok 1 - shared record hashes bind persisted normalized tags when a fake secret overlaps a task token
+  ---
+  duration_ms: 1430.975833
+  type: 'test'
+  location: '/home/lewbei/deep_learning/pi-swarm-v2/tests/shared-memory.test.mjs:122:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    record hash must bind the stored redacted tag values
+    + actual - expected
+    
+    + '44af49b526e9825219b3fc832e059458a1fd5a66921e90c7aa37fb8f2900c870'
+    - '1d4cb2fed73b83fa7b0c80aea3a2f672e7e91d1e4c7577338d549903fdd406db'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '1d4cb2fed73b83fa7b0c80aea3a2f672e7e91d1e4c7577338d549903fdd406db'
+  actual: '44af49b526e9825219b3fc832e059458a1fd5a66921e90c7aa37fb8f2900c870'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/lewbei/deep_learning/pi-swarm-v2/tests/shared-memory.test.mjs:134:14)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1485.914794

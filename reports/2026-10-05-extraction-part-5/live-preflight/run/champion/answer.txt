@@ -1,0 +1,12 @@
+# Logic and Complexity Analysis for Interval Merging
+
+## Logic
+The goal is to merge overlapping or touching closed intervals.
+1. **Sorting**: We first sort the intervals by their start times. This ensures that any intervals that could possibly be merged are adjacent in our list.
+2. **Iterative Merging**: We initialize an empty list `merged` to store the result. We iterate through the sorted intervals:
+   - If `merged` is empty or the start of the current own is strictly greater than the end of the last interval in `merged`, there is no overlap. We append the current interval to `merged`.
+   - If the current own's start is less than or equal to the end of the last interval in `merged`, they overlap or touch. We update the end of the last interval in `merged` to the maximum of its current end and the current<strong>'s end.
+
+## Complexity Analysis
+- **Time Complexity**: $O(N \log N)$, where $N$ is the number of intervals. This is dominated by the sorting step. The linear scan takes $O(N)$ time.
+- **Space Complexity**: $O(N)$ in the worst case (where no intervals overlap) to store the result. The sorting algorithm may also take $O(N)$ auxiliary space depending on the implementation.
