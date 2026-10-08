@@ -109,8 +109,10 @@ by the agent during live reviews.
 2. Resolve historical absolute workspace/SDK paths using a separately recorded
    relocation map or safe filesystem aliases. Checkout changes mode0664 to0644;
    artifact fingerprints include permissions. Restore recorded modes only in
-   selected artifact copies before verifying the original fingerprints. SDK
-   files/dirs also have recorded modes; inspect and verify their frozen hash.
+   selected artifact copies before verifying the original fingerprints. The
+   inspected SDK distribution used files0664 and directories0775; its frozen
+   manifest stores an aggregate fingerprint, not individual mode receipts.
+   Verify that fingerprint after installing; do not assume an npm install matches.
 3. Frozen SDK system prompts contain the old workspace and installation/docs
    paths. Prove the actual native system+user payloads equal the frozen inputs.
    If relocation or package differences prevent equality, report BLOCKED for
