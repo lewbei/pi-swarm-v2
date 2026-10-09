@@ -107,11 +107,24 @@ async function runCli(mode, { maxRunElapsedMs } = {}) {
       child.once("error", reject);
       child.once("close", (code, signal) => resolve([code, signal]));
     }).finally(() => clearTimeout(killTimer));
-    const report = JSON.parse(await readFile(path.join(output, "run.json"), "utf8"));
+    let runJsonText;
+    try {
+      runJsonText = await readFile(path.join(output, "run.json"), "utf8");
+    } catch (error) {
+      throw new Error(`Child exited without a run report (exit=${exitCode}, signal=${exitSignal ?? "none"}; `
+        + `captured stdout=${Buffer.byteLength(stdoutText)} bytes, stderr=${Buffer.byteLength(stderrText)} bytes): ${error.message}`);
+    }
+    let report;
+    try {
+      report = JSON.parse(runJsonText);
+    } catch (error) {
+      throw new Error(`Child produced malformed run.json (${Buffer.byteLength(runJsonText)} bytes; `
+        + `captured stdout=${Buffer.byteLength(stdoutText)} bytes, stderr=${Buffer.byteLength(stderrText)} bytes): ${error.message}`);
+    }
     const receipts = (await readFile(receiptsPath, "utf8")).trim().split(/\r?\n/).filter(Boolean).map(JSON.parse);
     const eventText = await readFile(path.join(output, "events.jsonl"), "utf8");
     const counter = JSON.parse(await readFile(counterPath, "utf8"));
-    return { exitCode, report, receipts, eventText, consoleText, counter };
+    return { exitCode, report, runJsonText, stdoutText, stderrText, receipts, eventText, consoleText, counter };
   } finally {
     try {
       const evidenceRoot = process.env.LOCAL_EMPTY_RECOVERY_EVIDENCE_ROOT;
@@ -140,6 +153,13 @@ async function runCli(mode, { maxRunElapsedMs } = {}) {
 test("a completed counter side effect is not repeated after empty model output", { timeout: 30_000 }, async () => {
   const result = await runCli("completed-side-effect");
   assert.equal(result.exitCode, 1, result.consoleText);
+  assert.match(result.stdoutText, /counter_increment started/);
+  assert.match(result.stdoutText, /agent finished/);
+  assert.doesNotMatch(result.stdoutText, /No exported candidate: FAILED/);
+  assert.match(result.stderrText, /No exported candidate: FAILED/);
+  assert.doesNotMatch(result.stderrText, /counter_increment started/);
+  assert.deepEqual(JSON.parse(result.runJsonText), result.report,
+    "run.json parser input is the JSON report file, separate from captured child stdout/stderr");
   assert.equal(result.counter.value, 1);
   assert.equal(result.receipts.filter(item => item.type === "prompt").length, 1);
   assert.equal(result.report.trees[0].plannerAttempts.length, 1);
