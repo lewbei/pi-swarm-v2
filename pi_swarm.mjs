@@ -10,6 +10,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { acquireNimRunLock, disablePiSdkRetries, installNimHttpLimiter, isNimModel, readNimLimiterSettings,
+  readNimRunBudgetSettings, verifyNimRunLockJoin } from "./nim-http-limiter.mjs";
+import { decideEmptyOutputRecovery } from "./empty-output-recovery.mjs";
 
 const SKIP = new Set([".git", ".pi", ".testguard", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", "coverage"]);
 const MAX_OUTPUT = 1_000_000;
@@ -25,6 +28,82 @@ const PI_TOOLS = {
   worker: ["read", "write", "edit"],
   verifier: [],
 };
+let nimHttpLimiterInstallation = null;
+let nimHttpLimiterInstallPromise = null;
+let activeRun = null;
+const sessionAbortOperations = new WeakMap();
+
+function monotonicNowMs() { return Number(process.hrtime.bigint()) / 1_000_000; }
+
+function runCancellationError(reason = activeRun?.cancelReason) {
+  const error = new Error(reason === "deadline" ? "Run elapsed-time ceiling reached" : "Run interrupted by signal");
+  error.code = reason === "deadline" ? "RUN_DEADLINE" : "RUN_INTERRUPTED";
+  return error;
+}
+
+function cancelRun(reason, signal = null) {
+  if (!activeRun || activeRun.cancelReason) return;
+  activeRun.cancelReason = reason;
+  activeRun.receivedSignal = signal;
+  activeRun.cancelRequestedAtMonotonicMs = monotonicNowMs();
+  activeRun.cancellation.abort(reason);
+  for (const abort of activeRun.activeSessionAborts) {
+    try { void Promise.resolve(abort()).catch(() => {}); } catch { /* Cancellation is best effort; evidence remains explicit. */ }
+  }
+}
+
+function assertRunActive(action = "new work") {
+  if (!activeRun) return;
+  if (!activeRun.cancelReason && monotonicNowMs() >= activeRun.deadlineAtMonotonicMs) cancelRun("deadline");
+  if (activeRun.cancelReason) {
+    const error = runCancellationError();
+    error.message += "; refusing " + action;
+    throw error;
+  }
+}
+
+function activateRunController({ runId, budget, startedAtMonotonicMs, parentRunId = null, log }) {
+  const deadlineAtMonotonicMs = startedAtMonotonicMs + budget.maxElapsedMs;
+  const remainingMs = Math.max(0, deadlineAtMonotonicMs - monotonicNowMs());
+  const cancellation = new AbortController();
+  const timer = setTimeout(() => cancelRun("deadline"), Math.min(remainingMs, 2_147_483_647));
+  timer.unref();
+  activeRun = { runId, parentRunId, budget, startedAtMonotonicMs, deadlineAtMonotonicMs,
+    cancellation, timer, activeSessionAborts: new Set(), receivedSignal: null, cancelReason: null, log,
+    unresolvedSdkRequests: 0, unresolvedChildProcesses: false };
+  const onSigint = () => {
+    cancelRun("signal", "SIGINT");
+    void log?.event("run", { type: "run_cancellation_requested", signal: "SIGINT", atMonotonicMs: monotonicNowMs() });
+  };
+  const onSigterm = () => {
+    cancelRun("signal", "SIGTERM");
+    void log?.event("run", { type: "run_cancellation_requested", signal: "SIGTERM", atMonotonicMs: monotonicNowMs() });
+  };
+  process.on("SIGINT", onSigint);
+  process.on("SIGTERM", onSigterm);
+  return () => {
+    clearTimeout(timer);
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
+  };
+}
+
+function abortSdkSessionOnce(session) {
+  let operation = sessionAbortOperations.get(session);
+  if (!operation) {
+    operation = Promise.resolve().then(() => session.abort());
+    sessionAbortOperations.set(session, operation);
+  }
+  return operation;
+}
+
+function registerSessionForCancellation(session) {
+  if (!activeRun || !session) return () => {};
+  const abort = async () => { try { await abortSdkSessionOnce(session); return true; } catch { return false; } };
+  activeRun.activeSessionAborts.add(abort);
+  if (activeRun.cancellation.signal.aborted) void abort();
+  return () => activeRun.activeSessionAborts.delete(abort);
+}
 
 async function loadDotEnv() {
   let contents;
@@ -133,23 +212,61 @@ async function copyWorkspace(source, destination) {
 
 function run(command, args, cwd, limit = MAX_OUTPUT, options = {}) {
   return new Promise((resolve, reject) => {
+    try { if (!options.allowAfterDeadline) assertRunActive("subprocess " + command); }
+    catch (error) { reject(error); return; }
+    const ownsProcessGroup = process.platform !== "win32";
     const child = spawn(command, args, { cwd, env: options.env || process.env,
-      stdio: ["ignore", "pipe", "pipe"] });
+      stdio: ["ignore", "pipe", "pipe"], detached: ownsProcessGroup });
     let stdout = "";
     let stderr = "";
     let tooLarge = false;
     let timedOut = false;
+    let cancelledByRun = false;
     let outputSize = 0;
     let killTimer;
+    const signalTree = (signal) => {
+      try {
+        if (ownsProcessGroup && child.pid) process.kill(-child.pid, signal);
+        else child.kill(signal);
+      } catch { /* The child or its group may already have exited. */ }
+    };
+    const processGroupExists = () => {
+      if (!ownsProcessGroup || !child.pid) return false;
+      try { process.kill(-child.pid, 0); return true; }
+      catch (error) { return error?.code === "EPERM"; }
+    };
     const stop = () => {
-      child.kill("SIGTERM");
-      killTimer ||= setTimeout(() => child.kill("SIGKILL"), 2_000);
+      signalTree("SIGTERM");
+      killTimer ||= setTimeout(() => signalTree("SIGKILL"), 2_000);
       killTimer.unref();
+    };
+    const finishGroupCleanup = async () => {
+      if (!processGroupExists()) return true;
+      signalTree("SIGTERM");
+      const waitForExit = async (timeoutMs) => {
+        const until = Date.now() + timeoutMs;
+        while (processGroupExists() && Date.now() < until) {
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+      };
+      await waitForExit(2_000);
+      if (processGroupExists()) {
+        signalTree("SIGKILL");
+        await waitForExit(500);
+      }
+      return !processGroupExists();
     };
     const timer = setTimeout(() => {
       timedOut = true;
       stop();
     }, options.timeoutMs || TIMEOUT_MS);
+    const runSignal = options.signal || (!options.allowAfterDeadline ? activeRun?.cancellation.signal : null);
+    const onRunAbort = () => {
+      cancelledByRun = true;
+      stop();
+    };
+    if (runSignal?.aborted) onRunAbort();
+    else runSignal?.addEventListener("abort", onRunAbort, { once: true });
 
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
@@ -172,21 +289,35 @@ function run(command, args, cwd, limit = MAX_OUTPUT, options = {}) {
     child.once("error", (error) => {
       clearTimeout(timer);
       clearTimeout(killTimer);
+      runSignal?.removeEventListener("abort", onRunAbort);
       reject(new Error("Could not start " + command + ": " + error.message));
     });
-    child.once("close", (code, signal) => {
+    child.once("close", async (code, signal) => {
       clearTimeout(timer);
+      runSignal?.removeEventListener("abort", onRunAbort);
+      const descendantsTerminated = await finishGroupCleanup();
       clearTimeout(killTimer);
-      resolve({ code, signal, stdout, stderr, tooLarge, timedOut });
+      if (!descendantsTerminated && activeRun) activeRun.unresolvedChildProcesses = true;
+      resolve({ code, signal, stdout, stderr, tooLarge, timedOut, cancelledByRun,
+        descendantsTerminated,
+        runCancellationAcknowledged: cancelledByRun && code !== null && descendantsTerminated });
     });
   });
 }
 
 let piSdkPromise;
 
-async function findPiSdkEntry() {
+export async function findPiSdkEntry() {
   const override = process.env.PI_SWARM_SDK_MODULE;
-  if (override) return await realpath(path.resolve(override));
+  if (override) {
+    try {
+      const resolved = await realpath(path.resolve(override));
+      if (!(await lstat(resolved)).isFile()) throw new Error("configured path is not a file");
+      return resolved;
+    } catch (error) {
+      throw new Error("PI_SWARM_SDK_MODULE must name an installed Pi SDK entry file: " + (error?.code || "INVALID_PATH"));
+    }
+  }
 
   for (const directory of (process.env.PATH || "").split(path.delimiter)) {
     if (!directory) continue;
@@ -208,7 +339,7 @@ async function findPiSdkEntry() {
       candidate = parent;
     }
   }
-  throw new Error("Cannot locate the Pi SDK. Install @earendil-works/pi-coding-agent and keep its pi executable on PATH.");
+  throw new Error("Cannot locate the Pi SDK. Set PI_SWARM_SDK_MODULE to the verified installed SDK entry file.");
 }
 
 async function loadPiSdk() {
@@ -237,6 +368,35 @@ function resolveSdkModel(modelRuntime) {
 function liveProgress(label, message) {
   const timestamp = new Date().toLocaleTimeString("en-GB", { hour12: false });
   console.log(timestamp + " [" + label + "] " + message);
+}
+
+const SAFE_ERROR_CODES = new Set(["EMPTY_REPLY", "NIM_PROVIDER_ERROR", "NIM_CONTROLLER_UNAVAILABLE", "NIM_RUN_DEADLINE",
+  "NIM_RUN_ATTEMPT_LIMIT", "UNSUPPORTED_PROVIDER_ROUTE", "RUN_DEADLINE", "RUN_INTERRUPTED", "EPERM", "EACCES",
+  "UNTRACKED_PROVIDER_ROUTE", "ENOSYS", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EPIPE", "ENOENT", "ENOTDIR", "ABORT_ERR"]);
+const SAFE_ERROR_OPERATIONS = new Set(["connect", "listen", "read", "write", "open", "close", "spawn", "stat", "unlink", "rename", "abort", "fetch"]);
+
+function safeSdkError(error) {
+  const causes = [];
+  let current = error;
+  for (let depth = 0; current && depth < 4; depth++, current = current.cause) {
+    const code = SAFE_ERROR_CODES.has(current.code) ? current.code : null;
+    causes.push({ name: ["AbortError", "TimeoutError", "TypeError", "Error", "SyntaxError", "RangeError"].includes(current.name)
+      ? current.name : "Error",
+    code,
+    syscall: SAFE_ERROR_OPERATIONS.has(current.syscall) ? current.syscall : null,
+    operation: SAFE_ERROR_OPERATIONS.has(current.operation) ? current.operation : null,
+    stack: "omitted; native stacks may include paths or request data" });
+  }
+  const code = SAFE_ERROR_CODES.has(error?.code) ? error.code : null;
+  const message = code === "EMPTY_REPLY" ? "Pi SDK invocation returned no assistant text"
+    : code === "RUN_DEADLINE" || code === "NIM_RUN_DEADLINE" ? "Run elapsed-time ceiling reached"
+      : code === "RUN_INTERRUPTED" ? "Run interrupted by signal"
+        : code === "NIM_RUN_ATTEMPT_LIMIT" ? "NIM run HTTP attempt ceiling reached"
+          : code === "NIM_CONTROLLER_UNAVAILABLE" ? "Shared NIM controller unavailable; provider submission blocked"
+            : code === "UNSUPPORTED_PROVIDER_ROUTE" || code === "UNTRACKED_PROVIDER_ROUTE" ? "Native provider route is outside supported NVIDIA NIM transport"
+              : code === "NIM_PROVIDER_ERROR" ? "NVIDIA NIM provider request failed"
+                : "Pi SDK invocation failed; provider and transport details withheld";
+  return { message, code, details: { causes } };
 }
 
 function redact(text) {
@@ -583,11 +743,15 @@ async function compareQualifiedCandidates(tree, report, log, candidates) {
     await log.event(tree.id, { type: "tree_comparison_started", treeId: tree.id, inputSha256, candidates: bindings });
     const prompt = comparisonPrompt(tree.comparisonInput, inputSha256);
     try {
-      tree.comparisonResponses.push(await askPi(prompt, report.workspace, [], tree.id + " comparison", log, tree.comparisonAttempts));
+      tree.comparisonResponses.push(await askPi(prompt, report.workspace, [], tree.id + " comparison", log, tree.comparisonAttempts,
+        undefined, { treeId: tree.id, role: "comparator", policySha256: tree.policySha256,
+          guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 }));
       try { tree.comparisonResult = comparisonResponseResult(tree.comparisonResponses[0], tree.comparisonInput, inputSha256); }
       catch {
         tree.comparisonResponses.push(await askPi(comparisonPrompt(tree.comparisonInput, inputSha256, tree.comparisonResponses[0]),
-          report.workspace, [], tree.id + " comparison retry", log, tree.comparisonAttempts));
+          report.workspace, [], tree.id + " comparison retry", log, tree.comparisonAttempts, undefined,
+          { treeId: tree.id, role: "comparator", policySha256: tree.policySha256,
+            guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 }));
         tree.comparisonResult = comparisonResponseResult(tree.comparisonResponses[1], tree.comparisonInput, inputSha256);
       }
       if (tree.comparisonResult.outcome === "UNKNOWN") throw new Error("Comparison returned UNKNOWN; no supported comparative outcome");
@@ -831,6 +995,7 @@ export function validateExplorationAction(observation, request) {
 
 // Reservation and ledger insertion are synchronous. Execution starts only after persistence succeeds.
 export async function dispatchExplorationAction(report, tree, request, log) {
+  if (request?.type !== "STOP") assertRunActive("coordinator expansion dispatch");
   const observation = observeExploration(report, tree);
   const accepted = validateExplorationAction(observation, request);
   const runStop = accepted.type === "STOP" && accepted.scope === "run";
@@ -1300,6 +1465,8 @@ export async function openContinuationReplay(file, receipt, context, policy) {
     const eligibleRevisionUids = complete ? branches.filter(branch =>
       !terminalEligibilityError({ check: payload.check }, tree, branch)).map(branch => branch.revisions.at(-1).uid) : [];
     const recordedSdkAttempts = known ? Object.values(attemptsByRole).reduce((sum, value) => sum + value, 0) : null;
+    const historicalToolCallCountsComplete = known && attempts.length > 0
+      && attempts.every(attempt => Number.isSafeInteger(attempt.toolCalls) && attempt.toolCalls >= 0);
     return freezeJson({ schemaVersion: 1, mode: "HISTORICAL_CONTINUATION_REPLAY", historicalOnly: true,
       source: { ...expected, worldSha256: anchor.sha256, payloadSha256: anchor.payloadSha256,
         incumbentMaxStagnantExpansions: definition.maxStagnantExpansions }, policy,
@@ -1312,8 +1479,9 @@ export async function openContinuationReplay(file, receipt, context, policy) {
           progress: JSON.parse(progressState(revision)) })) })),
       eligibleRevisionUids, score: complete && known ? { verifiedSuccess: eligibleRevisionUids.length ? 1 : 0, recordedSdkAttempts } : null,
       measurements: { recordedSdkAttempts, attemptsByRole, ...usage,
-        toolCalls: known && attempts.every(attempt => Number.isSafeInteger(attempt.toolCalls) && attempt.toolCalls >= 0) ? usage.toolCalls : null,
-        toolCallMeasurement: known && attempts.every(attempt => Number.isSafeInteger(attempt.toolCalls) && attempt.toolCalls >= 0)
+        toolCalls: historicalToolCallCountsComplete ? usage.toolCallsKnownSubtotal : null,
+        toolCallsKnownSubtotal: usage.toolCallsKnownSubtotal,
+        toolCallMeasurement: known && attempts.length > 0 && attempts.every(attemptHasCompleteToolTelemetry)
           ? "complete" : "partial or unavailable per attempt",
         recordedAttemptElapsedMs: known && attempts.every(attempt => Number.isFinite(attempt.elapsedMs) && attempt.elapsedMs >= 0)
           ? attempts.reduce((sum, attempt) => sum + attempt.elapsedMs, 0) : null,
@@ -2102,7 +2270,7 @@ function summarizePiTelemetry(telemetry) {
         : costUsd === null ? "Provider pricing metadata was absent or reported zero; cost is unknown" : null };
 }
 
-async function askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools) {
+async function askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools, invocationContext) {
   const startedAt = Date.now();
   const heartbeat = setInterval(() => {
     const seconds = Math.floor((Date.now() - startedAt) / 1_000);
@@ -2116,22 +2284,64 @@ async function askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools)
   let outputSize = 0;
   let tooLarge = false;
   let promptSucceeded = false;
+  let agentEndObserved = false;
+  let assistantMessageEndObserved = false;
+  let toolTelemetryIncomplete = false;
+  let nimProviderFailed = false;
   let reply = "";
+  let promptRequest = null;
+  let promptRequestSettled = false;
+  const toolExecutions = [];
+  const startsById = new Map();
+  let unregisterCancellation = () => {};
   try {
-    const sdk = await loadPiSdk();
+    assertRunActive("SDK session creation");
+    nimHttpLimiterInstallPromise ||= installNimHttpLimiter({ budget: activeRun?.budget,
+      runId: activeRun?.runId, startedAtMonotonicMs: activeRun?.startedAtMonotonicMs,
+      onEvent: (event, context) => log.event(context.label, event) });
+    nimHttpLimiterInstallation = await nimHttpLimiterInstallPromise;
+    if (activeRun?.report) {
+      activeRun.report.config.transport.controller = { socketAvailable: nimHttpLimiterInstallation.socketAvailable,
+        socketUnavailableCode: nimHttpLimiterInstallation.socketUnavailableCode,
+        childJoinSupport: nimHttpLimiterInstallation.socketAvailable ? "available" : "blocked" };
+      activeRun.configurationSha256 = sha256(canonicalJson(activeRun.report.config));
+      activeRun.report.configurationSha256 = activeRun.configurationSha256;
+    }
+    const requestContext = { ...invocationContext, runId: activeRun?.runId || null,
+      parentRunId: activeRun?.parentRunId || null, taskSha256: activeRun?.taskSha256 || null,
+      arm: activeRun?.arm || invocationContext.arm, configurationSha256: activeRun?.configurationSha256 || null,
+      sdkInvocationId: invocationContext.sdkInvocationId || randomUUID(), label,
+      provider: process.env.PI_PROVIDER || null, model: process.env.PI_MODEL || null, api: null,
+      signal: activeRun?.cancellation.signal };
+    const sdk = await nimHttpLimiterInstallation.limiter.runWithContext(requestContext, () => loadPiSdk());
     const agentDir = process.env.PI_CODING_AGENT_DIR || path.join(process.env.HOME || tmpdir(), ".pi", "agent");
-    const modelRuntime = await sdk.ModelRuntime.create({
+    const modelRuntime = await nimHttpLimiterInstallation.limiter.runWithContext(requestContext, () => sdk.ModelRuntime.create({
       authPath: path.join(agentDir, "auth.json"),
       modelsPath: path.join(agentDir, "models.json"),
       refreshOnCreate: false,
-    });
+    }));
     const settingsManager = sdk.SettingsManager.create(cwd, agentDir, { projectTrusted: true });
     const resourceLoader = new sdk.DefaultResourceLoader({
       cwd, agentDir, settingsManager,
       noExtensions: true, noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true,
     });
     const model = resolveSdkModel(modelRuntime);
-    const { session: createdSession } = await sdk.createAgentSession({
+    requestContext.provider = model?.provider || null;
+    requestContext.model = model?.id || null;
+    requestContext.api = model?.api || null;
+    let usingNim = isNimModel(model);
+    if (usingNim) {
+      // Disable both Pi's agent-level recovery loop and provider HTTP retries
+      // on this session only. The shared transport below owns all 429 retries.
+      disablePiSdkRetries(settingsManager);
+    }
+    assertRunActive("SDK session creation");
+    if (usingNim && !nimHttpLimiterInstallation.socketAvailable) {
+      const error = new Error("Shared NIM broker could not be established; NIM session prompt is blocked before provider submission");
+      error.code = "NIM_CONTROLLER_UNAVAILABLE";
+      throw error;
+    }
+    const { session: createdSession } = await nimHttpLimiterInstallation.limiter.runWithContext(requestContext, () => sdk.createAgentSession({
       cwd, agentDir, modelRuntime, model,
       thinkingLevel: process.env.PI_THINKING || undefined,
       noTools: tools.length === 0 ? "all" : undefined,
@@ -2140,19 +2350,77 @@ async function askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools)
       resourceLoader,
       sessionManager: sdk.SessionManager.inMemory(cwd),
       settingsManager,
-    });
+    }));
     session = createdSession;
+    unregisterCancellation = registerSessionForCancellation(session);
+    const resolvedSessionModel = session.routedModel?.model || session.model || model;
+    if (resolvedSessionModel) {
+      requestContext.provider = resolvedSessionModel.provider || null;
+      requestContext.model = resolvedSessionModel.id || null;
+      requestContext.api = resolvedSessionModel.api || null;
+    }
+    usingNim = isNimModel(resolvedSessionModel);
+    if (usingNim) {
+      disablePiSdkRetries(settingsManager);
+      if (!nimHttpLimiterInstallation.socketAvailable) {
+        const error = new Error("Shared NIM broker could not be established; NIM session prompt is blocked before provider submission");
+        error.code = "NIM_CONTROLLER_UNAVAILABLE";
+        throw error;
+      }
+    }
+    telemetry.request.resolvedModel = { provider: resolvedSessionModel?.provider || null,
+      model: resolvedSessionModel?.id || null, api: resolvedSessionModel?.api || null,
+      contextWindow: Number.isSafeInteger(resolvedSessionModel?.contextWindow) ? resolvedSessionModel.contextWindow : null,
+      maxOutputTokens: Number.isSafeInteger(resolvedSessionModel?.maxTokens) ? resolvedSessionModel.maxTokens : null,
+      source: "Pi SDK resolved model declaration; not a measured input-token bound" };
+    if (requestContext.unsupportedProviderRoute) {
+      const error = new Error("Native provider route is outside the supported NVIDIA NIM transport");
+      error.code = "UNSUPPORTED_PROVIDER_ROUTE";
+      throw error;
+    }
+    if (requestContext.nativeRequestFailed || requestContext.nativeHttpError) {
+      const error = new Error(usingNim ? "NVIDIA NIM session initialization failed" : "Unsupported provider session initialization failed");
+      error.code = usingNim ? "NIM_PROVIDER_ERROR" : "UNSUPPORTED_PROVIDER_ROUTE";
+      throw error;
+    }
     const onEvent = (event) => {
       if (["agent_start", "turn_start", "tool_execution_start", "tool_execution_end", "agent_end"].includes(event.type)) {
         const safeEvent = { type: event.type };
         if (event.toolName) safeEvent.toolName = event.toolName;
+        if (typeof event.toolCallId === "string") safeEvent.toolCallId = event.toolCallId;
+        if (typeof event.parentToolCallId === "string") safeEvent.parentToolCallId = event.parentToolCallId;
         if (typeof event.isError === "boolean") safeEvent.isError = event.isError;
         void log.event(label, safeEvent);
       }
-      if (event.type === "tool_execution_start") telemetry.toolCalls++;
+      if (event.type === "tool_execution_start") {
+        telemetry.toolCalls++;
+        const record = { startToolCallId: typeof event.toolCallId === "string" ? event.toolCallId : null,
+          endToolCallId: null, startToolName: typeof event.toolName === "string" ? event.toolName : null,
+          endToolName: null, outcome: null, toolProvenance: "UNKNOWN" };
+        toolExecutions.push(record);
+        if (record.startToolCallId) {
+          const list = startsById.get(record.startToolCallId) || [];
+          list.push(record);
+          startsById.set(record.startToolCallId, list);
+        }
+      }
+      if (event.type === "tool_execution_end") {
+        const id = typeof event.toolCallId === "string" ? event.toolCallId : null;
+        const list = id ? startsById.get(id) : null;
+        const record = list?.shift() || { startToolCallId: null, endToolCallId: id,
+          startToolName: null, endToolName: typeof event.toolName === "string" ? event.toolName : null,
+          outcome: event.isError === true ? "FAILED" : event.isError === false ? "COMPLETED" : null,
+          toolProvenance: "UNKNOWN" };
+        record.endToolCallId = id;
+        record.endToolName = typeof event.toolName === "string" ? event.toolName : null;
+        record.outcome = event.isError === true ? "FAILED" : event.isError === false ? "COMPLETED" : null;
+        if (!list) toolExecutions.push(record);
+      }
+      if (event.type === "agent_end") agentEndObserved = true;
       if (event.type === "agent_end" && Array.isArray(event.messages)) {
         for (const message of event.messages) {
           if (message?.role !== "assistant") continue;
+          if (usingNim && (message.stopReason === "error" || message.errorMessage)) nimProviderFailed = true;
           if (message.usage && typeof message.usage === "object") telemetry.usageRows.push(message.usage);
           if (message.provider || message.model || message.api) telemetry.providerModels.push({
             provider: message.provider || null, model: message.model || null, api: message.api || null });
@@ -2165,28 +2433,73 @@ async function askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools)
       else if (event.type === "agent_end") liveProgress(label, "agent finished");
 
       if (event.type === "message_end" && event.message?.role === "assistant") {
+        assistantMessageEndObserved = true;
+        if (usingNim && (event.message.stopReason === "error" || event.message.errorMessage)) nimProviderFailed = true;
+        const content = Array.isArray(event.message.content) ? event.message.content : [];
+        if (["toolUse", "tool_use"].includes(event.message.stopReason)
+          || content.some(part => part?.type === "toolCall" || part?.type === "tool_call")) toolTelemetryIncomplete = true;
         outputSize += Buffer.byteLength(JSON.stringify(event.message));
       } else if (event.type === "tool_execution_end") {
         outputSize += Buffer.byteLength(JSON.stringify(event.result ?? event.details ?? {}));
       }
       if (!tooLarge && outputSize > MAX_OUTPUT) {
         tooLarge = true;
-        void session.abort().catch(() => {});
+        void abortSdkSessionOnce(session).catch(() => {});
       }
     };
     unsubscribe = session.subscribe(onEvent);
+    assertRunActive("SDK prompt submission");
     telemetry.request.promptSubmitted = true;
-    const request = session.prompt(prompt);
-    await Promise.race([request, new Promise((_, reject) => {
-      timeout = setTimeout(() => {
-        timedOut = true;
-        void session.abort().catch(() => {});
-        reject(new Error(label + " timed out after " + TIMEOUT_MS + " ms"));
-      }, TIMEOUT_MS);
-    })]);
+    const request = nimHttpLimiterInstallation.limiter.runWithContext(requestContext, () => session.prompt(prompt));
+    promptRequest = Promise.resolve(request).finally(() => { promptRequestSettled = true; });
+    const runSignal = activeRun?.cancellation.signal;
+    let abortListener;
+    const abortPromise = runSignal ? new Promise((_, reject) => {
+      abortListener = () => reject(runCancellationError());
+      if (runSignal.aborted) abortListener();
+      else runSignal.addEventListener("abort", abortListener, { once: true });
+    }) : new Promise(() => {});
+    try {
+      await Promise.race([promptRequest, abortPromise, new Promise((_, reject) => {
+        timeout = setTimeout(() => {
+          timedOut = true;
+          void abortSdkSessionOnce(session).catch(() => {});
+          reject(new Error(label + " timed out after " + TIMEOUT_MS + " ms"));
+        }, TIMEOUT_MS);
+      })]);
+    } catch (error) {
+      if (requestContext.unsupportedProviderRoute) {
+        const routeError = new Error("Native provider route is outside the supported NVIDIA NIM transport");
+        routeError.code = "UNSUPPORTED_PROVIDER_ROUTE";
+        throw routeError;
+      }
+      throw error;
+    } finally { if (abortListener) runSignal?.removeEventListener("abort", abortListener); }
+    if (requestContext.unsupportedProviderRoute) {
+      const error = new Error("Native provider route is outside the supported NVIDIA NIM transport");
+      error.code = "UNSUPPORTED_PROVIDER_ROUTE";
+      throw error;
+    }
+    if (requestContext.nativeRequestFailed || requestContext.nativeHttpError) {
+      const error = new Error(usingNim ? "NVIDIA NIM native request failed" : "Unsupported native provider route failed");
+      error.code = usingNim ? "NIM_PROVIDER_ERROR" : "UNSUPPORTED_PROVIDER_ROUTE";
+      throw error;
+    }
     if (timedOut) throw new Error(label + " timed out after " + TIMEOUT_MS + " ms");
     if (tooLarge) throw new Error(label + " output exceeded the size limit");
+    if (nimProviderFailed) {
+      const error = new Error(label + " NIM provider request failed");
+      error.code = "NIM_PROVIDER_ERROR";
+      throw error;
+    }
     promptSucceeded = true;
+    telemetry.toolExecutions = toolExecutions.map(item => ({ ...item }));
+    const toolEventsComplete = toolLifecycleIsComplete(toolExecutions, telemetry.toolCalls);
+    telemetry.telemetryComplete = promptSucceeded && agentEndObserved && assistantMessageEndObserved
+      && !toolTelemetryIncomplete && toolEventsComplete;
+    telemetry.agentEndObserved = agentEndObserved;
+    telemetry.assistantMessageEndObserved = assistantMessageEndObserved;
+    telemetry.toolTelemetryIncomplete = toolTelemetryIncomplete || !toolEventsComplete;
     reply = session.getLastAssistantText()?.trim() || "";
     if (!telemetry.usageRows.length) {
       const stats = session.getSessionStats();
@@ -2200,10 +2513,28 @@ async function askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools)
     if (selectedModel) telemetry.providerModels.push({ provider: selectedModel.provider || null,
       model: selectedModel.id || null, api: selectedModel.api || null });
   } finally {
+    telemetry.toolExecutions = toolExecutions.map(item => ({ ...item }));
+    const toolEventsComplete = toolLifecycleIsComplete(toolExecutions, telemetry.toolCalls);
+    telemetry.telemetryComplete = promptSucceeded && agentEndObserved && assistantMessageEndObserved
+      && !toolTelemetryIncomplete && toolEventsComplete;
+    telemetry.agentEndObserved = agentEndObserved;
+    telemetry.assistantMessageEndObserved = assistantMessageEndObserved;
+    telemetry.toolTelemetryIncomplete = toolTelemetryIncomplete || !toolEventsComplete;
     clearTimeout(timeout);
     clearInterval(heartbeat);
     if (unsubscribe) unsubscribe();
-    if (session) session.dispose();
+    if (session && (activeRun?.cancelReason || timedOut) && promptRequest && !promptRequestSettled) {
+      try { await abortSdkSessionOnce(session); } catch { /* Keep the request outcome unknown if the SDK does not acknowledge abort. */ }
+      await new Promise(resolve => {
+        const drainTimer = setTimeout(() => resolve(false), 2_000);
+        promptRequest.then(() => { clearTimeout(drainTimer); resolve(true); }, () => { clearTimeout(drainTimer); resolve(true); });
+      });
+      if (!promptRequestSettled && activeRun) activeRun.unresolvedSdkRequests++;
+    }
+    unregisterCancellation();
+    if (session) {
+      try { await session.dispose(); } catch { /* Disposal failure remains covered by transport reconciliation. */ }
+    }
   }
   await log.event(label, { type: "sdk_session_end", timedOut, tooLarge, completed: promptSucceeded });
   if (!reply) {
@@ -2211,13 +2542,20 @@ async function askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools)
     error.code = "EMPTY_REPLY";
     throw error;
   }
-  return { reply, telemetry: summarizePiTelemetry(telemetry) };
+  const toolEventsComplete = toolLifecycleIsComplete(toolExecutions, telemetry.toolCalls);
+  return { reply, telemetry: summarizePiTelemetry(telemetry), toolExecutions,
+    telemetryComplete: promptSucceeded && agentEndObserved && assistantMessageEndObserved
+      && !toolTelemetryIncomplete && toolEventsComplete };
 }
 
-async function askPi(prompt, cwd, tools, label, log, attempts = [], customTools) {
+async function askPi(prompt, cwd, tools, label, log, attempts = [], customTools, invocationContext = {}) {
+  assertRunActive("SDK request");
+  let retryOfSdkInvocationId = null;
   for (let number = 1; number <= 2; number++) {
+    assertRunActive("SDK request");
+    const sdkInvocationId = randomUUID();
     const attempt = { label, number, startedAt: new Date().toISOString(), finishedAt: null,
-      status: "RUNNING", elapsedMs: null, toolCalls: null, usage: null, error: null,
+      sdkInvocationId, retryOfSdkInvocationId, status: "RUNNING", elapsedMs: null, toolCalls: null, usage: null, error: null,
       request: { scope: "session.prompt input", promptSha256: sha256(prompt), promptBytes: Buffer.byteLength(prompt), cwd,
         tools: [...tools],
         configuredProvider: process.env.PI_PROVIDER || null, configuredModel: process.env.PI_MODEL || null,
@@ -2226,15 +2564,38 @@ async function askPi(prompt, cwd, tools, label, log, attempts = [], customTools)
     attempts.push(attempt);
     await log.save();
     try {
-      const result = await askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools);
+      const result = await askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools,
+        { ...invocationContext, runId: activeRun?.runId || null, parentRunId: activeRun?.parentRunId || null,
+          taskSha256: activeRun?.taskSha256 || null, arm: activeRun?.arm || invocationContext.arm,
+          configurationSha256: activeRun?.configurationSha256 || null,
+          sdkInvocationId, sdkRetryOf: retryOfSdkInvocationId });
       attempt.status = "SUCCEEDED";
       attempt.toolCalls = result.telemetry.toolCalls;
       attempt.usage = { tokens: result.telemetry.tokens, costUsd: result.telemetry.costUsd, reason: result.telemetry.reason };
       return result.reply;
     } catch (error) {
       attempt.status = error.code === "EMPTY_REPLY" ? "EMPTY_REPLY" : "FAILED";
-      attempt.error = error.message;
-      if (error.code !== "EMPTY_REPLY" || number === 2) throw error;
+      if (error.code === "RUN_DEADLINE" || error.code === "RUN_INTERRUPTED") attempt.status = "INTERRUPTED";
+      const safeError = safeSdkError(error);
+      attempt.error = safeError.message;
+      attempt.errorDetails = safeError.details;
+      if (error.code !== "EMPTY_REPLY") {
+        const reported = new Error(safeError.message);
+        if (safeError.code) reported.code = safeError.code;
+        reported.safeDetails = safeError.details;
+        throw reported;
+      }
+      const decision = decideEmptyOutputRecovery({ toolExecutions: telemetry.toolExecutions || [],
+        telemetryComplete: telemetry.telemetryComplete === true });
+      attempt.emptyOutputRecovery = { ...decision, telemetryComplete: telemetry.telemetryComplete === true,
+        toolExecutionCount: telemetry.toolExecutions?.length || 0 };
+      if (decision.decision !== "RETRY" || number === 2) {
+        const reported = new Error(safeError.message);
+        if (safeError.code) reported.code = safeError.code;
+        reported.safeDetails = safeError.details;
+        throw reported;
+      }
+      retryOfSdkInvocationId = sdkInvocationId;
       liveProgress(label, "empty response; retrying once in the same branch");
       prompt += EMPTY_REPLY_SUFFIX;
     } finally {
@@ -2246,6 +2607,11 @@ async function askPi(prompt, cwd, tools, label, log, attempts = [], customTools)
       attempt.provider = measured.provider;
       attempt.model = measured.model;
       attempt.api = measured.api;
+      attempt.toolExecutions = (telemetry.toolExecutions || []).map(item => ({ ...item }));
+      attempt.toolTelemetryComplete = telemetry.telemetryComplete === true;
+      attempt.agentEndObserved = telemetry.agentEndObserved === true;
+      attempt.assistantMessageEndObserved = telemetry.assistantMessageEndObserved === true;
+      attempt.toolTelemetryIncomplete = telemetry.toolTelemetryIncomplete === true;
       await log.event(label, { type: "request_attempt", ...attempt });
       await log.save();
     }
@@ -2375,7 +2741,8 @@ async function checkBranch(branch, check, log, label) {
     evidence.error = error instanceof Error ? error.message : String(error);
   } finally {
     try {
-      const removed = await run("docker", ["rm", "--force", container], tmpdir(), MAX_OUTPUT, { env, timeoutMs: 20_000 });
+      const removed = await run("docker", ["rm", "--force", container], tmpdir(), MAX_OUTPUT,
+        { env, timeoutMs: 20_000, allowAfterDeadline: true });
       if (removed.code !== 0 && !removed.stderr.includes("No such container")) throw new Error(removed.stderr || "docker rm failed");
     } catch (error) {
       evidence.status = "UNKNOWN";
@@ -2948,7 +3315,9 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance)), scope: "session.prompt input; not provider delivery",
     prompts: [{ label, prompt: redact(initialPrompt) }] };
   tree.plannerResponse = await askPi(extraGuidance ? redact(initialPrompt) : initialPrompt,
-    baseline, PI_TOOLS.planner, label, log, tree.plannerAttempts);
+    baseline, PI_TOOLS.planner, label, log, tree.plannerAttempts, undefined,
+    { treeId: tree.id, role: "planner", policySha256: tree.policySha256,
+      guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
   await log.save();
   try {
     tree.plan = parseBranchPlan(tree.plannerResponse);
@@ -2963,7 +3332,9 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     ].join("\n") + extraGuidance;
     if (extraGuidance) tree.plannerGuidanceReceipt.prompts.push({ label: label + " format repair", prompt: redact(repairPrompt) });
     tree.plannerRepair = await askPi(extraGuidance ? redact(repairPrompt) : repairPrompt,
-      baseline, PI_TOOLS.planner, label + " format repair", log, tree.plannerRepairAttempts);
+      baseline, PI_TOOLS.planner, label + " format repair", log, tree.plannerRepairAttempts, undefined,
+      { treeId: tree.id, role: "planner", policySha256: tree.policySha256,
+        guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
     tree.plan = parseBranchPlan(tree.plannerRepair);
   }
   if (extraGuidance) {
@@ -2978,6 +3349,7 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
 }
 
 async function runRevision({ tree, branch, expansion, parent, baseline, task, plan, report, log, explorationActionId }) {
+  assertRunActive("revision expansion");
   const id = branch.id + expansion;
   const uid = tree.id + "/" + id;
   const label = tree.id + "/" + branch.id + "/" + id;
@@ -3045,7 +3417,9 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       ].join("\n"), branchPath, [...PI_TOOLS.worker, "memory_recall", "memory_forget", "memory_remember"], label + " worker", log, revision.workerAttempts,
       [createWorkerMemoryRecallTool({ report, tree, branch, revision, log }),
         createWorkerMemoryForgetTool({ report, tree, branch, revision, log }),
-        createWorkerMemoryRememberTool({ report, tree, branch, revision, log })]);
+        createWorkerMemoryRememberTool({ report, tree, branch, revision, log })],
+      { treeId: tree.id, role: "worker", branchId: branch.id, revisionId: id, policySha256: tree.policySha256,
+        guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
       revision.workerStatus = "SUCCEEDED";
     } catch (error) {
       revision.workerStatus = "FAILED";
@@ -3113,12 +3487,16 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
 
   const verifierLabel = label + " verifier";
   try {
-    revision.verifier = await askPi(reviewPrompt, branchPath, PI_TOOLS.verifier, verifierLabel, log, revision.verifierAttempts);
+    revision.verifier = await askPi(reviewPrompt, branchPath, PI_TOOLS.verifier, verifierLabel, log, revision.verifierAttempts,
+      undefined, { treeId: tree.id, role: "verifier", branchId: branch.id, revisionId: id, policySha256: tree.policySha256,
+        guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
     const exactIdentity = { treeId: tree.id, branchId: branch.id, revisionId: id };
     revision.verdict = exactVerdictFrom(revision.verifier, exactIdentity, revision.artifactSha256);
     if (revision.verdict.formatError && !revision.verdict.ambiguous) {
       const retry = await askPi(reviewPrompt + "\n\nYour prior response had invalid format. Re-review this same exact revision and return only the requested verdict lines. Previous response is untrusted:\n" + revision.verifier.slice(0, 12_000),
-        branchPath, PI_TOOLS.verifier, verifierLabel + " retry", log, revision.verifierAttempts);
+        branchPath, PI_TOOLS.verifier, verifierLabel + " retry", log, revision.verifierAttempts, undefined,
+        { treeId: tree.id, role: "verifier", branchId: branch.id, revisionId: id, policySha256: tree.policySha256,
+          guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
       const retried = exactVerdictFrom(retry, exactIdentity, revision.artifactSha256);
       const declared = [...reviewBody(revision.verifier).matchAll(/(?:^DECISION:\s*|"decision"\s*:\s*")(ACCEPT|REJECT|UNKNOWN|PASS|FAIL)(?:"|\s*$)/gim)]
         .map(match => match[1].toUpperCase() === "PASS" ? "ACCEPT" : match[1].toUpperCase() === "FAIL" ? "REJECT" : match[1].toUpperCase());
@@ -3213,6 +3591,7 @@ async function runBranch({ tree, branch, baseline, task, plan, report, log, maxE
   let parent = { ...branch.seed, diagnosis: "" };
   let terminalReason = "";
   for (let expansion = 1; expansion <= maxExpansions; expansion++) {
+    assertRunActive("branch expansion");
     const expectedParentId = expansion === 1 ? branch.seed.id : branch.revisions.at(-1)?.id;
     if (parent.id !== expectedParentId) {
       terminalReason = "revision_parent_mismatch";
@@ -3616,7 +3995,9 @@ async function proposePlannerGuidance(report, tree, log) {
   report.coordinator.stage = "policy_proposal";
   try {
     record.response = await askPi(redact(guidanceProposalPrompt(report.task, record.input)), report.workspace, [],
-      tree.id + " planner guidance proposer", log, record.attempts);
+      tree.id + " planner guidance proposer", log, record.attempts, undefined,
+      { treeId: tree.id, role: "policy_proposal", policySha256: tree.policySha256,
+        guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
     try {
       record.guidance = parseGuidanceDocument(record.response);
       record.status = !record.guidance.length || canonicalJson(record.guidance) === canonicalJson(tree.explorationPolicy.guidance || [])
@@ -3678,6 +4059,7 @@ async function verifyPolicyInputs(inputs) {
 }
 
 async function evaluatePolicyArm(role, item, policy, incumbent, evaluation, report, log) {
+  assertRunActive("policy-evaluation child process");
   const out = path.join(report.outputDirectory, "policy-evaluations", evaluation.id, item.id, role);
   const env = { ...process.env, PI_SWARM_POLICY_IMPROVEMENT: "0", PI_SWARM_MAX_TREES: "1",
     PI_SWARM_MAX_EXPANSIONS: String(policy.definition.maxExpansions),
@@ -3696,6 +4078,33 @@ async function evaluatePolicyArm(role, item, policy, incumbent, evaluation, repo
   const arm = { role, runJsonPath: path.join(out, "run.json"), runJsonSha256: null, status: "UNVERIFIED",
     error: null, sdkAttempts: null, attempts: [], usage: null, elapsedMs: null, verifiedSuccess: null,
     changedDecisionExercised: false, worldReceipt: null };
+  if (!nimHttpLimiterInstallation?.socketAvailable || !activeRun?.lockLease) {
+    arm.status = "BLOCKED";
+    arm.error = "Shared NIM controller socket or top-level owner lease is unavailable; child model work was not started";
+    arm.finishedAt = new Date().toISOString();
+    arm.elapsedMs = Date.now() - started;
+    await log.event(evaluation.fromTreeId, { type: "policy_evaluation_arm_blocked", evaluationId: evaluation.id,
+      taskId: item.id, role, reason: "shared_controller_unavailable" });
+    return arm;
+  }
+  env.PI_SWARM_RUN_LOCK_PATH = activeRun.lockLease.lockPath;
+  env.PI_SWARM_RUN_OWNER_TOKEN = activeRun.lockLease.ownerToken;
+  env.PI_SWARM_PARENT_RUN_ID = report.runId;
+  env.PI_SWARM_RUN_STARTED_MONOTONIC_MS = String(activeRun.startedAtMonotonicMs);
+  env.PI_SWARM_NIM_MAX_RUN_ATTEMPTS = String(activeRun.budget.maxHttpAttempts);
+  env.PI_SWARM_MAX_RUN_ELAPSED_MS = String(activeRun.budget.maxElapsedMs);
+  env.PI_SWARM_RUN_BUDGET_SOURCE = activeRun.budget.source;
+  env.PI_SWARM_RUN_ARM_ID = role;
+  const transportSettings = activeRun.limiterSettings;
+  if (transportSettings) {
+    env.PI_SWARM_NIM_REQUESTS_PER_MINUTE = String(transportSettings.requestsPerMinute);
+    env.PI_SWARM_NIM_MAX_INFLIGHT = String(transportSettings.maxInflight);
+    env.PI_SWARM_NIM_MAX_429_RETRIES = String(transportSettings.max429Retries);
+    env.PI_SWARM_NIM_BACKOFF_BASE_MS = String(transportSettings.backoffBaseMs);
+    env.PI_SWARM_NIM_BACKOFF_MAX_MS = String(transportSettings.backoffMaxMs);
+    env.PI_SWARM_NIM_POLL_INTERVAL_MS = String(transportSettings.pollIntervalMs);
+    env.PI_SWARM_NIM_MIN_SPACING_MS = String(transportSettings.minSpacingMs);
+  }
   await log.event(evaluation.fromTreeId, { type: "policy_evaluation_arm_start", evaluationId: evaluation.id, taskId: item.id, role, outputDirectory: out });
   const result = await run(process.execPath, [await realpath(new URL(import.meta.url)), item.baseline, out, item.task], process.cwd(), MAX_OUTPUT, { env });
   await mkdir(out, { recursive: true });
@@ -3705,7 +4114,7 @@ async function evaluatePolicyArm(role, item, policy, incumbent, evaluation, repo
     const bytes = await readFile(arm.runJsonPath), child = JSON.parse(bytes.toString("utf8"));
     arm.runJsonSha256 = sha256(bytes); arm.attempts = collectAttempts(child.trees); arm.usage = child.usage;
     if (child.finishedAt) arm.sdkAttempts = arm.attempts.length;
-    if (result.timedOut || result.tooLarge || !child.finishedAt || child.error
+    if (result.timedOut || result.tooLarge || result.cancelledByRun || !child.finishedAt || child.error
       || !["VERIFIED_CANDIDATE", "VERIFIED_CANDIDATES", "NO_VERIFIED_CHAMPION"].includes(child.status)
       || result.code !== (child.status === "NO_VERIFIED_CHAMPION" ? 1 : 0)
       || child.outputDirectory !== out
@@ -3879,6 +4288,46 @@ function plannerEvaluationObjective(evaluation) {
   return freezeJson({ ...result, sha256: sha256(canonicalJson(result)) });
 }
 
+function plannerWorldInvocationUsage(usage) {
+  if (!usage || typeof usage !== "object" || Array.isArray(usage)) return null;
+  // Frozen authority fixtures and reports created before run-level physical
+  // accounting remain subject to the original exact world-usage comparison.
+  if (!Object.hasOwn(usage, "physicalAttemptAccounting")) return usage;
+  const physical = usage.physicalAttemptAccounting;
+  const expectedKeys = ["completeness", "freeNimAssumption", "nativeAttemptInclusiveInputTokens",
+    "nativeAttemptInclusiveOutputTokens", "nativeAttemptInclusiveSpendUsd", "nativeAttemptInclusiveTotalTokens",
+    "nativeHttpAttemptCharges", "nativeHttpAttemptSubmissionsPossible", "nativeHttpAttemptsAcknowledged",
+    "nativeHttpAttemptsObserved", "nativeHttpRetriesObserved", "reason", "scope", "sdkMeasuredInputTokens",
+    "sdkMeasuredOutputTokens", "sdkMeasuredTotalTokens", "sdkReportedCostUsd"].sort();
+  if (!physical || typeof physical !== "object" || Array.isArray(physical)
+    || canonicalJson(Object.keys(physical).sort()) !== canonicalJson(expectedKeys)
+    || physical.scope !== "physical native HTTP attempts, including each 429 retry"
+    || physical.completeness !== "UNKNOWN"
+    || physical.reason !== "Pi SDK usage rows are invocation aggregates and the native transport cannot attribute token usage or validated pricing to every physical HTTP attempt, including retries"
+    || ![null, "user-confirmed $0 billing assumption applies to billing, but does not make native-attempt token coverage complete"].includes(physical.freeNimAssumption)) return null;
+  for (const field of ["nativeHttpAttemptsObserved", "nativeHttpAttemptSubmissionsPossible", "nativeHttpAttemptCharges",
+    "nativeHttpAttemptsAcknowledged", "nativeHttpRetriesObserved"]) {
+    if (physical[field] !== null && (!Number.isSafeInteger(physical[field]) || physical[field] < 0)) return null;
+  }
+  for (const field of ["nativeAttemptInclusiveInputTokens", "nativeAttemptInclusiveOutputTokens",
+    "nativeAttemptInclusiveTotalTokens", "nativeAttemptInclusiveSpendUsd"]) {
+    if (physical[field] !== null) return null;
+  }
+  if (!usage.tokens || typeof usage.tokens !== "object"
+    || physical.sdkMeasuredInputTokens !== usage.tokens.input
+    || physical.sdkMeasuredOutputTokens !== usage.tokens.output
+    || physical.sdkMeasuredTotalTokens !== usage.tokens.total
+    || physical.sdkReportedCostUsd !== usage.costUsd
+    || (physical.sdkReportedCostUsd !== null
+      && (typeof physical.sdkReportedCostUsd !== "number" || !Number.isFinite(physical.sdkReportedCostUsd) || physical.sdkReportedCostUsd < 0))) return null;
+  // The child run report adds transport reconciliation after its frozen tree
+  // world was written. Its runJsonSha256 binds this run-level field; compare
+  // the invocation usage separately while retaining the unknown physical
+  // attempt coverage above.
+  const { physicalAttemptAccounting, ...invocationUsage } = usage;
+  return invocationUsage;
+}
+
 function policyEvaluationDecision(evaluation) {
   const pairs = evaluation.pairs;
   if (!pairs.length || pairs.some(pair => ["incumbent", "candidate"].some(role => {
@@ -3909,7 +4358,7 @@ function policyEvaluationDecision(evaluation) {
           || canonicalJson(world.payload.tree.plan.assignments) !== canonicalJson(arm.plannerAssignments)
           || canonicalJson(world.payload.tree.plannerGuidanceReceipt || null) !== canonicalJson(arm.plannerGuidanceReceipt)
           || arm.sdkAttempts !== collectAttempts(world.payload.tree).length
-          || canonicalJson(arm.usage) !== canonicalJson(world.payload.usage)
+          || canonicalJson(plannerWorldInvocationUsage(arm.usage)) !== canonicalJson(world.payload.usage)
           || arm.verifiedSuccess !== (world.payload.tree.champion
             || hasVerifiedCandidates({ task: world.payload.task, taskSha256: world.payload.taskSha256, check: world.payload.check }, world.payload.tree) ? 1 : 0)
           || canonicalJson(arm.verifiedCandidates || []) !== canonicalJson((world.payload.tree.verifiedCandidates || []).map(record => ({ ...record,
@@ -3947,6 +4396,7 @@ function policyEvaluationDecision(evaluation) {
 }
 
 async function improvePolicyForNextTree(report, tree, log, configuration) {
+  assertRunActive("policy proposal or evaluation");
   const incumbent = tree.explorationPolicy, threshold = incumbent.definition.maxStagnantExpansions;
   const guidanceMode = configuration.mode === "planner-guidance";
   if (!guidanceMode && (threshold + 1 >= incumbent.definition.maxExpansions || !policyOpportunity(tree, threshold))) return incumbent;
@@ -4046,6 +4496,7 @@ async function runCoordinator(task, baseline, report, log, limits, policyImprove
   let previousTrees = [];
   let activePolicy = report.explorationPolicy;
   for (let treeIndex = 1; treeIndex <= limits.maxTrees; treeIndex++) {
+    assertRunActive("tree creation");
     const tree = { id: "T" + treeIndex, index: treeIndex, status: "PLANNING", startedAt: new Date().toISOString(),
       finishedAt: null, plannerCalls: 0, plannerAttempts: [], plannerRepairAttempts: [], plan: null,
       memoryReceipt: null, branches: [], evidenceBoard: null, boardFinalized: false, champion: null,
@@ -4056,6 +4507,7 @@ async function runCoordinator(task, baseline, report, log, limits, policyImprove
     await log.event(tree.id, { type: "tree_start", treeId: tree.id });
     await log.save();
     const plan = await planTree(task, baseline, report, log, tree, previousTrees);
+    assertRunActive("branch creation");
     tree.branches = plan.assignments.map((assignment, index) => ({
       id: BRANCH_IDS[index], treeId: tree.id, assignment, status: "ACTIVE", startedAt: null, finishedAt: null,
       workerId: report.runId + "/" + tree.id + "/" + BRANCH_IDS[index],
@@ -4087,6 +4539,7 @@ async function runCoordinator(task, baseline, report, log, limits, policyImprove
         branch.finishedAt ||= new Date().toISOString();
       }
     }
+    assertRunActive("tree finalization");
     if (tree.branches.some(branch => !["SOLVED", "DEAD_END", "STAGNATED", "FAILED", "INTERRUPTED"].includes(branch.status))) {
       throw new Error(tree.id + " has a nonterminal branch after all branch loops resolved");
     }
@@ -4167,6 +4620,27 @@ function collectAttempts(value, collected = []) {
   return collected;
 }
 
+function toolLifecycleIsComplete(executions, expectedCount) {
+  if (!Array.isArray(executions) || !Number.isSafeInteger(expectedCount) || expectedCount < 0
+    || executions.length !== expectedCount) return false;
+  const seen = new Set();
+  for (const execution of executions) {
+    if (!execution || typeof execution !== "object" || Array.isArray(execution)) return false;
+    const id = execution?.startToolCallId;
+    const name = execution?.startToolName;
+    if (typeof id !== "string" || !id.trim() || typeof name !== "string" || !name.trim()
+      || execution.endToolCallId !== id || execution.endToolName !== name
+      || !["COMPLETED", "FAILED"].includes(execution.outcome) || seen.has(id)) return false;
+    seen.add(id);
+  }
+  return true;
+}
+
+function attemptHasCompleteToolTelemetry(attempt) {
+  return attempt?.toolTelemetryComplete === true
+    && toolLifecycleIsComplete(attempt.toolExecutions, attempt.toolCalls);
+}
+
 function summarizeUsage(report) {
   const discoveryAttempts = collectAttempts(report.trees), evaluationAttempts = collectAttempts(report.policyEvaluations);
   const proposalAttempts = collectAttempts(report.policyProposals);
@@ -4179,6 +4653,13 @@ function summarizeUsage(report) {
   const subtotal = Object.fromEntries(tokenFields.map(field => [field, coverageKnown && attempts.length > 0
     && attempts.every(attempt => Number.isSafeInteger(attempt.usage?.tokens?.[field]))
     ? attempts.reduce((sum, attempt) => sum + attempt.usage.tokens[field], 0) : null]));
+  const knownSdkSubtotals = Object.fromEntries(tokenFields.map(field => {
+    const values = attempts.map(attempt => attempt.usage?.tokens?.[field]);
+    const known = values.filter(value => Number.isSafeInteger(value) && value >= 0);
+    const total = known.reduce((sum, value) => sum + value, 0);
+    return [field, { knownTokens: Number.isSafeInteger(total) ? total : null,
+      knownAttemptCount: known.length, unknownAttemptCount: values.length - known.length }];
+  }));
   const measuredSubtotal = attempts.reduce((sum, attempt) => {
     const tokens = attempt.usage?.tokens;
     const subtotal = Number.isSafeInteger(tokens?.measuredSubtotal) ? tokens.measuredSubtotal : tokens?.total;
@@ -4186,23 +4667,30 @@ function summarizeUsage(report) {
   }, 0);
   const costs = attempts.map(attempt => attempt.usage?.costUsd);
   const costsComplete = coverageKnown && attempts.length > 0 && costs.every(value => Number.isFinite(value) && value > 0);
+  const knownToolCallCounts = attempts.filter(attempt => Number.isSafeInteger(attempt.toolCalls) && attempt.toolCalls >= 0)
+    .map(attempt => attempt.toolCalls);
+  const toolCallsKnownSubtotal = knownToolCallCounts.reduce((sum, count) => sum + count, 0);
   const providerModels = [...new Map(attempts.filter(attempt => attempt.provider || attempt.model)
     .map(attempt => [JSON.stringify([attempt.provider, attempt.model, attempt.api]),
       { provider: attempt.provider, model: attempt.model, api: attempt.api }])).values()];
   const freeNvidiaNim = report.config.nvidiaNimFree === true && attempts.length > 0
     && attempts.every(attempt => attempt.provider === "nvidia-diffusiongemma");
   return {
+    measurementScope: "Pi SDK invocation aggregate; it does not include per-HTTP-attempt coverage or infer usage for retries",
     ...(report.policyImprovement?.enabled ? { scope: report.policyProposals ? "discovery plus policy proposals and evaluation" : "discovery plus policy evaluation",
       discoverySdkAttempts: discoveryAttempts.length, policyEvaluationSdkAttempts: coverageKnown ? evaluationAttempts.length : null,
       ...(report.policyProposals ? { policyProposalSdkAttempts: proposalAttempts.length } : {}) } : {}),
     measuredAttempts: measured.length,
     successfulAttempts: attempts.filter(attempt => attempt.status === "SUCCEEDED").length,
-    toolCalls: attempts.reduce((sum, attempt) => sum + (Number.isSafeInteger(attempt.toolCalls) ? attempt.toolCalls : 0), 0),
-    toolCallMeasurement: coverageKnown && attempts.every(attempt => Number.isSafeInteger(attempt.toolCalls)) ? "complete" : "partial or unavailable per attempt",
+    toolCalls: toolCallsKnownSubtotal,
+    toolCallsKnownSubtotal,
+    toolCallMeasurement: coverageKnown && attempts.length > 0 && attempts.every(attemptHasCompleteToolTelemetry)
+      ? "complete" : "partial or unavailable per attempt",
     tokens: { ...subtotal, total: complete ? measuredSubtotal : null, measuredSubtotal,
       completeness: complete ? "complete" : "partial or unavailable",
       reason: complete ? null : attempts.length ? "one or more Pi invocations lacked a complete, consistent token usage measurement"
         : "no Pi invocations recorded" },
+    knownSdkSubtotals,
     providerModels,
     costUsd: freeNvidiaNim ? 0 : costsComplete ? costs.reduce((sum, value) => sum + value, 0) : null,
     costSource: freeNvidiaNim ? "user-confirmed free NVIDIA NIM access" : costsComplete ? "provider pricing metadata" : null,
@@ -4458,9 +4946,10 @@ async function main() {
     console.log("View recorded state: node pi_swarm.mjs --scoreboard OUTPUT_DIR_OR_RUN_JSON [--watch]");
     console.log("Replay recorded actions: node pi_swarm.mjs --replay WORLD_JSON INPUT_JSON OUTPUT_JSON");
     console.log("Compare recorded policy outputs: node pi_swarm.mjs --compare WORLD_JSON INPUT_JSON OUTPUT_JSON");
-    console.log("Planner, workers, and verifiers use in-process Pi SDK sessions; keep Pi installed on PATH.");
+    console.log("Planner, workers, comparators, and verifiers use the installed Pi SDK in-process.");
     console.log("With NVIDIA_API_KEY in .env, the script defaults to DiffusionGemma.");
-    console.log("Other models: set PI_PROVIDER and PI_MODEL; optional PI_THINKING.");
+    console.log("Supported live provider transport: NVIDIA NIM at integrate.api.nvidia.com. Other SDK sessions are usable only when they make no native HTTP request.");
+    console.log("PI_SWARM_NIM_MAX_RUN_ATTEMPTS defaults to 200 and PI_SWARM_MAX_RUN_ELAPSED_MS to 3600000; these are offline engineering defaults, not approved live budgets.");
     console.log("Verified selection requires PI_SWARM_CHECK=/path/check.json and a local Docker image.");
     console.log('Check JSON: {"image":"python:3.11-slim","files":"./checks","command":["python","/checks/check.py"],"timeoutMs":20000}');
     console.log("Checks run in /work with /checks mounted read-only. Without checks, branches receive review only.");
@@ -4485,15 +4974,43 @@ async function main() {
   }
 
   const limits = readLimits();
+  let budget = readNimRunBudgetSettings(process.env);
+  const limiterSettings = readNimLimiterSettings(process.env);
   const startedAt = new Date().toISOString();
-  const tempRoot = await mkdtemp(path.join(tmpdir(), "pi-swarm-"));
-  const report = {
+  const inheritedStartedAt = process.env.PI_SWARM_RUN_STARTED_MONOTONIC_MS;
+  const startedAtMonotonicMs = inheritedStartedAt === undefined ? monotonicNowMs() : Number(inheritedStartedAt);
+  if (!Number.isFinite(startedAtMonotonicMs) || startedAtMonotonicMs < 0) throw new Error("Inherited run monotonic start is invalid");
+  const runId = randomUUID();
+  const parentRunId = process.env.PI_SWARM_PARENT_RUN_ID || null;
+  let lockLease;
+  let joinedLock = null;
+  if (process.env.PI_SWARM_RUN_OWNER_TOKEN || process.env.PI_SWARM_RUN_LOCK_PATH) {
+    joinedLock = await verifyNimRunLockJoin({ lockPath: process.env.PI_SWARM_RUN_LOCK_PATH,
+      ownerToken: process.env.PI_SWARM_RUN_OWNER_TOKEN });
+    const inheritedBudgetSource = process.env.PI_SWARM_RUN_BUDGET_SOURCE;
+    if (inheritedBudgetSource === "offline-engineering-defaults" || inheritedBudgetSource === "user-configured") {
+      budget = Object.freeze({ ...budget, source: inheritedBudgetSource });
+    }
+    if (!process.env.PI_SWARM_NIM_LIMITER_SOCKET) {
+      throw new Error("Inherited NIM owner lease has no shared broker socket; child model work is blocked");
+    }
+  } else {
+    const userSuffix = typeof process.getuid === "function" ? String(process.getuid()) : "local";
+    lockLease = await acquireNimRunLock({ lockPath: path.join(tmpdir(), `pi-swarm-nim-run-${userSuffix}.owner`), runId });
+  }
+  let reportLog = null;
+  const stopRunController = activateRunController({ runId, budget, startedAtMonotonicMs, parentRunId,
+    log: { event: (...args) => reportLog?.event(...args) } });
+  let tempRoot = null;
+  let ownerLockReleaseEligible = false;
+  let report;
+  try { report = {
     schemaVersion: 2,
     worldSchemaVersion: 1, explorationActionSchemaVersion: 1, explorationPolicy: explorationPolicy(limits),
     policyImprovement: { schemaVersion: 1, enabled: process.env.PI_SWARM_POLICY_IMPROVEMENT === "1" },
     policyEvaluations: [], policyUpdates: [],
     runtimeSha256: sha256(await readFile(new URL(import.meta.url))),
-    runId: randomUUID(), taskSha256: createHash("sha256").update(task).digest("hex"),
+    runId, taskSha256: createHash("sha256").update(task).digest("hex"),
     memorySchemaVersion: 1, memoryRecords: [], memoryForgetSchemaVersion: 1, memoryForgets: [], memoryRememberSchemaVersion: 1,
     status: "RUNNING",
     startedAt,
@@ -4508,7 +5025,21 @@ async function main() {
     trees: [],
     diagnosticMemory: [],
     verifiedMemory: [],
-    config: { ...limits, selectionRule: CANDIDATE_SELECTION_RULE, nvidiaNimFree: process.env.PI_SWARM_NVIDIA_NIM_FREE === "1" },
+    config: { ...limits, selectionRule: CANDIDATE_SELECTION_RULE, nvidiaNimFree: process.env.PI_SWARM_NVIDIA_NIM_FREE === "1",
+      transport: { supportedLiveProvider: "NVIDIA NIM / integrate.api.nvidia.com", policy: "all SDK native fetch must pass this controller",
+        limitScope: "one active local Pi Swarm run/process tree; not account-wide or cross-run",
+        limiterSettings, runBudget: { ...budget, startedAtMonotonicMs,
+          deadlineAtMonotonicMs: startedAtMonotonicMs + budget.maxElapsedMs },
+        tokenAndSpendCeilings: { enforced: false, tokens: null, outputTokens: null, spendUsd: null,
+          reason: "Strict token/spend enforcement is unavailable without validated provider capacity and pricing" },
+        usageSource: "Pi SDK agent_end/session stats; native NIM transport does not extract token usage",
+        sourceHashes: { runtimeSha256: sha256(await readFile(new URL(import.meta.url))),
+          limiterSha256: sha256(await readFile(new URL("./nim-http-limiter.mjs", import.meta.url))),
+          recoveryPolicySha256: sha256(await readFile(new URL("./empty-output-recovery.mjs", import.meta.url))) },
+        ownerLock: joinedLock ? { scope: "inherited-child", ownerPid: joinedLock.ownerPid }
+          : { scope: "local-top-level-per-user", ownerPid: lockLease.metadata.pid,
+            hostname: lockLease.metadata.hostname, bootId: lockLease.metadata.bootId,
+            processStartTime: lockLease.metadata.processStartTime, createdAt: lockLease.metadata.createdAt } } },
     usage: null,
     coordinator: { currentTreeId: null, maxTrees: limits.maxTrees, maxExpansions: limits.maxExpansions,
       maxStagnantExpansions: limits.maxStagnantExpansions, concurrentBranches: BRANCH_COUNT,
@@ -4517,13 +5048,32 @@ async function main() {
     champion: null,
     verifiedCandidates: [],
     error: null,
-  };
+  }; }
+  catch (error) {
+    try { stopRunController(); } catch { /* Setup failed before a run report could be created. */ }
+    if (lockLease) {
+      try { await lockLease.release(); } catch { /* Retain the lock if safe ownership cannot be proven. */ }
+    }
+    activeRun = null;
+    throw error;
+  }
+
+  activeRun.taskSha256 = report.taskSha256;
+  activeRun.lockLease = lockLease || null;
+  activeRun.lockJoin = joinedLock;
+  activeRun.limiterSettings = limiterSettings;
+  activeRun.report = report;
+  activeRun.arm = joinedLock ? (process.env.PI_SWARM_RUN_ARM_ID || null) : null;
+  activeRun.configurationSha256 = sha256(canonicalJson(report.config));
 
   let modelConfigDir = null;
   report.outputDirectory = out;
-  await mkdir(out, { recursive: true });
-  const log = recorder(out, report);
+  let log;
   try {
+    await mkdir(out, { recursive: true });
+    log = recorder(out, report);
+    reportLog = log;
+    tempRoot = await mkdtemp(path.join(tmpdir(), "pi-swarm-"));
     await log.save();
     const policyImprovement = await readPolicyImprovementConfig(task, out);
     if (policyImprovement?.objective) {
@@ -4543,12 +5093,20 @@ async function main() {
     modelConfigDir = await configureDiffusionGemma();
     report.provider = process.env.PI_PROVIDER || null;
     report.model = process.env.PI_MODEL || null;
+    report.config.transport.resolvedRoute = { configuredProvider: report.provider, configuredModel: report.model,
+      configuredThinking: process.env.PI_THINKING || null };
+    report.config.transport.guidancePolicySha256 = report.explorationPolicy.sha256;
+    report.config.transport.guidanceSourceSha256 = report.initialPlannerGuidance?.sourceSha256 || null;
+    activeRun.configurationSha256 = sha256(canonicalJson(report.config));
+    report.configurationSha256 = activeRun.configurationSha256;
     await log.save();
+    assertRunActive("baseline preparation");
     const baseline = path.join(tempRoot, "baseline");
     await copyWorkspace(workspace, baseline);
     report.baselineSha256 = await fingerprint(baseline);
     const champion = await runCoordinator(task, baseline, report, log, limits, policyImprovement);
 
+    assertRunActive("candidate publication");
     await mkdir(out, { recursive: true });
     if (champion) {
       if (await fingerprint(champion.workspace) !== champion.sha256) throw new Error("Selected artifact changed after verification");
@@ -4578,8 +5136,9 @@ async function main() {
       report.status = report.check ? "NO_VERIFIED_CHAMPION" : "STATIC_REVIEW_ONLY";
     }
   } catch (error) {
-    report.status = "FAILED";
-    report.error = error instanceof Error ? error.message : String(error);
+    const interrupted = activeRun?.cancelReason !== null && activeRun?.cancelReason !== undefined;
+    report.status = interrupted ? "INTERRUPTED" : "FAILED";
+    report.error = interrupted ? runCancellationError().message : error instanceof Error ? error.message : String(error);
     for (const evaluation of report.policyEvaluations.filter(item => item.status === "RUNNING")) {
       evaluation.status = "FAILED"; evaluation.reason = report.error; evaluation.finishedAt = new Date().toISOString();
       evaluation.elapsedMs = Date.now() - Date.parse(evaluation.startedAt);
@@ -4589,13 +5148,88 @@ async function main() {
       evaluation.sha256 = sha256(canonicalJson(JSON.parse(redact(JSON.stringify(evaluation)))));
       freezeJson(evaluation);
     }
-    report.coordinator.stopReason = report.error.includes("Trusted checks changed") ? "trusted_check_snapshot_changed"
+    report.coordinator.stopReason = interrupted ? activeRun.cancelReason === "deadline" ? "run_elapsed_time_ceiling_reached" : "run_interrupted_by_signal"
+      : report.error.includes("Trusted checks changed") ? "trusted_check_snapshot_changed"
       : (report.coordinator.stage || "setup") + "_failed";
   } finally {
+    if (activeRun && !activeRun.cancelReason && monotonicNowMs() >= activeRun.deadlineAtMonotonicMs) cancelRun("deadline");
+    if (activeRun?.cancelReason) {
+      report.status = "INTERRUPTED";
+      report.error = runCancellationError().message;
+      report.coordinator.stopReason = activeRun.cancelReason === "deadline" ? "run_elapsed_time_ceiling_reached" : "run_interrupted_by_signal";
+      report.champion = null;
+      report.verifiedCandidates = [];
+    }
     report.finishedAt = new Date().toISOString();
+    report.runExecution = { status: report.status === "INTERRUPTED" ? "INTERRUPTED" : "TERMINAL",
+      elapsedMs: Math.max(0, monotonicNowMs() - startedAtMonotonicMs),
+      maxElapsedMs: budget.maxElapsedMs, deadlineAtMonotonicMs: startedAtMonotonicMs + budget.maxElapsedMs,
+      deadlineBasis: "monotonic process clock from top-level run start; inherited unchanged by policy-evaluation children",
+      cancellationReason: activeRun?.cancelReason || null, receivedSignal: activeRun?.receivedSignal || null,
+      cancellationRequestedAtMonotonicMs: activeRun?.cancelRequestedAtMonotonicMs ?? null,
+      sdkAbort: activeRun?.cancelReason ? "abort requested; completion/side effects may remain unknown" : "not requested",
+      sdkRequestsUnresolved: activeRun?.unresolvedSdkRequests || 0,
+      childProcesses: "run() terminates owned process groups with a two-second SIGTERM grace and SIGKILL follow-up; hard wall-clock completion is not guaranteed",
+      unresolvedChildProcesses: activeRun?.unresolvedChildProcesses === true };
     report.usage = summarizeUsage(report);
     if (!report.provider && report.usage.providerModels.length === 1) report.provider = report.usage.providerModels[0].provider;
     if (!report.model && report.usage.providerModels.length === 1) report.model = report.usage.providerModels[0].model;
+    try {
+      if (nimHttpLimiterInstallation) {
+        report.config.transport.controller = { socketAvailable: nimHttpLimiterInstallation.socketAvailable,
+          socketUnavailableCode: nimHttpLimiterInstallation.socketUnavailableCode,
+          childJoinSupport: nimHttpLimiterInstallation.socketAvailable ? "available" : "blocked" };
+        report.nimHttpTransport = await nimHttpLimiterInstallation.limiter.reconcile();
+      } else {
+        report.nimHttpTransport = { status: "NOT_INSTALLED", attempts: [], reservations: [],
+          reason: "No SDK session initialized the NIM transport controller" };
+      }
+      if (log) await log.event("run", { type: "nim_http_reconciliation", status: report.nimHttpTransport.status,
+        attemptCount: report.nimHttpTransport.attempts?.length || 0,
+        possibleSubmissionCount: report.nimHttpTransport.possibleAttempts?.length || 0,
+        unresolvedAttemptCount: (report.nimHttpTransport.attempts || []).filter(item => item.outcome === "OUTCOME_UNKNOWN").length,
+        reservationCount: report.nimHttpTransport.activeReservations?.length || 0 });
+    } catch (error) {
+      report.nimHttpTransport = { status: "RECONCILIATION_UNAVAILABLE", attempts: null, reservations: null,
+        reasonCode: /^[A-Z0-9_]{2,40}$/.test(error?.code || "") ? error.code : "UNKNOWN" };
+    }
+    const transportAttempts = Array.isArray(report.nimHttpTransport.attempts) ? report.nimHttpTransport.attempts : [];
+    report.usage.physicalAttemptAccounting = {
+      scope: "physical native HTTP attempts, including each 429 retry",
+      nativeHttpAttemptsObserved: Array.isArray(report.nimHttpTransport.attempts) ? transportAttempts.length : null,
+      nativeHttpAttemptSubmissionsPossible: Array.isArray(report.nimHttpTransport.possibleAttempts)
+        ? report.nimHttpTransport.possibleAttempts.length : null,
+      nativeHttpAttemptCharges: report.nimHttpTransport.counts?.chargedHttpAttempts ?? null,
+      nativeHttpAttemptsAcknowledged: report.nimHttpTransport.counts?.actualAcknowledgedHttpAttempts
+        ?? (Array.isArray(report.nimHttpTransport.attempts) ? transportAttempts.length : null),
+      nativeHttpRetriesObserved: Array.isArray(report.nimHttpTransport.attempts)
+        ? transportAttempts.filter(attempt => typeof attempt.retryOfHttpAttemptId === "string").length : null,
+      sdkMeasuredInputTokens: report.usage.tokens.input,
+      sdkMeasuredOutputTokens: report.usage.tokens.output,
+      sdkMeasuredTotalTokens: report.usage.tokens.total,
+      sdkReportedCostUsd: report.usage.costUsd,
+      nativeAttemptInclusiveInputTokens: null,
+      nativeAttemptInclusiveOutputTokens: null,
+      nativeAttemptInclusiveTotalTokens: null,
+      nativeAttemptInclusiveSpendUsd: null,
+      completeness: "UNKNOWN",
+      reason: "Pi SDK usage rows are invocation aggregates and the native transport cannot attribute token usage or validated pricing to every physical HTTP attempt, including retries",
+      freeNimAssumption: report.usage.costSource === "user-confirmed free NVIDIA NIM access"
+        ? "user-confirmed $0 billing assumption applies to billing, but does not make native-attempt token coverage complete" : null,
+    };
+    const transportSnapshot = report.nimHttpTransport.snapshot;
+    const transportNeverInstalled = report.nimHttpTransport.status === "NOT_INSTALLED";
+    const transportSettled = transportNeverInstalled || (transportSnapshot
+      && transportSnapshot.inflight === 0
+      && (report.nimHttpTransport.activeReservations || report.nimHttpTransport.reservations || []).length === 0
+      && report.nimHttpTransport.status !== "RECONCILIATION_UNAVAILABLE");
+    const localWorkSettled = activeRun?.unresolvedSdkRequests === 0 && activeRun?.unresolvedChildProcesses !== true;
+    ownerLockReleaseEligible = !lockLease || (!!transportSettled && localWorkSettled);
+    report.runExecution.ownerLockRelease = lockLease
+      ? { decision: ownerLockReleaseEligible ? "SAFE_AFTER_FINAL_REPORT" : "RETAIN_UNTIL_PROCESS_DEATH",
+        reason: ownerLockReleaseEligible ? "transport reconciliation has no active reservations or inflight native requests"
+          : "transport or child work remains unresolved; the live owner lock must not be released" }
+      : { decision: "INHERITED_OWNER_CONTROLS_RELEASE", ownerPid: joinedLock?.ownerPid || null };
     await mkdir(out, { recursive: true });
     if (report.status !== "VERIFIED_CANDIDATE") {
       await rm(path.join(out, "champion"), { recursive: true, force: true });
@@ -4605,7 +5239,7 @@ async function main() {
       await rm(path.join(out, "verified"), { recursive: true, force: true });
     }
     try {
-      await log.save();
+      if (log) await log.save();
     } catch (error) {
       // Final persistence is part of publication; never leave successful exports
       // behind when the report cannot record their authority.
@@ -4623,9 +5257,23 @@ async function main() {
       throw error;
     } finally {
       try {
-        await rm(tempRoot, { recursive: true, force: true });
+        try {
+          if (tempRoot) await rm(tempRoot, { recursive: true, force: true });
+        } finally {
+          if (modelConfigDir) await rm(modelConfigDir, { recursive: true, force: true });
+        }
       } finally {
-        if (modelConfigDir) await rm(modelConfigDir, { recursive: true, force: true });
+        try { await nimHttpLimiterInstallation?.close(); } catch { /* Run shutdown must still complete. */ }
+        nimHttpLimiterInstallation = null;
+        nimHttpLimiterInstallPromise = null;
+        try { stopRunController(); } catch { /* Signal handlers are process-local cleanup. */ }
+        if (lockLease && ownerLockReleaseEligible) {
+          try { await lockLease.release(); }
+          catch (error) { console.error("Could not safely release local NIM owner lock: " + (error?.code || "UNKNOWN")); }
+        } else if (lockLease) {
+          console.error("Retaining local NIM owner lock because transport or child work remains unresolved");
+        }
+        activeRun = null;
       }
     }
   }

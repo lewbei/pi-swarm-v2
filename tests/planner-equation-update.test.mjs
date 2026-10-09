@@ -63,6 +63,21 @@ test("P1: equation score earns next-tree planner guidance through fresh source-b
     assert.equal(report.trees[0].champion, null);
     assert.ok(report.trees[1].branches.every(branch => branch.revisions[0].checks.status === "PASS"
       && branch.revisions[0].verdict.decision === "ACCEPT"));
+    for (const arm of Object.values(evaluation.pairs[0].arms)) {
+      const physical = arm.usage.physicalAttemptAccounting;
+      assert.equal(physical.completeness, "UNKNOWN");
+      assert.equal(physical.sdkMeasuredInputTokens, arm.usage.tokens.input);
+      assert.equal(physical.sdkMeasuredOutputTokens, arm.usage.tokens.output);
+      assert.equal(physical.sdkMeasuredTotalTokens, arm.usage.tokens.total);
+      assert.equal(physical.sdkReportedCostUsd, arm.usage.costUsd);
+      assert.equal(physical.nativeAttemptInclusiveInputTokens, null);
+      assert.equal(physical.nativeAttemptInclusiveOutputTokens, null);
+      assert.equal(physical.nativeAttemptInclusiveTotalTokens, null);
+      assert.equal(physical.nativeAttemptInclusiveSpendUsd, null);
+      const invocationUsage = { ...arm.usage };
+      delete invocationUsage.physicalAttemptAccounting;
+      assert.deepEqual(invocationUsage, JSON.parse(arm.plannerWorldEvidence).payload.usage);
+    }
     const shared = report.trees[1].plan.assignments.map(({ branch, ...assignment }) => assignment);
     assert.ok(shared.every(assignment => JSON.stringify(assignment) === JSON.stringify(shared[0])));
     assert.equal(report.usage.measuredAttempts, 55, "offline budget replays add no SDK attempts");

@@ -113,7 +113,13 @@ for (const number of [1, 2]) {
     assert.deepEqual(schema.properties.tags, tagSchema);
     const frozenHash = (await readFile(path.join(evidenceRoot, "runtime.sha256"), "utf8")).trim().split(/\s+/)[0];
     assert.equal(digest(await readFile(path.join(evidenceRoot, "runtime.source.txt"))), frozenHash);
-    assert.equal(digest(await readFile(path.join(root, "pi_swarm.mjs"))), frozenHash);
+    const historicalManifest = JSON.parse(await readFile(path.join(evidenceRoot, "final-manifest.json"), "utf8"));
+    assert.equal(historicalManifest["pi_swarm.mjs"].before, frozenHash);
+    assert.equal(historicalManifest["pi_swarm.mjs"].after, frozenHash,
+      "The archived retry receipt remains bound to its original runtime source");
+    const currentRuntimeHash = digest(await readFile(path.join(root, "pi_swarm.mjs")));
+    assert.notEqual(currentRuntimeHash, frozenHash,
+      "Historical retry evidence and the current engineering runtime are separate source identities");
   });
 
   test(`retry ${number} has no tagged lifecycle and cannot borrow its independent B champion's acceptance`, async () => {

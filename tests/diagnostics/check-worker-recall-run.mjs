@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { relocateHistoricalReportForTest } from "../helpers/historical-paths.mjs";
 
 const digest = value => createHash("sha256").update(value).digest("hex");
 const terminalStatuses = ["SOLVED", "STAGNATED", "FAILED", "INTERRUPTED", "DEAD_END"];
@@ -75,7 +76,7 @@ function parseRecallText(text) {
 
 export async function inspectWorkerRecallRun(evidenceDir, sourceDir = path.dirname(evidenceDir)) {
   const runDir = path.join(evidenceDir, "run"), traceDir = path.join(evidenceDir, "trace");
-  const report = JSON.parse(await readFile(path.join(runDir, "run.json"), "utf8"));
+  const report = relocateHistoricalReportForTest(JSON.parse(await readFile(path.join(runDir, "run.json"), "utf8")));
   const events = (await readFile(path.join(runDir, "events.jsonl"), "utf8")).trim().split(/\r?\n/).map(JSON.parse);
   const traces = await Promise.all((await readdir(traceDir)).filter(name => name.endsWith(".json"))
     .map(async name => JSON.parse(await readFile(path.join(traceDir, name), "utf8"))));

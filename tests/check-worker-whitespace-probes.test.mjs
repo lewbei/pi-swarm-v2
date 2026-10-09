@@ -2,11 +2,13 @@
 // responses carry no SDK/native authority; no completed whitespace lifecycle.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { lstat, readFile, readdir } from "node:fs/promises";
+import { lstat, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { expectedAuthoredTags, expectedContent, inspectWorkerTagsRun } from "./diagnostics/check-worker-tags-run.mjs";
+import { copyHistoricalArtifactForTest, resolveHistoricalArtifactPath } from "./helpers/historical-paths.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const evidenceDir = path.join(root, "reports/2026-10-05-extraction-part-10");
@@ -179,8 +181,8 @@ test("the full failed whitespace branch has no recall, forget, repair or verifie
   assert.equal(revision.workspaceContinuityVerified, true);
   assert.equal(revision.artifactSha256, branch.revisions[0].artifactSha256);
   assert.equal(revision.artifactSha256, revision.parentArtifactSha256);
-  assert.equal(await readFile(path.join(revision.workspace, "solution.py"), "utf8"),
-    await readFile(path.join(branch.revisions[0].workspace, "solution.py"), "utf8"));
+  assert.equal(await readFile(path.join(resolveHistoricalArtifactPath(revision.workspace), "solution.py"), "utf8"),
+    await readFile(path.join(resolveHistoricalArtifactPath(branch.revisions[0].workspace), "solution.py"), "utf8"));
   assert.ok(report.verifiedMemory.every(record => record.source.branchId !== "A"));
   assert.ok(!report.memoryRecords.some(record => record.trust === "verified"
     && (record.provenance.branchId === "A" || record.provenance.sourceMemoryId === note.id)));
@@ -265,12 +267,20 @@ test("separate C1 acceptance waits for all terminal branches and binds unchanged
   assert.deepEqual(replay.hashesBefore, replay.hashesAfter);
   assert.equal(replay.hashesAfter.champion, report.champion.sha256);
   assert.equal(replay.hashesAfter.checks, report.check.sha256);
-  assert.equal(await fingerprint(path.join(directory, "run/champion")), report.champion.sha256);
-  assert.equal(await fingerprint(path.join(directory, "run/checks")), report.check.sha256);
+  const temporary = await mkdtemp(path.join(os.tmpdir(), "pi-whitespace-probe-mode-copy-"));
+  try {
+    const champion = await copyHistoricalArtifactForTest(path.join(directory, "run/champion"),
+      path.join(temporary, "champion"));
+    const checks = await copyHistoricalArtifactForTest(path.join(directory, "run/checks"),
+      path.join(temporary, "checks"));
+    assert.equal(await fingerprint(champion), report.champion.sha256);
+    assert.equal(await fingerprint(checks), report.check.sha256);
+  } finally { await rm(temporary, { recursive: true, force: true }); }
   assert.equal(replay.argv[replay.argv.indexOf("--network") + 1], "none");
   assert.ok(replay.argv.includes("--read-only"));
   const sourceHash = (await readFile(path.join(evidenceDir, "runtime.sha256"), "utf8")).trim().split(/\s+/)[0];
   assert.equal(digest(await readFile(path.join(evidenceDir, "runtime.source.txt"))), sourceHash);
-  assert.equal(digest(await readFile(path.join(root, "pi_swarm.mjs"))), sourceHash);
   assert.equal(replay.runtimeSha256, sourceHash);
+  assert.notEqual(digest(await readFile(path.join(root, "pi_swarm.mjs"))), sourceHash,
+    "the historical whitespace receipt and current engineering runtime are separate source identities");
 });

@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE;
 if (!sdkEntry) throw new Error("Set PI_SWARM_REAL_SDK_MODULE to the actual installed SDK.");
 
-async function run(mode) {
+async function run(mode, expectedAttempts = 2) {
   const evidenceRoot = process.env.PI_SWARM_USAGE_EVIDENCE_ROOT;
   const directory = evidenceRoot ? path.join(path.resolve(evidenceRoot), mode)
     : await mkdtemp(path.join(os.tmpdir(), "pi-usage-provenance-"));
@@ -33,7 +33,7 @@ async function run(mode) {
     delete env.PI_SWARM_MAX_ROUNDS;
     delete env.PI_THINKING;
     const child = spawn(process.execPath, [path.join(root, "pi_swarm.mjs"), workspace, output, "Inspect task.md."],
-      { env, cwd: root });
+      { env, cwd: directory });
     let consoleText = "";
     child.stdout.on("data", chunk => consoleText += chunk);
     child.stderr.on("data", chunk => consoleText += chunk);
@@ -49,7 +49,7 @@ async function run(mode) {
     assert.equal(report.trees.length, 1);
     assert.equal(report.trees[0].branches.length, 0, "no worker or Docker path is needed");
     const attempts = [...report.trees[0].plannerAttempts, ...report.trees[0].plannerRepairAttempts];
-    assert.equal(attempts.length, 2, "existing empty retry or plan-format repair remains bounded");
+    assert.equal(attempts.length, expectedAttempts, "existing empty retry or plan-format repair remains bounded");
     assert.ok(receipts.filter(item => item.type === "fetch").every(item => item.hostname === "offline.invalid"));
     return { report, receipts, attempts };
   } finally {
@@ -106,15 +106,21 @@ test("real SDK positive usage survives empty response recovery", async () => {
 });
 
 test("real SDK mixed native read and unmeasured error preserves partial subtotals", async () => {
-  const result = await run("mixed-read-rate-limit");
-  assert.equal(fetches(result).length, 4);
+  const result = await run("mixed-read-rate-limit", 1);
+  assert.equal(fetches(result).length, 2);
   const reads = result.receipts.filter(item => item.type === "tool_end");
-  assert.equal(reads.length, 2);
+  assert.equal(reads.length, 1);
   assert.ok(reads.every(item => item.toolName === "read" && item.isError === false));
-  assert.equal(result.report.usage.toolCalls, 2);
+  assert.equal(result.report.usage.toolCalls, 1);
+  assert.equal(result.report.usage.toolCallsKnownSubtotal, 1);
+  assert.equal(result.report.usage.toolCallMeasurement, "partial or unavailable per attempt");
   assertUnknown(result);
-  assert.ok(result.attempts.every(attempt => attempt.usage.tokens.measuredSubtotal === 15));
-  assert.equal(result.report.usage.tokens.measuredSubtotal, 30, "all known partial usage must remain counted");
+  assert.equal(result.attempts.length, 1, "do not submit a second planner invocation after an observed tool start with incomplete telemetry");
+  assert.equal(result.attempts[0].usage.tokens.measuredSubtotal, 15);
+  assert.equal(result.attempts[0].emptyOutputRecovery?.decision, "STOP_UNRESOLVED");
+  assert.equal(result.attempts[0].emptyOutputRecovery?.reason, "tool_execution_telemetry_incomplete");
+  assert.equal(result.attempts[0].emptyOutputRecovery?.telemetryComplete, false);
+  assert.equal(result.report.usage.tokens.measuredSubtotal, 15, "all known partial usage must remain counted");
 });
 
 test("real SDK positive usage survives error completion", async () => {

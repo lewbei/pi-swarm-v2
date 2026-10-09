@@ -4,10 +4,11 @@ import { createHash } from "node:crypto";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { relocateHistoricalReportForTest } from "../helpers/historical-paths.mjs";
 
 const root = path.resolve(process.argv[2] || ".");
 const runRoot = path.join(root, "run");
-const report = JSON.parse(await readFile(path.join(runRoot, "run.json"), "utf8"));
+const report = relocateHistoricalReportForTest(JSON.parse(await readFile(path.join(runRoot, "run.json"), "utf8")));
 const traces = await Promise.all((await readdir(path.join(root, "trace"))).filter(name => name.endsWith(".json"))
   .map(async name => JSON.parse(await readFile(path.join(root, "trace", name), "utf8"))));
 const events = (await readFile(path.join(runRoot, "events.jsonl"), "utf8")).trim().split(/\r?\n/).map(JSON.parse);

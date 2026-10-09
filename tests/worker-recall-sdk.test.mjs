@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { copyHistoricalArtifactForTest, relocateHistoricalReportForTest,
+  resolveHistoricalArtifactPath } from "./helpers/historical-paths.mjs";
 import * as swarm from "../pi_swarm.mjs";
 
 // Native provider tool replay through the installed Pi SDK. fetch is replaced;
@@ -25,8 +27,9 @@ function response(delta, finishReason) {
 }
 
 async function continuingWorker() {
-  const report = JSON.parse(await readFile(path.join(root,
-    "reports/2026-10-04-extraction-part-3/live/run/run.json"), "utf8"));
+  const report = relocateHistoricalReportForTest(JSON.parse(await readFile(path.join(root,
+    "reports/2026-10-04-extraction-part-3/live/run/run.json"), "utf8")));
+  report.check.files = resolveHistoricalArtifactPath(report.check.files);
   const tree = report.trees.find(item => item.id === "T3");
   const branch = tree.branches.find(item => item.id === "A");
   const parent = branch.revisions.at(-1);
@@ -34,7 +37,7 @@ async function continuingWorker() {
     id: "A2", uid: "T3/A2", treeId: tree.id, branchId: branch.id, revisionIndex: 2,
     parentRevisionId: parent.id, parentRevisionUid: parent.uid,
     parentArtifactSha256: parent.artifactSha256,
-    workspace: parent.workspace, workspaceContinuityVerified: true,
+    workspace: resolveHistoricalArtifactPath(parent.workspace), workspaceContinuityVerified: true,
     startedAt: "2026-10-05T00:00:00.000Z", finishedAt: null,
     workerStatus: "RUNNING", workerSummary: null, workerAttempts: [],
     artifactSha256: null, checks: null, status: "UNKNOWN", memoryRecalls: [],
@@ -56,21 +59,27 @@ async function continuingWorker() {
 async function replay(params) {
   assert.equal(typeof swarm.createWorkerMemoryRecallTool, "function",
     "the single runtime must expose its native controller-bound recall tool factory");
-  const fixture = await continuingWorker();
-  const ledgerBefore = JSON.stringify(fixture.report.memoryRecords);
-  const events = [];
-  let saves = 0;
-  const tool = swarm.createWorkerMemoryRecallTool({ ...fixture,
-    log: { event: async (label, event) => { events.push({ label, ...event }); },
-      save: async () => { saves++; } } });
-  let executions = 0;
-  const instrumentedTool = { ...tool, execute: async (...args) => {
-    executions++;
-    return tool.execute(...args);
-  } };
   const sessionRoot = await mkdtemp(path.join(os.tmpdir(), "pi-worker-recall-sdk-"));
   let session;
   try {
+    const fixture = await continuingWorker();
+    fixture.report.check.files = await copyHistoricalArtifactForTest(fixture.report.check.files,
+      path.join(sessionRoot, "checks"));
+    const sourceRevision = fixture.branch.revisions.at(-2);
+    sourceRevision.workspace = await copyHistoricalArtifactForTest(sourceRevision.workspace,
+      path.join(sessionRoot, "source-workspace"));
+    fixture.revision.workspace = sourceRevision.workspace;
+    const ledgerBefore = JSON.stringify(fixture.report.memoryRecords);
+    const events = [];
+    let saves = 0;
+    const tool = swarm.createWorkerMemoryRecallTool({ ...fixture,
+      log: { event: async (label, event) => { events.push({ label, ...event }); },
+        save: async () => { saves++; } } });
+    let executions = 0;
+    const instrumentedTool = { ...tool, execute: async (...args) => {
+      executions++;
+      return tool.execute(...args);
+    } };
     const modelsPath = path.join(sessionRoot, "models.json");
     await writeFile(modelsPath, JSON.stringify({ providers: { replay: {
       baseUrl: "https://offline.invalid/v1", api: "openai-completions", apiKey: "offline-fixture",

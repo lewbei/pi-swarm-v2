@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFile, readdir } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { inspectWorkerRememberRun } from "./diagnostics/check-worker-remember-run.mjs";
 import { inspectWorkerTagsRun } from "./diagnostics/check-worker-tags-run.mjs";
+import { copyHistoricalRunForTest } from "./helpers/historical-paths.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const expectedTags = ["Part8TagOnlyProbe", " boundary label "];
@@ -19,9 +21,17 @@ const unsignedHash = record => { const { recordSha256, ...unsigned } = record; r
 const textContent = value => typeof value.content === "string" ? value.content
   : (value.content || []).map(item => item.text || "").join("");
 
+async function withModeRestoredRun(directory, inspect) {
+  const temporary = await mkdtemp(path.join(os.tmpdir(), "pi-tags-run-mode-copy-"));
+  try {
+    const copy = await copyHistoricalRunForTest(directory, path.join(temporary, "evidence"));
+    return await inspect(copy);
+  } finally { await rm(temporary, { recursive: true, force: true }); }
+}
+
 test("an explicitly requested authored-tag gate rejects the historical untagged positive fixture", async () => {
-  await assert.rejects(inspectWorkerRememberRun(path.join(historicalSource, "live-preflight"), historicalSource, expectedTags),
-    /Expected values to be strictly deep-equal/);
+  await withModeRestoredRun(path.join(historicalSource, "live-preflight"), copy =>
+    assert.rejects(inspectWorkerRememberRun(copy, historicalSource, expectedTags), /Expected values to be strictly deep-equal/));
 });
 
 test("the retained failed Part8 authoring shows a model tag mismatch with matching native controller evidence", async () => {
@@ -92,5 +102,6 @@ test("the retained failed Part8 authoring shows a model tag mismatch with matchi
 });
 
 test("the full tagged inspector rejects the retained incomplete Part8 diagnostic", async () => {
-  await assert.rejects(inspectWorkerTagsRun(liveDir, sourceDir), /Expected values to be strictly equal/);
+  await withModeRestoredRun(liveDir, copy =>
+    assert.rejects(inspectWorkerTagsRun(copy, sourceDir), /Expected values to be strictly equal/));
 });

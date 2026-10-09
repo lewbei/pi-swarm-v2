@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { resolveHistoricalArtifactPath } from "./helpers/historical-paths.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const api = await import(pathToFileURL(path.join(root, "pi_swarm.mjs")));
@@ -142,7 +143,7 @@ test("E1: mean of finite world objectives does not overflow through an intermedi
 async function loadPool(file) {
   const pool = JSON.parse(await readFile(file, "utf8"));
   return { ...pool, worlds: pool.worlds.map(entry => {
-    const source = path.resolve(path.dirname(file), entry.file);
+    const source = resolveHistoricalArtifactPath(path.resolve(path.dirname(file), entry.file));
     return { ...entry, file: source, receipt: { ...entry.receipt, path: source } };
   }) };
 }

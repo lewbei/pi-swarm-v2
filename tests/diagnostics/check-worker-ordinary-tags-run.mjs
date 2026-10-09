@@ -17,7 +17,10 @@ export async function inspectWorkerOrdinaryTagsRun(evidenceDir, sourceDir = path
   const report = JSON.parse(await readFile(path.join(evidenceDir, "run/run.json"), "utf8"));
   const canaryMemoryId = report.runId + "/T1/A2/remember/1";
   const result = await inspectWorkerRememberRun(evidenceDir, sourceDir, expectedAuthoredTags, canaryMemoryId);
-  assert.equal(result.sourceCurrentlyMatches, true, "Part 9 uses the unchanged frozen runtime source");
+  const frozenRuntimeHash = (await readFile(path.join(sourceDir, "runtime.sha256"), "utf8")).trim().split(/\s+/)[0];
+  assert.equal(result.sourceSha256, frozenRuntimeHash, "Part 9 remains bound to its archived runtime source");
+  assert.equal(result.sourceCurrentlyMatches, false,
+    "The current engineering runtime is a different source identity from the immutable Part 9 receipt");
   const traces = await Promise.all((await readdir(path.join(evidenceDir, "trace"))).filter(name => name.endsWith(".json"))
     .map(async name => JSON.parse(await readFile(path.join(evidenceDir, "trace", name), "utf8"))));
   assert.ok(!normalize(expectedContent).includes(normalize(expectedQuery)), "The tag-only token is absent from the normalized body");

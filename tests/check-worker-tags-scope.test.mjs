@@ -1,15 +1,26 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { inspectWorkerRememberRun } from "./diagnostics/check-worker-remember-run.mjs";
+import { copyHistoricalRunForTest } from "./helpers/historical-paths.mjs";
+import { HISTORICAL_CHECKOUT_ROOT, resolveHistoricalArtifactPath } from "./helpers/historical-paths.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sourceDir = path.join(root, "reports/2026-10-05-extraction-part-6");
 const original = path.join(sourceDir, "live-preflight");
+
+test("historical artifact paths relocate only from the exact archived checkout root", () => {
+  const archived = path.join(HISTORICAL_CHECKOUT_ROOT,
+    "reports/2026-10-05-extraction-part-6/live-preflight/run/run.json");
+  assert.equal(resolveHistoricalArtifactPath(archived), path.join(root,
+    "reports/2026-10-05-extraction-part-6/live-preflight/run/run.json"));
+  assert.equal(resolveHistoricalArtifactPath("/var/tmp/unrelated-fixture/run.json"),
+    "/var/tmp/unrelated-fixture/run.json");
+});
 const digest = value => createHash("sha256").update(value).digest("hex");
 const hashRecord = record => { const { recordSha256, ...unsigned } = record; return digest(JSON.stringify(unsigned)); };
 const tagSchema = { type: "array", maxItems: 16, uniqueItems: true,
@@ -21,7 +32,7 @@ async function withUnrelatedNote(check, mutate = () => {}) {
   const temporary = await mkdtemp(path.join(os.tmpdir(), "pi-tags-scope-unit-"));
   try {
     const copy = path.join(temporary, "synthetic-unit-evidence");
-    await cp(original, copy, { recursive: true });
+    await copyHistoricalRunForTest(original, copy);
     const report = JSON.parse(await readFile(path.join(copy, "run/run.json"), "utf8"));
     const events = (await readFile(path.join(copy, "run/events.jsonl"), "utf8")).trim().split(/\r?\n/).map(JSON.parse);
     const names = await readdir(path.join(copy, "trace"));

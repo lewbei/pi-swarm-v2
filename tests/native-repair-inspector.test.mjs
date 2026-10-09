@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { inspectWorkerOrdinaryTagsRun } from './diagnostics/check-worker-ordinary-tags-run.mjs';
+import { copyHistoricalRunForTest } from './helpers/historical-paths.mjs';
 
 // The actual failed edit followed by actual SDK recovery, never fabricated input.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,16 +28,20 @@ test('actual rejected edit missing path cannot crash inspection of the later ver
   assert.ok(trace.events.some(event => event.type === 'tool_execution_start' && event.toolName === 'edit'
     && event.args.path === 'solution.py'));
   assert.ok(trace.events.some(event => event.type === 'tool_execution_end' && event.toolName === 'edit' && !event.isError));
-  const result = await inspectWorkerOrdinaryTagsRun(evidence, source);
-  assert.equal(result.acceptance, 'PASS');
-  assert.equal(result.championReplayVerified, true);
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'native-repair-inspector-mode-copy-'));
+  try {
+    const copy = await copyHistoricalRunForTest(evidence, path.join(temporary, 'evidence'));
+    const result = await inspectWorkerOrdinaryTagsRun(copy, source);
+    assert.equal(result.acceptance, 'PASS');
+    assert.equal(result.championReplayVerified, true);
+  } finally { await rm(temporary, { recursive: true, force: true }); }
 });
 
 test('rejected malformed edits alone cannot replace successful native repair evidence', async () => {
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'native-repair-inspector-'));
   try {
     const copy = path.join(temporary, 'evidence');
-    await cp(evidence, copy, { recursive: true });
+    await copyHistoricalRunForTest(evidence, copy);
     const { name, value: trace } = await loadTrace(copy);
     let removed = 0;
     for (const request of trace.requests) for (const chunk of request.chunks) for (const choice of chunk.choices || []) {

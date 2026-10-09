@@ -5,23 +5,24 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
+import { copyHistoricalArtifactForTest, relocateHistoricalReportForTest } from "./helpers/historical-paths.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 
 // Clone saved, actually checked source evidence; mutations never touch its files.
 async function activeFixture(branchId = "A") {
-  const report = JSON.parse(await readFile(path.join(root,
-    "reports/2026-10-05-extraction-part-4/baseline-run/run.json"), "utf8"));
+  const report = relocateHistoricalReportForTest(JSON.parse(await readFile(path.join(root,
+    "reports/2026-10-05-extraction-part-4/baseline-run/run.json"), "utf8")));
   const temp = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-worker-recall-source-test-"));
   const module = await import("../pi_swarm.mjs");
-  await cp(report.check.files, path.join(temp, "checks"), { recursive: true });
+  await copyHistoricalArtifactForTest(report.check.files, path.join(temp, "checks"));
   report.check.files = path.join(temp, "checks");
   const tree = report.trees[0];
   const branch = tree.branches.find(item => item.id === branchId);
   for (const previous of branch.revisions) {
     const copied = path.join(temp, previous.id);
-    await cp(previous.workspace, copied, { recursive: true });
+    await copyHistoricalArtifactForTest(previous.workspace, copied);
     previous.workspace = copied;
   }
   const parent = branch.revisions.at(-1);

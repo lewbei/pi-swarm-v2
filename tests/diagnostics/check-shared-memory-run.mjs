@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { relocateHistoricalReportForTest } from "../helpers/historical-paths.mjs";
 
 const digest = value => createHash("sha256").update(value).digest("hex");
 const branches = ["A", "B", "C", "D"];
@@ -128,7 +129,7 @@ function assertEligible(report, tree, branch, revision) {
 }
 
 export async function inspectSharedMemoryRun(runDir, traceDir, evidenceDir = path.dirname(runDir)) {
-  const report = JSON.parse(await readFile(path.join(runDir, "run.json"), "utf8"));
+  const report = relocateHistoricalReportForTest(JSON.parse(await readFile(path.join(runDir, "run.json"), "utf8")));
   const events = (await readFile(path.join(runDir, "events.jsonl"), "utf8")).trim().split(/\r?\n/).map(JSON.parse);
   const traces = await Promise.all((await readdir(traceDir)).filter(name => name.endsWith(".json"))
     .map(async name => JSON.parse(await readFile(path.join(traceDir, name), "utf8"))));

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { expectedAuthoredTags, expectedContent, expectedQuery,
   inspectWorkerOrdinaryTagsRun } from "./diagnostics/check-worker-ordinary-tags-run.mjs";
+import { copyHistoricalRunForTest } from "./helpers/historical-paths.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const positiveDir = path.resolve(process.env.PI_SWARM_ORDINARY_TAGS_EVIDENCE_DIR
@@ -17,6 +18,14 @@ const digest = value => createHash("sha256").update(value).digest("hex");
 const unsignedHash = record => { const { recordSha256, ...unsigned } = record; return digest(JSON.stringify(unsigned)); };
 const textContent = message => typeof message.content === "string" ? message.content
   : (message.content || []).map(item => item.text || "").join("");
+
+async function inspectModeRestoredRun(directory, sourceDir) {
+  const temporary = await mkdtemp(path.join(os.tmpdir(), "pi-ordinary-tags-mode-copy-"));
+  try {
+    const copy = await copyHistoricalRunForTest(directory, path.join(temporary, "evidence"));
+    return await inspectWorkerOrdinaryTagsRun(copy, sourceDir);
+  } finally { await rm(temporary, { recursive: true, force: true }); }
+}
 
 function wireCalls(request) {
   const calls = new Map();
@@ -48,7 +57,7 @@ for (const relative of ["reports/2026-10-05-extraction-part-8/live",
     assert.ok(source);
     assert.equal(source.content, expectedContent);
     assert.throws(() => assert.deepEqual(source.tags, expectedAuthoredTags), { code: "ERR_ASSERTION" });
-    await assert.rejects(inspectWorkerOrdinaryTagsRun(directory, path.dirname(directory)),
+    await assert.rejects(inspectModeRestoredRun(directory, path.dirname(directory)),
       error => error.code === "ERR_ASSERTION" && error.actual === "FAILED" && error.expected === "SOLVED",
     "The full inspector also rejects missing A2 repair/acceptance before its exact ordinary-tag gate");
   });
@@ -118,13 +127,13 @@ test("the retained first ordinary-tag run proves save and first tag-only recall 
   assert.deepEqual(finalOutcome.content, []);
   assert.equal(finalOutcome.stopReason, "stop");
   assert.ok(Number.isFinite(finalOutcome.usage.totalTokens));
-  await assert.rejects(inspectWorkerOrdinaryTagsRun(directory, sourceDir),
+  await assert.rejects(inspectModeRestoredRun(directory, sourceDir),
     error => error.code === "ERR_ASSERTION" && error.actual === "FAILED" && error.expected === "SOLVED",
   "Successful save and one lookup cannot replace forget, omission or fresh A2 repair/acceptance");
 });
 
 test("the actual ordinary-tag lifecycle ends with exact A2 repair, fresh acceptance and independently checked A2 champion", async () => {
-  const result = await inspectWorkerOrdinaryTagsRun(positiveDir, positiveSourceDir);
+  const result = await inspectModeRestoredRun(positiveDir, positiveSourceDir);
   const report = JSON.parse(await readFile(path.join(positiveDir, "run/run.json"), "utf8"));
   const branch = report.trees[0].branches.find(item => item.id === "A");
   const revision = branch.revisions.at(-1);
@@ -139,7 +148,8 @@ test("the actual ordinary-tag lifecycle ends with exact A2 repair, fresh accepta
   assert.deepEqual([report.champion.treeId, report.champion.branchId, report.champion.revisionUid], ["T1", "A", "T1/A2"]);
   assert.equal(report.champion.sha256, revision.artifactSha256);
   assert.equal(result.acceptance, "PASS");
-  assert.equal(result.sourceCurrentlyMatches, true);
+  assert.equal(result.sourceCurrentlyMatches, false,
+    "The preserved Part 9 runtime receipt remains bound to its historical source, not the newer engineering runtime");
   assert.deepEqual(result.authoredTags, expectedAuthoredTags);
   assert.equal(result.tagOnlyQuery, expectedQuery);
   assert.equal(result.tagOnlyLookupVerified, true);
@@ -157,7 +167,7 @@ async function rejectsPositiveCopy(mutate, expected) {
   const temporary = await mkdtemp(path.join(os.tmpdir(), "pi-ordinary-tags-inspector-"));
   try {
     const copy = path.join(temporary, "evidence");
-    await cp(positiveDir, copy, { recursive: true });
+    await copyHistoricalRunForTest(positiveDir, copy);
     const report = JSON.parse(await readFile(path.join(copy, "run/run.json"), "utf8"));
     const events = (await readFile(path.join(copy, "run/events.jsonl"), "utf8")).trim().split(/\r?\n/).map(JSON.parse);
     const traces = await Promise.all((await readdir(path.join(copy, "trace"))).filter(name => name.endsWith(".json"))

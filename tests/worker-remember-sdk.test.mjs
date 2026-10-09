@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { copyHistoricalArtifactForTest, relocateHistoricalReportForTest } from "./helpers/historical-paths.mjs";
 import * as swarm from "../pi_swarm.mjs";
 
 // Real installed SDK, deterministic native provider responses, zero network.
@@ -26,14 +27,14 @@ function response(delta, finishReason) {
 }
 
 async function continuingWorker(temp) {
-  const report = JSON.parse(await readFile(path.join(root,
-    "reports/2026-10-05-extraction-part-4/baseline-run/run.json"), "utf8"));
-  await cp(report.check.files, path.join(temp, "checks"), { recursive: true });
+  const report = relocateHistoricalReportForTest(JSON.parse(await readFile(path.join(root,
+    "reports/2026-10-05-extraction-part-4/baseline-run/run.json"), "utf8")));
+  await copyHistoricalArtifactForTest(report.check.files, path.join(temp, "checks"));
   report.check.files = path.join(temp, "checks");
   const tree = report.trees[0], branch = tree.branches.find(item => item.id === "A");
   for (const source of branch.revisions) {
     const workspace = path.join(temp, source.id);
-    await cp(source.workspace, workspace, { recursive: true });
+    await copyHistoricalArtifactForTest(source.workspace, workspace);
     source.workspace = workspace;
   }
   const parent = branch.revisions.at(-1), revisionIndex = parent.revisionIndex + 1;
