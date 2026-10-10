@@ -9,6 +9,8 @@ const receiptFile = process.env.SWARM_USAGE_RECEIPTS;
 const mode = process.env.SWARM_USAGE_MODE;
 if (!entry || !receiptFile || !mode) throw new Error("Set the real SDK, usage mode and receipt path.");
 const sdk = await import(pathToFileURL(path.resolve(entry)).href);
+export const { createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition,
+  createLsToolDefinition, createReadToolDefinition, createWriteToolDefinition } = sdk;
 export const { ModelRuntime, SessionManager, DefaultResourceLoader } = sdk;
 export const SettingsManager = {
   create() {

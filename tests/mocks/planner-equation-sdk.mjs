@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+export { createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition,
+  createLsToolDefinition, createReadToolDefinition, createWriteToolDefinition } from "./file-tool-factories.mjs";
 import { comparisonReply } from "./comparison-reply.mjs";
 
 // Guidance still crosses the actual planner prompt and frozen assignment. The

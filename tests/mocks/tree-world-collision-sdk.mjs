@@ -1,4 +1,6 @@
 // Dedicated controller persistence/input controls; the shared SDK mock stays unchanged.
+export { createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition,
+  createLsToolDefinition, createReadToolDefinition, createWriteToolDefinition } from "./file-tool-factories.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { createAgentSession as createBaseSession } from "./pi-sdk.mjs";

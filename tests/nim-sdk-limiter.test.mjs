@@ -270,6 +270,21 @@ test("actual Pi SDK NIM 429s use only the bounded shared HTTP retries", async ()
   assert.ok(!result.eventText.includes("Inspect task.md and return"));
 });
 
+test("native fetch transport diagnostics retain only an allowlisted cause code", async () => {
+  const result = await run("transport-failure");
+  assert.equal(result.exitCode, 1, result.consoleText);
+  assert.equal(result.receipts.filter(item => item.type === "fetch").length, 1);
+  const events = result.eventText.split(/\r?\n/).filter(Boolean).map(JSON.parse);
+  const transportError = events.find(item => item.type === "nim_http_transport_error");
+  assert.ok(transportError);
+  assert.equal(transportError.errorType, "FetchError");
+  assert.equal(transportError.errorCode, "ECONNRESET");
+  assert.equal(transportError.status, undefined, "a fetch rejection has no HTTP response status");
+  assert.ok(!result.eventText.includes("offline fixture transport failure"));
+  assert.ok(!result.eventText.includes("offline-nim-secret-fixture"));
+  assert.ok(!result.eventText.includes("https://integrate.api.nvidia.com"));
+});
+
 test("NIM HTTP 200 empty response still gets exactly one runtime recovery", async () => {
   const result = await run("empty");
   assert.equal(result.exitCode, 1, result.consoleText);
@@ -505,6 +520,11 @@ test("transport failures and redirects remain uncertain after one physical dispa
     assert.equal(child.receipt.requestState, "OUTCOME_UNKNOWN");
     assert.ok(child.receipt.transport.uncertainAttempts >= 1);
     assert.equal(result.ownerLeaseReleased, false, "uncertain submissions keep the shared owner lease for review");
+    const transportError = child.receipt.events.find(event => event.type === "nim_http_transport_error");
+    assert.ok(transportError);
+    assert.equal(transportError.errorType, "FetchError");
+    assert.equal(transportError.errorCode, scenario === "transport-failure" ? "ECONNRESET" : null);
+    assert.ok(!JSON.stringify(child.receipt).includes("offline fixture transport failure"));
     if (scenario === "redirect") assert.equal(child.fakeFetch[0].redirect, "error");
   }
 });

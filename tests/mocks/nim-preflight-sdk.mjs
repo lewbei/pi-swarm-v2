@@ -1,4 +1,6 @@
 import { appendFile } from "node:fs/promises";
+export { createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition,
+  createLsToolDefinition, createReadToolDefinition, createWriteToolDefinition } from "./file-tool-factories.mjs";
 
 const receiptPath = process.env.SWARM_NIM_PREFLIGHT_RECEIPT;
 if (!receiptPath) throw new Error("Set SWARM_NIM_PREFLIGHT_RECEIPT for the offline NIM preflight fixture.");

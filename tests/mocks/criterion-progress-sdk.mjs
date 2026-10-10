@@ -1,3 +1,5 @@
+export { createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition,
+  createLsToolDefinition, createReadToolDefinition, createWriteToolDefinition } from "./file-tool-factories.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { comparisonReply } from "./comparison-reply.mjs";

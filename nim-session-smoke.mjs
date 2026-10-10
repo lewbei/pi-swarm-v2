@@ -113,7 +113,10 @@ function fixtureFetch(receiptPath = process.env.PI_SWARM_NIM_SMOKE_TEST_RECEIPT,
     if (receiptPath) await appendFile(receiptPath, JSON.stringify({ type: "fake_dispatch", pid: process.pid,
       hostname: url.hostname, method: init.method || (input instanceof Request ? input.method : "GET"),
       redirect: init.redirect || null, atMonotonicMs: Number(process.hrtime.bigint()) / 1_000_000 }) + "\n", { mode: 0o600 });
-    if (scenario === "transport-failure") throw new TypeError("offline fixture transport failure");
+    if (scenario === "transport-failure") {
+      const cause = Object.assign(new Error("offline fixture transport failure cause"), { code: "ECONNRESET" });
+      throw new TypeError("offline fixture transport failure", { cause });
+    }
     if (scenario === "redirect") {
       if (init.redirect !== "error") throw new Error("Production controller did not reject redirects");
       throw new TypeError("offline fixture rejected a redirect under redirect:error");
@@ -415,7 +418,8 @@ export async function runNimSessionSmoke({ mode, outputPath }) {
         if (acceptedEvents.has(event.type)) {
           const fields = ["httpAttemptId", "retryOfHttpAttemptId", "reservationId", "attempt", "retry", "reason", "waitMs",
             "queueWaitMs", "inflight", "maxInflight", "requestsInWindow", "maxRequestsPerMinute", "reservedAtMonotonicMs",
-            "invokedAtMonotonicMs", "status", "retryAfterMs", "backoffWaitMs", "blockedUntilMs", "outcome", "terminalReason"];
+            "invokedAtMonotonicMs", "status", "retryAfterMs", "backoffWaitMs", "blockedUntilMs", "outcome", "terminalReason",
+            "errorType", "errorCode"];
           const recorded = Object.fromEntries(fields.filter(key => Object.hasOwn(event, key)).map(key => [key, event[key]]));
           eventReceipts.push({ type: event.type, runId: event.runId || runId,
             sdkInvocationId: event.sdkInvocationId || context?.sdkInvocationId || null, ...recorded });
