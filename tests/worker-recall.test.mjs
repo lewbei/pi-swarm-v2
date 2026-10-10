@@ -106,12 +106,15 @@ test("a continuing worker deliberately recalls its own earlier unverified note t
       assert.ok(call.tools.includes("memory_forget"), "worker native tool allowlist includes memory_forget");
       assert.ok(call.tools.includes("memory_remember"), "worker native tool allowlist includes memory_remember");
       assert.deepEqual(call.customTools, ["memory_recall", "memory_forget", "memory_remember"], "worker receives native memory tool definitions");
+      assert.deepEqual(call.fileTools, ["read", "write", "edit"], "worker file tools are branch-scoped");
     }
     for (const call of calls.filter(call => call.role !== "worker")) {
       assert.ok(!call.tools.includes("memory_recall"), call.role + " cannot recall worker notes");
       assert.ok(!call.tools.includes("memory_forget"), call.role + " cannot forget worker notes");
       assert.ok(!call.tools.includes("memory_remember"), call.role + " cannot author worker notes");
       assert.deepEqual(call.customTools, [], call.role + " has no worker recall definition");
+      assert.deepEqual(call.fileTools, call.role === "planner" ? ["read", "grep", "find", "ls"] : [],
+        call.role + " receives only its role's scoped file tools");
     }
 
     const tree = report.trees[0];

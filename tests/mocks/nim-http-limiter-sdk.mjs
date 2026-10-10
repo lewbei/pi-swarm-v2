@@ -8,6 +8,8 @@ const entry = process.env.PI_SWARM_REAL_SDK_MODULE;
 const receiptPath = process.env.SWARM_NIM_RECEIPTS;
 if (!entry || !receiptPath) throw new Error("Set the actual SDK entry and NIM receipt path.");
 const sdk = await import(pathToFileURL(path.resolve(entry)).href);
+export const { createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition,
+  createLsToolDefinition, createReadToolDefinition, createWriteToolDefinition } = sdk;
 export const { ModelRuntime, SessionManager, DefaultResourceLoader } = sdk;
 export const SettingsManager = {
   create() {

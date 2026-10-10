@@ -24,6 +24,16 @@ const MAX_RATE = 10_000;
 const MAX_BACKOFF_MS = 24 * 60 * 60 * 1_000;
 const NIM_HOST = "integrate.api.nvidia.com";
 const BROKER_METHODS = new Set(["acquire", "start", "markInvoked", "cancelBeforeInvoke", "observe", "release", "snapshot", "reconcile"]);
+const SAFE_TRANSPORT_ERROR_CODES = new Set(["ABORT_ERR", "EACCES", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET",
+  "EHOSTDOWN", "EHOSTUNREACH", "EPIPE", "ENETDOWN", "ENETRESET", "ENETUNREACH", "ENOTFOUND", "ETIMEDOUT"]);
+
+function safeTransportErrorCode(error) {
+  let current = error;
+  for (let depth = 0; current && depth < 4; depth++, current = current.cause) {
+    if (SAFE_TRANSPORT_ERROR_CODES.has(current.code)) return current.code;
+  }
+  return null;
+}
 
 function parseIntegerSetting(env, name, fallback, min, max) {
   const raw = env[name];
@@ -792,7 +802,8 @@ export function createNimHttpLimiter({ broker, fetchImpl = globalThis.fetch, set
         } catch (error) {
           await broker.observe(permit.id, { status: null });
           await emit({ type: "nim_http_transport_error", attempt: retries + 1,
-            errorType: error?.name === "AbortError" ? "AbortError" : "FetchError" });
+            errorType: error?.name === "AbortError" ? "AbortError" : "FetchError",
+            errorCode: safeTransportErrorCode(error) });
           await release();
           throw error;
         }

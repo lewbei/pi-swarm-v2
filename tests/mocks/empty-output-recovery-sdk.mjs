@@ -1,3 +1,5 @@
+export { createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition,
+  createLsToolDefinition, createReadToolDefinition, createWriteToolDefinition } from "./file-tool-factories.mjs";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 
 const model = Object.freeze({ provider: "offline-empty-recovery", id: "fixture", api: "openai-completions",

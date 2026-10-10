@@ -398,11 +398,14 @@ test("a continuing CLI worker calls native recall, forget and recall, then repai
     for (const call of calls.filter(item => item.role === "worker")) {
       assert.deepEqual(call.tools, ["read", "write", "edit", "memory_recall", "memory_forget", "memory_remember"]);
       assert.deepEqual(call.customTools, ["memory_recall", "memory_forget", "memory_remember"]);
+      assert.deepEqual(call.fileTools, ["read", "write", "edit"], "worker file tools are branch-scoped");
       assert.ok(call.prompt.includes("You may use memory_forget with a memoryId"));
     }
     for (const call of calls.filter(item => item.role !== "worker")) {
       assert.ok(!call.tools.includes("memory_recall") && !call.tools.includes("memory_forget") && !call.tools.includes("memory_remember"));
       assert.deepEqual(call.customTools, []);
+      assert.deepEqual(call.fileTools, call.role === "planner" ? ["read", "grep", "find", "ls"] : [],
+        call.role + " receives only its role's scoped file tools");
     }
     assert.deepEqual(results.map(result => result.phase), ["before", "forget", "after"]);
     const [before, forgotten, after] = results;

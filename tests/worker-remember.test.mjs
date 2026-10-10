@@ -243,12 +243,15 @@ test("the CLI exposes remember only to workers and persists authored notes while
       if (call.role === "worker") {
         assert.ok(call.tools.includes("memory_remember"), "worker native tool allowlist includes memory_remember");
         assert.deepEqual(call.customTools, ["memory_recall", "memory_forget", "memory_remember"]);
+        assert.deepEqual(call.fileTools, ["read", "write", "edit"], "worker file tools are replaced by branch-scoped definitions");
         assert.ok(call.prompt.includes("memory_remember"), "worker instructions describe the optional native authoring tool");
         assert.ok(call.prompt.includes(tagGuidance), "every worker receives ordinary-tag guidance");
         assert.ok(call.prompt.includes(literalPriority), "explicit task-required tag literals retain priority");
       } else {
         assert.ok(!call.tools.includes("memory_remember"), call.role + " cannot author private worker notes");
         assert.deepEqual(call.customTools, [], call.role + " receives no private memory tool definitions");
+        assert.deepEqual(call.fileTools, call.role === "planner" ? ["read", "grep", "find", "ls"] : [],
+          call.role + " receives only its role's scoped file tools");
         assert.ok(!call.prompt.includes(tagGuidance), call.role + " does not receive worker-only tag guidance");
       }
     }

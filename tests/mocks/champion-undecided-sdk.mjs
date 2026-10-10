@@ -1,5 +1,7 @@
 // Deterministic controller fixture. Existing planner/A/B behavior is reused;
 // C/D and comparison are explicit controls, not new hosted model calls.
+export { createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition,
+  createLsToolDefinition, createReadToolDefinition, createWriteToolDefinition } from "./file-tool-factories.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";

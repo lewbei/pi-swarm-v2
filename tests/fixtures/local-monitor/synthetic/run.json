@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "runId": "synthetic-run-cancelled",
+  "status": "FAILED",
+  "startedAt": "2026-10-10T07:00:00.000Z",
+  "finishedAt": "2026-10-10T07:00:08.000Z",
+  "provider": "offline-fixture-provider",
+  "model": "local-synthetic-model",
+  "error": "Synthetic cancellation fixture",
+  "runExecution": {
+    "status": "TERMINAL",
+    "cancellationReason": "SIGINT",
+    "receivedSignal": "SIGINT",
+    "cancellationRequestedAt": "2026-10-10T07:00:07.500Z"
+  },
+  "usage": {
+    "toolCalls": 1,
+    "toolCallMeasurement": "partial or unavailable per attempt",
+    "tokens": {
+      "input": null,
+      "output": null,
+      "total": null,
+      "measuredSubtotal": 4,
+      "completeness": "partial or unavailable",
+      "reason": "One interrupted invocation has no final usage row."
+    },
+    "knownSdkSubtotals": {
+      "input": { "knownTokens": 4, "unknownAttemptCount": 1 },
+      "total": { "knownTokens": 4, "unknownAttemptCount": 1 }
+    },
+    "costUsd": null,
+    "costReason": "Provider pricing was not recorded."
+  },
+  "champion": null,
+  "verifiedCandidates": [],
+  "policyProposals": [
+    {
+      "id": "P1",
+      "treeId": "T1",
+      "status": "REJECTED",
+      "reason": "Synthetic malformed proposal.",
+      "attempts": [
+        { "number": 1, "label": "T1 planner guidance proposer", "status": "FAILED", "startedAt": "2026-10-10T07:00:02.000Z", "elapsedMs": 300, "request": { "promptSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "promptBytes": 42, "promptSubmitted": true, "providerMessages": "not captured" }, "usage": null, "toolCalls": 0, "toolTelemetryComplete": true, "toolExecutions": [], "error": "Synthetic rejected proposal." }
+      ]
+    }
+  ],
+  "policyEvaluations": [
+    {
+      "id": "E1",
+      "fromTreeId": "T1",
+      "pairs": [
+        {
+          "taskId": "fixture-eval",
+          "arms": {
+            "incumbent": { "attempts": [ { "number": 1, "label": "T1 planner", "status": "SUCCEEDED", "startedAt": "2026-10-10T07:00:03.000Z", "elapsedMs": 200, "request": { "promptSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "promptBytes": 50, "promptSubmitted": true, "providerMessages": "not captured" }, "usage": null, "toolCalls": 0, "toolTelemetryComplete": true, "toolExecutions": [] } ] },
+            "candidate": { "attempts": [] }
+          }
+        }
+      ]
+    }
+  ],
+  "trees": [
+    {
+      "id": "T1",
+      "status": "FAILED",
+      "startedAt": "2026-10-10T07:00:00.000Z",
+      "finishedAt": "2026-10-10T07:00:08.000Z",
+      "plannerAttempts": [],
+      "branches": [
+        {
+          "id": "A",
+          "status": "FAILED",
+          "revisions": [
+            {
+              "id": "A1",
+              "status": "FAILED",
+              "workerStatus": "FAILED",
+              "verifierStatus": "NOT_RUN",
+              "acceptanceStatus": "UNKNOWN",
+              "artifactSha256": "a0a0a0a0",
+              "checks": { "status": "BLOCKED" },
+              "workerAttempts": [
+                {
+                  "number": 1,
+                  "status": "FAILED",
+                  "startedAt": "2026-10-10T07:00:01.000Z",
+                  "elapsedMs": 6500,
+                  "provider": "offline-fixture-provider",
+                  "model": "local-synthetic-model",
+                  "toolCalls": 1,
+                  "toolTelemetryComplete": false,
+                  "request": {
+                    "promptSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "promptBytes": 215,
+                    "promptSubmitted": true,
+                    "providerMessages": [
+                      { "role": "system", "content": "Synthetic system prompt." },
+                      { "role": "user", "content": "Read the fixture. API key: demo-token-should-redact" }
+                    ]
+                  },
+                  "usage": { "tokens": { "input": 4, "output": null, "total": null }, "costUsd": null },
+                  "toolExecutions": [
+                    {
+                      "startToolName": "read",
+                      "outcome": "FAILED",
+                      "arguments": { "path": "/tmp/synthetic/workspace/answer.txt", "api_key": "fixture-secret-value" },
+                      "result": "Authorization: Bearer fixture-secret-bearer"
+                    }
+                  ],
+                  "error": "Synthetic cancellation interrupted work."
+                }
+              ],
+              "verifierAttempts": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+export { createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition,
+  createLsToolDefinition, createReadToolDefinition, createWriteToolDefinition } from "./file-tool-factories.mjs";
 
 const mode = process.env.SWARM_TEST_MODE || "mixed";
 const mockModel = { provider: "mock", id: "mock", api: "mock-events", reasoning: false, input: ["text"] };
@@ -222,7 +224,10 @@ export async function createAgentSession(options) {
         tools: activeTools, noTools: options.noTools || null, cwd: options.cwd, inMemory: options.sessionManager !== undefined,
         extensionsDisabled: options.resourceLoader.options.noExtensions === true,
         ...((process.env.SWARM_TEST_MEMORY_RECALL === "1" || process.env.SWARM_TEST_MEMORY_FORGET === "1"
-          || process.env.SWARM_TEST_MEMORY_REMEMBER === "1") ? { customTools: (options.customTools || []).map(tool => tool.name) } : {}),
+          || process.env.SWARM_TEST_MEMORY_REMEMBER === "1") ? {
+          customTools: (options.customTools || []).filter(tool => tool.name.startsWith("memory_")).map(tool => tool.name),
+          fileTools: (options.customTools || []).filter(tool => ["read", "write", "edit", "grep", "find", "ls"].includes(tool.name)).map(tool => tool.name),
+        } : {}),
         ...(mode.startsWith("planner-repair-") || process.env.SWARM_TEST_RECORD_PROMPTS === "1" ? { prompt } : {}) }) + "\n");
       this.emit({ type: "agent_start" });
       this.emit({ type: "turn_start" });

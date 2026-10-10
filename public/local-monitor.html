@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <link rel="icon" href="data:,">
+    <title>Pi Swarm · Local monitor</title>
+    <link rel="stylesheet" href="/local-monitor.css">
+    <script defer src="/local-monitor.js"></script>
+  </head>
+  <body>
+    <div class="monitor-shell">
+      <header class="topbar">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+          <div><p class="eyebrow">PI SWARM · LOCAL OBSERVABILITY</p><h1>Run monitor</h1></div>
+        </div>
+        <div class="topbar-actions">
+          <span class="privacy-pill"><span class="lock-dot"></span> Read only · 127.0.0.1</span>
+          <button id="refresh" class="quiet-button" type="button">Refresh snapshot</button>
+        </div>
+      </header>
+
+      <main>
+        <section class="run-overview" aria-labelledby="run-title">
+          <div class="run-identity">
+            <div class="crumb"><span class="crumb-dot" aria-hidden="true"></span><span id="source-label">Loading local records</span></div>
+            <div class="run-title-line"><h2 id="run-title">Pi Swarm run</h2><span id="run-status" class="status-badge status-unknown">Loading</span></div>
+            <p id="run-subtitle" class="muted">Read-only event and journal view</p>
+            <p id="run-time" class="timestamp">Start time unavailable</p>
+          </div>
+          <div class="metric-strip" aria-label="Run budget and usage">
+            <article class="metric-card">
+              <span class="metric-label">Request budget</span>
+              <strong id="metric-budget" class="metric-value">Unknown</strong>
+              <span id="metric-budget-note" class="metric-note">Dispatch accounting unknown</span>
+            </article>
+            <article class="metric-card">
+              <span class="metric-label">Token usage</span>
+              <strong id="metric-usage" class="metric-value">Unknown</strong>
+              <span id="metric-usage-note" class="metric-note">Missing usage remains unknown</span>
+            </article>
+            <article class="metric-card">
+              <span class="metric-label">Event freshness</span>
+              <strong id="metric-freshness" class="metric-value">Unknown</strong>
+              <span id="metric-freshness-note" class="metric-note">Last record time unknown</span>
+            </article>
+          </div>
+        </section>
+
+        <section class="monitor-grid" aria-label="Run overview and event inspection">
+          <aside class="panel context-panel" aria-labelledby="context-title">
+            <div class="panel-heading">
+              <div><p class="eyebrow">EXECUTION</p><h3 id="context-title">Branches &amp; roles</h3></div>
+              <span id="role-count" class="count-pill">—</span>
+            </div>
+            <div class="context-scroll">
+              <div id="arms" class="arm-list" aria-label="Run arms"></div>
+              <div class="section-divider"></div>
+              <div class="panel-subhead"><h4>Role coverage</h4></div>
+              <div id="roles" class="role-list"></div>
+              <div class="section-divider"></div>
+              <div class="panel-subhead"><h4>Tree and branch status</h4></div>
+              <div id="trees" class="tree-list"></div>
+              <div class="section-divider"></div>
+              <div class="panel-subhead"><h4>Recorded attempts</h4><span id="attempt-count" class="muted">—</span></div>
+              <div id="attempts" class="attempt-list"></div>
+            </div>
+          </aside>
+
+          <section class="panel timeline-panel" aria-labelledby="timeline-title">
+            <div class="panel-heading timeline-heading">
+              <div><p class="eyebrow">DURABLE RECORD</p><h3 id="timeline-title">Event timeline</h3></div>
+              <div class="timeline-controls">
+                <label class="filter-label" for="event-filter">Filter</label>
+                <select id="event-filter" aria-label="Filter timeline events">
+                  <option value="all">All</option>
+                  <option value="errors">Errors</option>
+                  <option value="tools">Tools</option>
+                  <option value="messages">Messages</option>
+                  <option value="transport">Transport</option>
+                </select>
+                <span id="event-count" class="count-pill">—</span>
+              </div>
+            </div>
+            <div id="message-notice" class="message-notice" role="status" hidden></div>
+            <div id="timeline" class="timeline-list" role="list" aria-label="Saved run events"></div>
+            <div id="empty-state" class="empty-state" hidden>No saved events match this filter.</div>
+          </section>
+
+          <section class="panel detail-panel" aria-labelledby="detail-panel-title" aria-live="polite">
+            <div class="panel-heading detail-heading">
+              <div><p class="eyebrow">SELECTED RECORD</p><h3 id="detail-panel-title">Event details</h3></div>
+              <span id="detail-position" class="count-pill">No selection</span>
+            </div>
+            <div id="selected-event" class="selected-event">
+              <p class="empty-state">Select a saved event to inspect its recorded fields.</p>
+            </div>
+          </section>
+        </section>
+
+        <footer class="footer-line">
+          <span>Local files only · no provider connection · scroll panels for retained detail</span>
+          <span id="refreshed-at">Snapshot pending</span>
+        </footer>
+      </main>
+    </div>
+    <div id="toast" class="toast" aria-live="polite"></div>
+  </body>
+</html>
