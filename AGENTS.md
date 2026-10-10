@@ -34,14 +34,3 @@ Use a separate Git branch for substantial work, independently review important
 changes, and stop when the requested acceptance criteria pass. If blocked, report
 the exact missing access/dependency and unverified criteria. Do not weaken gates
 or silently substitute another model, evaluator, or execution environment.
-
-## Pi Swarm workflow skill routing
-
-- For interrupted-task handoff or resume, follow [pi-swarm-handoff](.agents/skills/pi-swarm-handoff/SKILL.md).
-- For code changes and source-bound verification, follow [pi-swarm-verify-change](.agents/skills/pi-swarm-verify-change/SKILL.md).
-- For read-only run investigation, follow [pi-swarm-diagnose-run](.agents/skills/pi-swarm-diagnose-run/SKILL.md).
-
-These developer skills add task-specific procedures; the preservation, authority,
-and runtime rules above remain in force. Do not load repository developer skills
-into Pi runtime sessions or change the existing `noSkills: true` settings in
-`pi_swarm.mjs` and `nim-session-smoke.mjs`.
