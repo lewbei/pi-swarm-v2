@@ -4,7 +4,7 @@ import { appendFile, chmod, lstat, mkdtemp, open, readFile, readdir, readlink, r
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { acquireNimRunLock, disablePiSdkRetries, installNimHttpLimiter, isNimModel,
   readNimLimiterSettings, readNimRunBudgetSettings, verifyNimRunLockJoin } from "./nim-http-limiter.mjs";
 
@@ -56,7 +56,9 @@ async function offlineGuardIdentity(mode) {
   if (mode !== "offline-test") return { mode: "ambient-live-egress-policy", path: null, sha256: null };
   const configuredPath = process.env.PI_SWARM_NIM_SMOKE_GUARD;
   if (!configuredPath) throw new Error("Offline smoke requires PI_SWARM_NIM_SMOKE_GUARD and the saved deny-network preload");
-  const guardPath = await realpath(path.resolve(configuredPath));
+  const configuredGuardPath = configuredPath.startsWith("file:")
+    ? fileURLToPath(configuredPath) : path.resolve(configuredPath);
+  const guardPath = await realpath(configuredGuardPath);
   const normalizedOptions = (process.env.NODE_OPTIONS || "").replaceAll("\\ ", " ");
   if (!normalizedOptions.includes(guardPath)) throw new Error("Offline smoke guard path is not present in NODE_OPTIONS");
   return { mode: "offline-network-deny-preload", path: guardPath, sha256: sha256(await readFile(guardPath)) };
