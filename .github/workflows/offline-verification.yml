@@ -1,0 +1,51 @@
+name: Offline verification
+
+on:
+  pull_request:
+  push:
+    branches:
+      - codex/pi-swarm-verification-protocols-20261009
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out source without a write token
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Node runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+          cache: npm
+
+      - name: Install the locked SDK dependency tree
+        run: npm run setup:offline
+
+      - name: Install the pinned offline checker image
+        run: |
+          docker pull python@sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9
+          docker tag python@sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9 python:3.11-slim
+
+      - name: Run the source-bound offline matrix
+        id: verify
+        run: |
+          output_directory="${RUNNER_TEMP}/pi-swarm-offline-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "output_directory=${output_directory}" >> "${GITHUB_OUTPUT}"
+          node scripts/verify-offline.mjs --output "${output_directory}"
+
+      - name: Preserve bounded reports and raw suite logs
+        if: always() && steps.verify.outputs.output_directory != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.verify.outputs.output_directory }}/
+          if-no-files-found: warn
+          retention-days: 30

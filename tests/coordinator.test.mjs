@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -18,6 +18,7 @@ async function run(mode, { check = true, expansions = "3", stagnant = "1", trees
     PI_SWARM_SDK_MODULE: path.join(root, "tests/mocks/pi-sdk.mjs"),
     PI_SWARM_MAX_TREES: trees, PI_SWARM_MAX_EXPANSIONS: expansions,
     PI_SWARM_MAX_STAGNANT_EXPANSIONS: stagnant, SWARM_TEST_OUTPUT_DIR: out, ...extraEnv };
+  if (extraEnv.PI_SWARM_BRANCH_COUNT === undefined) delete env.PI_SWARM_BRANCH_COUNT;
   delete env.PI_SWARM_MAX_ROUNDS;
   if (check) env.PI_SWARM_CHECK = path.join(fixture, checkConfig);
   else delete env.PI_SWARM_CHECK;
@@ -295,6 +296,25 @@ test("mixed fixed branches continue independently and select only after all term
   } finally { await rm(r.outRoot, { recursive: true, force: true }); }
 });
 
+test("single-branch smoke is opt-in and keeps planner, worker, and verifier roles separate", async () => {
+  const r = await run("mixed", { expansions: "1", extraEnv: { PI_SWARM_BRANCH_COUNT: "1" } });
+  try {
+    assert.equal(r.code, 0, r.output);
+    const tree = r.report.trees[0];
+    assert.equal(tree.plannerCalls, 1);
+    assert.deepEqual(tree.branches.map(branch => branch.id), ["A"]);
+    assert.equal(tree.branches[0].status, "SOLVED");
+    assert.equal(tree.explorationPolicy.definition.branchCount, 1);
+    assert.equal(tree.explorationPolicy.definition.concurrentBranches, 1);
+    assert.equal(tree.explorationPolicy.definition.finalization, "wait for the single branch to terminate");
+    assert.equal(r.report.champion.branchId, "A");
+    const calls = (await readFile(path.join(r.out, "sdk-calls.jsonl"), "utf8")).trim().split(/\r?\n/).map(JSON.parse);
+    assert.deepEqual(calls.filter(call => call.role === "planner").map(call => call.tools), [["read", "grep", "find", "ls"]]);
+    assert.ok(calls.some(call => call.role === "worker" && call.tools.includes("write")));
+    assert.ok(calls.some(call => call.role === "verifier" && call.noTools === "all" && call.tools.length === 0));
+  } finally { await rm(r.outRoot, { recursive: true, force: true }); }
+});
+
 test("expansion limit is INTERRUPTED after its last revision is checked", async () => {
   const r = await run("mixed", { expansions: "1" });
   try {
@@ -446,6 +466,39 @@ test("timed-out executable checks are UNKNOWN, fail the branch, and cannot produ
     assert.ok(r.report.trees[0].branches.every(branch => branch.revisions[0].checks.status === "UNKNOWN"));
     assert.ok(r.report.trees[0].branches.some(branch => /timed out/.test(branch.revisions[0].checks.error || "")));
   } finally { await rm(r.outRoot, { recursive: true, force: true }); }
+});
+
+test("malformed Docker inspect output is preserved as parser input and cannot verify a branch", async () => {
+  const dockerRoot = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-fake-docker-"));
+  const callLog = path.join(dockerRoot, "calls.log");
+  const dockerPath = path.join(dockerRoot, "docker");
+  const fakeDocker = `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(callLog)}, args[0] + "\\n");
+if (args[0] === "image") process.stdout.write("sha256:${"0".repeat(64)}\\n");
+else if (args[0] === "inspect") process.stdout.write("{\\\"Running\\\":false,\\\"ExitCode\\\":0\\n");
+else if (args[0] !== "create" && args[0] !== "start" && args[0] !== "rm") process.exitCode = 2;
+`;
+  await writeFile(dockerPath, fakeDocker, { mode: 0o700 });
+  await chmod(dockerPath, 0o700);
+  try {
+    const r = await run("mixed", { trees: "1", expansions: "1", extraEnv: {
+      PI_SWARM_BRANCH_COUNT: "1", PATH: dockerRoot + path.delimiter + path.join(root, "tests/mocks") + path.delimiter + process.env.PATH,
+    } });
+    try {
+      assert.equal(r.code, 1, r.output);
+      const check = r.report.trees[0].branches[0].revisions[0].checks;
+      assert.equal(check.status, "UNKNOWN");
+      assert.equal(check.dockerInspect.stdout, "{\"Running\":false,\"ExitCode\":0\n");
+      assert.equal(check.dockerInspect.outputBytesObserved, Buffer.byteLength(check.dockerInspect.stdout));
+      assert.match(check.error, /JSON|Unexpected end/);
+      assert.equal(r.report.champion, null);
+      const calls = (await readFile(callLog, "utf8")).trim().split(/\r?\n/);
+      assert.ok(calls.includes("inspect"));
+      assert.ok(calls.includes("rm"), "the failed inspect is followed by container cleanup");
+    } finally { await rm(r.outRoot, { recursive: true, force: true }); }
+  } finally { await rm(dockerRoot, { recursive: true, force: true }); }
 });
 
 test("a failed first tree replans from the original baseline and records exact memory receipts", async () => {

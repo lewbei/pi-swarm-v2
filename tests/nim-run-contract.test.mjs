@@ -10,6 +10,7 @@ import {
   acquireNimRunLock,
   createNimHttpLimiter,
   createNimHttpLimiterBroker,
+  parseProcStatIdentity,
   parseRetryAfter,
   readNimLimiterSettings,
   readNimRunBudgetSettings,
@@ -572,4 +573,14 @@ test("top-level run lock recovers after owner crash and serializes concurrent st
     await reclaimed?.release();
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("owner process identity treats zombies as terminated without confusing PID reuse", () => {
+  const statFor = (state, startTicks) => `321 (worker process with ) in its name) ${state} ${[
+    ...Array(18).fill("0"), String(startTicks),
+  ].join(" ")}`;
+  assert.equal(parseProcStatIdentity(statFor("S", 424242)), "424242");
+  assert.equal(parseProcStatIdentity(statFor("Z", 424242)), null, "a zombie has no active owner process");
+  assert.equal(parseProcStatIdentity(statFor("X", 424242)), null, "a dead process has no active owner process");
+  assert.equal(parseProcStatIdentity("not a proc stat record"), null);
 });

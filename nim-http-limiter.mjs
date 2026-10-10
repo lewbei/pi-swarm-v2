@@ -995,14 +995,20 @@ async function readBootId() {
   catch { return null; }
 }
 
+export function parseProcStatIdentity(statText) {
+  if (typeof statText !== "string") return null;
+  const closing = statText.lastIndexOf(")");
+  if (closing < 0) return null;
+  const fields = statText.slice(closing + 2).trim().split(/\s+/);
+  if (["Z", "X", "x"].includes(fields[0])) return null;
+  const startTicks = fields[19]; // /proc stat field 22; fields here start with original field 3.
+  return /^\d+$/.test(startTicks || "") ? startTicks : null;
+}
+
 async function processStartIdentity(pid = process.pid) {
   try {
     const statText = await readFile(`/proc/${pid}/stat`, "utf8");
-    const closing = statText.lastIndexOf(")");
-    if (closing < 0) return null;
-    const fields = statText.slice(closing + 2).trim().split(/\s+/);
-    const startTicks = fields[19]; // /proc stat field 22; fields here start with original field 3.
-    return /^\d+$/.test(startTicks || "") ? startTicks : null;
+    return parseProcStatIdentity(statText);
   } catch (error) {
     if (error?.code === "ENOENT" || error?.code === "ESRCH") return null;
     throw error;
