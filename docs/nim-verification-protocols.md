@@ -27,7 +27,9 @@ The source-bound matrix passed `tests/coordinator.test.mjs` 30/30 through the no
 
 On the source tree based on merged commit `712bfb0826a668ce3c4731a27a1de2981f0c3557`, `tests/process-runner.test.mjs` now covers the production 1,000,000-byte `run()` limit at exactly the boundary and one byte beyond it. The child writes 990,000 stdout bytes and 10,000 or 10,001 stderr bytes; the exact-boundary run records child-produced, observed, captured, and parser-input bytes separately. The overflow run confirms `tooLarge`, bounded stdout and the 8,000-byte stderr tail, byte-based parser accounting, and process-group cleanup. A focused run passed 7/7 process-runner checks. The full `coordinator.test.mjs` suite passed 32/32, including malformed inspect JSON and fail-closed branch handling. Additional offline suites passed: `nim-http-limiter.test.mjs` 17/17, `nim-run-contract.test.mjs` 15/15, installed-SDK `nim-sdk-limiter.test.mjs` 11/11, and `empty-output-recovery.test.mjs` 6/6. Installed-SDK tests used version 1.0.4 through the controlled fake transport, with provider credentials removed and the saved network guard enabled. The initial matrix result above remains `NOTRUN`; these are later checks bound to the newer source tree.
 
-Three historical-data blockers remain separate from code failures and must not be rebuilt from current source:
+### Historical data blockers
+
+Three historical-data blockers remain separate from code failures and must not be rebuilt from current source. Replay is unblocked only by recovering the authentic original bytes together with their original source/run bindings and matching recorded hashes:
 
 | Missing historical input | Consequence |
 | --- | --- |
