@@ -2,6 +2,12 @@
 
 The monitor is a read-only Node HTTP server with a buildless HTML/CSS/JavaScript interface. It was tested with Node 22.23.1 and needs no package install. It binds only to `127.0.0.1`, reads the configured run report and JSONL journals, and refreshes the snapshot every 2.5 seconds. It has no write route, provider client, browser action, external asset, or CORS allowance. The server emits only its loopback URL in its terminal log. The browser uses `textContent` for record values; the server redacts credential-like strings and sensitive field names before returning data, hides local filesystem path fields, caps JSONL reads at 1 MiB and 500 rows, and caps run/manifest JSON reads at 2 MiB.
 
+All monitor routes require a loopback peer address and a `Host` header naming
+`127.0.0.1`, `localhost`, or `[::1]` on the configured port. This rejects
+DNS-rebinding Host values. Each JSON document is opened once, checked as a
+regular file, and read from that same handle up to the configured byte cap
+plus one byte, so concurrent file growth cannot bypass the limit.
+
 ## Inspect a saved run
 
 From this checkout, point the monitor at a run directory and any matching journals:

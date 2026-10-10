@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { open, readFile, stat } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -131,16 +131,31 @@ export async function readBoundedJsonl(filePath, { maxBytes = MAX_LOG_BYTES, max
   }
 }
 
-async function readOptionalJson(filePath) {
+export async function readOptionalJson(filePath, { maxBytes = MAX_JSON_BYTES, openFile = open } = {}) {
   if (!filePath) return { state: "not-configured", value: null };
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError("JSON byte limit must be a nonnegative safe integer");
+  let handle;
   try {
-    const info = await stat(filePath);
-    if (info.size > MAX_JSON_BYTES) return { state: "too-large", value: null };
-    const value = JSON.parse(await readFile(filePath, "utf8"));
+    handle = await openFile(filePath, "r");
+    const info = await handle.stat();
+    if (!info.isFile()) return { state: "invalid-or-unavailable", value: null };
+    if (info.size > maxBytes) return { state: "too-large", value: null };
+    const buffer = Buffer.alloc(maxBytes + 1);
+    let bytesRead = 0;
+    while (bytesRead < buffer.length) {
+      const requestBytes = Math.min(64 * 1024, buffer.length - bytesRead);
+      const result = await handle.read(buffer, bytesRead, requestBytes, bytesRead);
+      if (!result.bytesRead) break;
+      bytesRead += result.bytesRead;
+      if (bytesRead > maxBytes) return { state: "too-large", value: null };
+    }
+    const value = JSON.parse(buffer.subarray(0, bytesRead).toString("utf8"));
     return { state: "available", value };
   } catch (error) {
     if (error?.code === "ENOENT") return { state: "missing", value: null };
     return { state: "invalid-or-unavailable", value: null };
+  } finally {
+    await handle?.close().catch(() => {});
   }
 }
 
@@ -477,8 +492,19 @@ async function sendStatic(response, filename, contentType) {
 }
 
 export function createLocalMonitorServer(config) {
-  return createServer(async (request, response) => {
-    if (!new Set(["127.0.0.1", "::ffff:127.0.0.1"]).has(request.socket.remoteAddress)) {
+  const server = createServer(async (request, response) => {
+    const address = server.address();
+    const port = address && typeof address === "object" ? address.port : null;
+    const hostHeader = request.headers.host;
+    let parsedHost = null;
+    try { parsedHost = typeof hostHeader === "string" ? new URL(`http://${hostHeader}`) : null; }
+    catch { parsedHost = null; }
+    const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
+    const hostPort = parsedHost?.port ? Number(parsedHost.port) : (parsedHost ? 80 : null);
+    const hostIsLoopback = !!parsedHost && !parsedHost.username && !parsedHost.password
+      && parsedHost.pathname === "/" && !parsedHost.search && !parsedHost.hash
+      && loopbackHosts.has(parsedHost.hostname.toLowerCase()) && hostPort === port;
+    if (!new Set(["127.0.0.1", "::ffff:127.0.0.1"]).has(request.socket.remoteAddress) || !hostIsLoopback) {
       sendJson(response, 403, { error: "Loopback access only." });
       return;
     }
@@ -496,6 +522,7 @@ export function createLocalMonitorServer(config) {
     }
     return sendJson(response, 404, { error: "Not found." });
   });
+  return server;
 }
 
 export function parseArgs(argv) {

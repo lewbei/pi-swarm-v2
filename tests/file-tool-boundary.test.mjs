@@ -14,15 +14,15 @@ function byName(definitions) {
   return new Map(definitions.map(definition => [definition.name, definition]));
 }
 
-function invoke(tool, params, cwd) {
-  return tool.execute("offline-boundary-test", params, undefined, undefined, { cwd });
+function invoke(tool, params, cwd, signal) {
+  return tool.execute("offline-boundary-test", params, signal, undefined, { cwd });
 }
 
 async function rejectsBoundary(tool, params, cwd) {
   await assert.rejects(invoke(tool, params, cwd), /assigned-workspace boundary/);
 }
 
-test("installed Pi SDK file tools stay inside each assigned workspace", { timeout: 30_000 }, async t => {
+test("installed Pi SDK file tools stay inside each assigned workspace", { timeout: 90_000 }, async t => {
   const temp = await mkdtemp(path.join(os.tmpdir(), "pi-file-boundary-"));
   const workspace = path.join(temp, "branch-A");
   const sibling = path.join(temp, "branch-B");
@@ -107,11 +107,83 @@ test("installed Pi SDK file tools stay inside each assigned workspace", { timeou
 
       const grep = await invoke(plannerDefinitions.get("grep"), { pattern: "needle", path: "." }, workspace);
       assert.match(grep.content[0].text, /hello\.txt:1: needle/);
+      const literalPattern = ".*+?^${}()|[]\\";
+      await writeFile(path.join(workspace, "literal-metacharacters.txt"),
+        `literal ${literalPattern} text\nliteral anything text\n`);
+      const literalGrep = await invoke(plannerDefinitions.get("grep"), {
+        pattern: literalPattern, literal: true, path: "literal-metacharacters.txt",
+      }, workspace);
+      assert.match(literalGrep.content[0].text, /literal-metacharacters\.txt:1:/);
+      assert.doesNotMatch(literalGrep.content[0].text, /literal-metacharacters\.txt:2:/,
+        "literal mode treats every regex metacharacter, including '*', as text");
       const find = await invoke(plannerDefinitions.get("find"), { pattern: "**/*.txt", path: "." }, workspace);
       assert.match(find.content[0].text, /hello\.txt/);
       const ls = await invoke(plannerDefinitions.get("ls"), { path: "." }, workspace);
       assert.match(ls.content[0].text, /hello\.txt/);
       assert.doesNotMatch(ls.content[0].text, /(?:^|\n)(?:\.git(?:\/|$)|\.env(?:\/|$)|auth\.json(?:\/|$))/);
+    });
+
+    await t.test("find and grep stop explicitly at the file-count bound", async () => {
+      const manyFiles = path.join(workspace, "many-files");
+      try {
+        await mkdir(manyFiles);
+        for (let index = 0; index <= 1024; index++) {
+          await writeFile(path.join(manyFiles, `entry-${String(index).padStart(4, "0")}.txt`), "");
+        }
+        await assert.rejects(invoke(plannerDefinitions.get("find"), {
+          pattern: "never-match-*.txt", path: "many-files",
+        }, workspace), /Search stopped: the 1024 file limit was reached; no partial results returned/);
+        await assert.rejects(invoke(plannerDefinitions.get("grep"), {
+          pattern: "needle", path: "many-files",
+        }, workspace), /Search stopped: the 1024 file limit was reached; no partial results returned/);
+
+        const controller = new AbortController();
+        const pending = invoke(plannerDefinitions.get("find"), {
+          pattern: "never-match-*.txt", path: "many-files",
+        }, workspace, controller.signal);
+        setTimeout(() => controller.abort(), 10);
+        await assert.rejects(pending, /Operation aborted/);
+      } finally {
+        await rm(manyFiles, { recursive: true, force: true });
+      }
+    });
+
+    await t.test("grep bounds file bytes and total bytes instead of returning partial matches", async () => {
+      const oversized = path.join(workspace, "oversized.txt");
+      const largeFiles = path.join(workspace, "large-files");
+      try {
+        await writeFile(oversized, "x".repeat(2 * 1024 * 1024 + 1));
+        await assert.rejects(invoke(plannerDefinitions.get("grep"), {
+          pattern: "needle", path: "oversized.txt",
+        }, workspace), /Search stopped: a file exceeded the 2097152 byte per-file limit; no partial results returned/);
+
+        await mkdir(largeFiles);
+        const contents = Buffer.alloc(2 * 1024 * 1024, 120);
+        for (let index = 0; index < 9; index++) {
+          await writeFile(path.join(largeFiles, `large-${index}.txt`), contents);
+        }
+        await assert.rejects(invoke(plannerDefinitions.get("grep"), {
+          pattern: "needle", path: "large-files",
+        }, workspace), /Search stopped: the 16777216 byte total-read limit/);
+      } finally {
+        await rm(oversized, { force: true });
+        await rm(largeFiles, { recursive: true, force: true });
+      }
+    });
+
+    await t.test("regex work is isolated, bounded by time, and cancellable", async () => {
+      const pathological = path.join(workspace, "pathological-regex.txt");
+      await writeFile(pathological, `${"a".repeat(48)}!\n`);
+      await assert.rejects(invoke(plannerDefinitions.get("grep"), {
+        pattern: "^(a+)+$", path: "pathological-regex.txt",
+      }, workspace), /Search stopped: the 1000 ms regular-expression time limit/);
+
+      const controller = new AbortController();
+      const pending = invoke(plannerDefinitions.get("grep"), {
+        pattern: "^(a+)+$", path: "pathological-regex.txt",
+      }, workspace, controller.signal);
+      setTimeout(() => controller.abort(), 50);
+      await assert.rejects(pending, /Operation aborted/);
     });
 
     await t.test("each tool rejects traversal and external absolute paths", async () => {

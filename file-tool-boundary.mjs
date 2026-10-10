@@ -1,6 +1,9 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { constants } from "node:fs";
-import { access, lstat, mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, open, opendir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
+import { Worker } from "node:worker_threads";
 
 const BLOCKED_NAMES = new Set([
   ".git", ".svn", ".hg", ".pi", ".codex", ".testguard", "node_modules",
@@ -10,6 +13,202 @@ const BLOCKED_NAMES = new Set([
   "service-account.json", "service_account.json",
 ]);
 const MAX_SEARCH_OUTPUT_BYTES = 200_000;
+const MAX_SEARCH_PATTERN_CHARS = 1024;
+const MAX_SEARCH_FILES = 1024;
+const MAX_SEARCH_ENTRIES = 5000;
+const MAX_SEARCH_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_SEARCH_TOTAL_BYTES = 16 * 1024 * 1024;
+const MAX_IGNORE_FILE_BYTES = 64 * 1024;
+const MAX_SEARCH_DURATION_MS = 5000;
+const MAX_REGEX_TASK_MS = 1000;
+const MAX_SEARCH_MATCHES = 1000;
+const MAX_SEARCH_CONTEXT_LINES = 100;
+const MAX_FIND_RESULTS = 1000;
+
+const REGEX_MATCH_WORKER_SOURCE = String.raw`
+const { parentPort } = require("node:worker_threads");
+parentPort.on("message", ({ id, source, flags, text, maxMatches }) => {
+  try {
+    const expression = new RegExp(source, flags);
+    const lines = text.split(/\r\n|\n|\r/);
+    const indices = [];
+    for (let index = 0; index < lines.length; index++) {
+      expression.lastIndex = 0;
+      if (expression.test(lines[index])) {
+        indices.push(index);
+        if (indices.length >= maxMatches) break;
+      }
+    }
+    parentPort.postMessage({ id, indices });
+  } catch (error) {
+    parentPort.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+  }
+});
+`;
+
+function searchLimitError(reason) {
+  const error = new Error(`Search stopped: ${reason}; no partial results returned.`);
+  error.code = "PI_SWARM_SEARCH_LIMIT";
+  return error;
+}
+
+function abortSearchError() {
+  const error = new Error("Operation aborted");
+  error.code = "ABORT_ERR";
+  return error;
+}
+
+function createSearchBudget(signal) {
+  const deadline = performance.now() + MAX_SEARCH_DURATION_MS;
+  let entries = 0;
+  let files = 0;
+  let bytes = 0;
+  return {
+    check() {
+      if (signal?.aborted) throw abortSearchError();
+      if (performance.now() >= deadline) throw searchLimitError(`the ${MAX_SEARCH_DURATION_MS} ms time limit was reached`);
+    },
+    addEntry(isDirectory) {
+      this.check();
+      entries++;
+      if (entries > MAX_SEARCH_ENTRIES) throw searchLimitError(`the ${MAX_SEARCH_ENTRIES} entry limit was reached`);
+      if (!isDirectory) {
+        files++;
+        if (files > MAX_SEARCH_FILES) throw searchLimitError(`the ${MAX_SEARCH_FILES} file limit was reached`);
+      }
+    },
+    addBytes(amount) {
+      this.check();
+      if (bytes + amount > MAX_SEARCH_TOTAL_BYTES) {
+        throw searchLimitError(`the ${MAX_SEARCH_TOTAL_BYTES} byte total-read limit was reached`);
+      }
+      bytes += amount;
+    },
+    remainingBytes() {
+      this.check();
+      return MAX_SEARCH_TOTAL_BYTES - bytes;
+    },
+    remainingMs() {
+      this.check();
+      return Math.max(1, deadline - performance.now());
+    },
+  };
+}
+
+async function readBoundedFile(filePath, maxBytes, budget) {
+  let handle;
+  try {
+    budget.check();
+    const noFollow = constants.O_NOFOLLOW || 0;
+    handle = await open(filePath, constants.O_RDONLY | noFollow);
+    budget.check();
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error("Search input is no longer a regular file");
+    if (info.size > maxBytes) throw searchLimitError(`a file exceeded the ${maxBytes} byte per-file limit`);
+    const remainingBytes = budget.remainingBytes();
+    if (info.size > remainingBytes) {
+      throw searchLimitError(`the ${MAX_SEARCH_TOTAL_BYTES} byte total-read limit would be exceeded`);
+    }
+    const allowedBytes = Math.min(maxBytes, remainingBytes);
+    const buffer = Buffer.alloc(allowedBytes + 1);
+    let bytesRead = 0;
+    while (bytesRead < buffer.length) {
+      budget.check();
+      const requestBytes = Math.min(64 * 1024, buffer.length - bytesRead);
+      const result = await handle.read(buffer, bytesRead, requestBytes, bytesRead);
+      budget.check();
+      if (!result.bytesRead) break;
+      bytesRead += result.bytesRead;
+      if (bytesRead > maxBytes) throw searchLimitError(`a file exceeded the ${maxBytes} byte per-file limit`);
+      if (bytesRead > allowedBytes) {
+        throw searchLimitError(`the ${MAX_SEARCH_TOTAL_BYTES} byte total-read limit was reached`);
+      }
+    }
+    budget.addBytes(bytesRead);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
+
+function createRegexMatcher(source, flags, budget, signal) {
+  const worker = new Worker(REGEX_MATCH_WORKER_SOURCE, { eval: true });
+  let closed = false;
+  let termination = null;
+  let requestId = 0;
+  let pending = null;
+
+  const settle = (error, indices) => {
+    if (!pending) return;
+    const current = pending;
+    pending = null;
+    clearTimeout(current.timer);
+    signal?.removeEventListener("abort", current.onAbort);
+    if (error) current.reject(error);
+    else current.resolve(indices);
+  };
+  const onMessage = message => {
+    if (!pending || message?.id !== pending.id) return;
+    if (message.error) {
+      settle(new Error("Invalid grep regular expression"));
+      return;
+    }
+    try {
+      budget.check();
+      settle(null, message.indices);
+    } catch (error) {
+      settle(error);
+    }
+  };
+  const onError = error => settle(error);
+  const onExit = code => {
+    if (!closed && pending) settle(new Error(`Search worker exited unexpectedly (${code})`));
+  };
+  worker.on("message", onMessage);
+  worker.on("error", onError);
+  worker.on("exit", onExit);
+
+  const terminate = () => {
+    if (!termination) {
+      closed = true;
+      termination = worker.terminate().catch(() => {});
+    }
+    return termination;
+  };
+  return {
+    match(text, maxMatches) {
+      budget.check();
+      if (closed) throw new Error("Search worker is no longer available");
+      return new Promise((resolve, reject) => {
+        const id = ++requestId;
+        const timeoutMs = Math.max(1, Math.min(MAX_REGEX_TASK_MS, budget.remainingMs()));
+        const onAbort = () => {
+          settle(abortSearchError());
+          void terminate();
+        };
+        const timer = setTimeout(() => {
+          settle(searchLimitError(`the ${MAX_REGEX_TASK_MS} ms regular-expression time limit was reached`));
+          void terminate();
+        }, timeoutMs);
+        pending = { id, resolve, reject, timer, onAbort };
+        signal?.addEventListener("abort", onAbort, { once: true });
+        if (signal?.aborted) {
+          onAbort();
+          return;
+        }
+        try { worker.postMessage({ id, source, flags, text, maxMatches }); }
+        catch (error) { settle(error); }
+      });
+    },
+    async close() {
+      if (pending) settle(abortSearchError());
+      await terminate();
+      worker.removeListener("message", onMessage);
+      worker.removeListener("error", onError);
+      worker.removeListener("exit", onExit);
+    },
+  };
+}
 
 function within(parent, child) {
   const relative = path.relative(parent, child);
@@ -104,6 +303,9 @@ function parseIgnoreRules(contents, base) {
     const anchored = line.startsWith("/");
     line = line.replace(/^\//, "").replace(/\/$/, "");
     if (!line) continue;
+    if (line.length > MAX_SEARCH_PATTERN_CHARS) {
+      throw searchLimitError(`a .gitignore pattern exceeded the ${MAX_SEARCH_PATTERN_CHARS} character limit`);
+    }
     rules.push({ base, pattern: line.replaceAll("\\", "/"), directoryOnly, negated, anchored });
   }
   return rules;
@@ -272,16 +474,35 @@ function safeExists(policy) {
 }
 
 function safeFindOperations(policy) {
+  const signalContext = new AsyncLocalStorage();
   return {
+    withSignal: (signal, operation) => signalContext.run(signal, operation),
     exists: safeExists(policy),
     glob: async (pattern, searchRoot, options = {}) => {
       assertSearchPattern(pattern);
+      if (pattern.length > MAX_SEARCH_PATTERN_CHARS) {
+        throw searchLimitError(`a find pattern exceeded the ${MAX_SEARCH_PATTERN_CHARS} character limit`);
+      }
+      const signal = signalContext.getStore();
+      const budget = createSearchBudget(signal);
       const safeRoot = await policy.authorize(searchRoot);
-      const entries = await listEntries(policy, safeRoot);
-      const ignore = options.ignore || [];
-      const maxResults = Math.max(1, Math.floor(options.limit ?? 1000));
+      const ignore = options.ignore ?? [];
+      if (!Array.isArray(ignore)) throw new Error("Invalid find ignore patterns");
+      for (const globPattern of ignore) {
+        assertSearchPattern(globPattern);
+        if (globPattern.length > MAX_SEARCH_PATTERN_CHARS) {
+          throw searchLimitError(`a find ignore pattern exceeded the ${MAX_SEARCH_PATTERN_CHARS} character limit`);
+        }
+      }
+      const requestedLimit = Number.isFinite(options.limit) ? Math.floor(options.limit) : MAX_FIND_RESULTS;
+      const maxResults = Math.max(1, requestedLimit);
+      if (maxResults > MAX_FIND_RESULTS) {
+        throw searchLimitError(`the ${MAX_FIND_RESULTS} result limit was exceeded`);
+      }
       const results = [];
-      for (const entry of entries) {
+      for await (const entry of walkEntries(policy, safeRoot, budget)) {
+        budget.check();
+        if (entry.isDirectory) continue;
         const relative = path.relative(safeRoot, entry.path).split(path.sep).join("/");
         if (ignore.some(globPattern => matchesGlob(relative, globPattern))) continue;
         if (!matchesGlob(relative, pattern)) continue;
@@ -301,126 +522,170 @@ function safeLsOperations(policy) {
   };
 }
 
-async function listEntries(policy, startPath, signal) {
+async function* walkEntries(policy, startPath, budget) {
   const root = await policy.authorize(startPath);
   const scopeRoot = policy.scopeRoot(root);
   if (!scopeRoot) throw denied();
   const rootInfo = await stat(root);
-  if (!rootInfo.isDirectory()) return [{ path: root, isDirectory: false }];
-  const entries = [];
+  budget.check();
+  if (!rootInfo.isDirectory()) {
+    budget.addEntry(false);
+    yield { path: root, isDirectory: false };
+    return;
+  }
   const loadDirectoryRules = async (directory, inheritedRules) => {
+    budget.check();
     const ignorePath = path.join(directory, ".gitignore");
+    let safeIgnorePath;
+    let ignoreInfo;
     try {
-      const safeIgnorePath = await policy.authorize(ignorePath);
-      const ignoreInfo = await lstat(safeIgnorePath);
-      if (ignoreInfo.isFile()) {
-        const base = path.relative(scopeRoot, directory).split(path.sep).join("/");
-        return [...inheritedRules, ...parseIgnoreRules(await readFile(safeIgnorePath, "utf8"), base)];
-      }
+      safeIgnorePath = await policy.authorize(ignorePath);
+      ignoreInfo = await lstat(safeIgnorePath);
     } catch {
       // A missing or inaccessible ignore file does not widen file access beyond this workspace.
+      return inheritedRules;
     }
-    return inheritedRules;
+    if (!ignoreInfo.isFile()) return inheritedRules;
+    let bytes;
+    try { bytes = await readBoundedFile(safeIgnorePath, MAX_IGNORE_FILE_BYTES, budget); }
+    catch (error) {
+      if (error?.code === "ENOENT" || error?.code === "EACCES" || error?.code === "EPERM") return inheritedRules;
+      throw error;
+    }
+    const base = path.relative(scopeRoot, directory).split(path.sep).join("/");
+    return [...inheritedRules, ...parseIgnoreRules(bytes.toString("utf8"), base)];
   };
-  const walk = async (directory, inheritedRules) => {
-    if (signal?.aborted) throw new Error("Operation aborted");
+  const walk = async function* (directory, inheritedRules) {
+    budget.check();
     const rules = await loadDirectoryRules(directory, inheritedRules);
-    const names = await readdir(directory, { withFileTypes: true });
-    for (const entry of names) {
-      if (signal?.aborted) throw new Error("Operation aborted");
-      const candidate = path.join(directory, entry.name);
-      if (isBlockedName(entry.name) || entry.isSymbolicLink()) continue;
-      let safePath;
-      try {
-        safePath = await policy.authorize(candidate);
-      } catch {
-        continue;
+    budget.check();
+    const directoryHandle = await opendir(directory);
+    try {
+      budget.check();
+      for await (const entry of directoryHandle) {
+        budget.addEntry(entry.isDirectory());
+        const candidate = path.join(directory, entry.name);
+        if (isBlockedName(entry.name) || entry.isSymbolicLink()) continue;
+        let safePath;
+        try {
+          safePath = await policy.authorize(candidate);
+        } catch {
+          continue;
+        }
+        const info = await lstat(safePath);
+        budget.check();
+        if (info.isSymbolicLink()) continue;
+        const relative = path.relative(scopeRoot, safePath).split(path.sep).join("/");
+        if (isIgnored(rules, relative, info.isDirectory())) continue;
+        if (info.isDirectory()) {
+          yield { path: safePath, isDirectory: true };
+          yield* walk(safePath, rules);
+        } else if (info.isFile()) {
+          yield { path: safePath, isDirectory: false };
+        }
       }
-      const info = await lstat(safePath);
-      if (info.isSymbolicLink()) continue;
-      const relative = path.relative(scopeRoot, safePath).split(path.sep).join("/");
-      if (isIgnored(rules, relative, info.isDirectory())) continue;
-      if (info.isDirectory()) {
-        entries.push({ path: safePath, isDirectory: true });
-        await walk(safePath, rules);
-      } else if (info.isFile()) {
-        entries.push({ path: safePath, isDirectory: false });
-      }
+      budget.check();
+    } finally {
+      await directoryHandle.close().catch(() => {});
     }
   };
   const ancestors = [];
   for (let parent = path.dirname(root); within(scopeRoot, parent); parent = path.dirname(parent)) {
+    budget.check();
     ancestors.unshift(parent);
     if (parent === scopeRoot) break;
   }
   let inheritedRules = [];
   for (const ancestor of ancestors) inheritedRules = await loadDirectoryRules(ancestor, inheritedRules);
-  await walk(root, inheritedRules);
-  return entries;
+  yield* walk(root, inheritedRules);
+}
+
+function escapeRegexLiteral(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function* singleFileEntry(filePath, budget) {
+  budget.addEntry(false);
+  yield { path: filePath, isDirectory: false };
 }
 
 function makeSafeGrepDefinition(definition, policy) {
   definition.execute = async (_toolCallId, params, signal) => {
     const { pattern, path: requestedPath = ".", glob, ignoreCase, literal, context, limit } = params;
     if (typeof pattern !== "string" || pattern.includes("\0")) throw new Error("Invalid grep pattern");
-    if (glob !== undefined) assertSearchPattern(glob);
-    if (signal?.aborted) throw new Error("Operation aborted");
+    if (pattern.length > MAX_SEARCH_PATTERN_CHARS) {
+      throw searchLimitError(`a grep pattern exceeded the ${MAX_SEARCH_PATTERN_CHARS} character limit`);
+    }
+    if (glob !== undefined) {
+      assertSearchPattern(glob);
+      if (glob.length > MAX_SEARCH_PATTERN_CHARS) {
+        throw searchLimitError(`a grep file glob exceeded the ${MAX_SEARCH_PATTERN_CHARS} character limit`);
+      }
+    }
+    const budget = createSearchBudget(signal);
+    budget.check();
     const searchPath = await policy.authorize(requestedPath);
     const searchInfo = await stat(searchPath);
+    budget.check();
     if (!searchInfo.isDirectory() && !searchInfo.isFile()) throw denied();
-    const allEntries = searchInfo.isDirectory()
-      ? await listEntries(policy, searchPath, signal)
-      : [{ path: searchPath, isDirectory: false }];
-    const files = allEntries.filter(entry => !entry.isDirectory);
+    const source = literal ? escapeRegexLiteral(pattern) : pattern;
+    const flags = ignoreCase ? "i" : "";
     let expression;
     try {
-      const source = literal ? pattern.replace(/[|\\{}()[\]^$+?.]/g, "\\$&") : pattern;
-      expression = new RegExp(source, ignoreCase ? "i" : "");
+      expression = new RegExp(source, flags);
     } catch {
       throw new Error("Invalid grep regular expression");
     }
     const maxMatches = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 100;
     const contextLines = Number.isFinite(context) ? Math.max(0, Math.floor(context)) : 0;
+    if (maxMatches > MAX_SEARCH_MATCHES) {
+      throw searchLimitError(`the ${MAX_SEARCH_MATCHES} match limit was exceeded`);
+    }
+    if (contextLines > MAX_SEARCH_CONTEXT_LINES) {
+      throw searchLimitError(`the ${MAX_SEARCH_CONTEXT_LINES} context-line limit was exceeded`);
+    }
     let matches = 0;
     let outputBytes = 0;
     let outputLimitReached = false;
     const output = [];
-
-    for (const file of files) {
-      if (signal?.aborted) throw new Error("Operation aborted");
-      const relative = searchInfo.isDirectory()
-        ? path.relative(searchPath, file.path).split(path.sep).join("/")
-        : path.basename(file.path);
-      if (glob && !matchesGlob(relative, glob)) continue;
-      const content = await readFile(await policy.authorize(file.path), "utf8");
-      const lines = content.split(/\r\n|\n|\r/);
-      const matched = [];
-      for (let index = 0; index < lines.length; index++) {
-        expression.lastIndex = 0;
-        if (expression.test(lines[index])) {
-          matched.push(index);
-          matches++;
-          if (matches >= maxMatches) break;
+    const matcher = createRegexMatcher(source, flags, budget, signal);
+    const entries = searchInfo.isDirectory()
+      ? walkEntries(policy, searchPath, budget)
+      : singleFileEntry(searchPath, budget);
+    try {
+      for await (const file of entries) {
+        budget.check();
+        if (file.isDirectory) continue;
+        const relative = searchInfo.isDirectory()
+          ? path.relative(searchPath, file.path).split(path.sep).join("/")
+          : path.basename(file.path);
+        if (glob && !matchesGlob(relative, glob)) continue;
+        const safeFile = await policy.authorize(file.path);
+        const contents = await readBoundedFile(safeFile, MAX_SEARCH_FILE_BYTES, budget);
+        const content = contents.toString("utf8");
+        const lines = content.split(/\r\n|\n|\r/);
+        const matched = await matcher.match(content, maxMatches - matches);
+        matches += matched.length;
+        const selected = new Set();
+        for (const index of matched) {
+          for (let current = Math.max(0, index - contextLines);
+            current <= Math.min(lines.length - 1, index + contextLines); current++) selected.add(current);
         }
-      }
-      const selected = new Set();
-      for (const index of matched) {
-        for (let current = Math.max(0, index - contextLines);
-          current <= Math.min(lines.length - 1, index + contextLines); current++) selected.add(current);
-      }
-      for (const index of [...selected].sort((a, b) => a - b)) {
-        const isMatch = matched.includes(index);
-        const row = `${relative}${isMatch ? ":" : "-"}${index + 1}${isMatch ? ": " : "- "}${lines[index]}`;
-        const bytes = Buffer.byteLength(row) + 1;
-        if (outputBytes + bytes > MAX_SEARCH_OUTPUT_BYTES) {
-          outputLimitReached = true;
-          break;
+        for (const index of [...selected].sort((a, b) => a - b)) {
+          budget.check();
+          const isMatch = matched.includes(index);
+          const row = `${relative}${isMatch ? ":" : "-"}${index + 1}${isMatch ? ": " : "- "}${lines[index]}`;
+          const bytes = Buffer.byteLength(row) + 1;
+          if (outputBytes + bytes > MAX_SEARCH_OUTPUT_BYTES) {
+            outputLimitReached = true;
+            break;
+          }
+          output.push(row);
+          outputBytes += bytes;
         }
-        output.push(row);
-        outputBytes += bytes;
+        if (outputLimitReached || matches >= maxMatches) break;
       }
-      if (outputLimitReached || matches >= maxMatches) break;
-    }
+    } finally { await matcher.close(); }
     const text = output.join("\n") || "No matches found";
     const details = outputLimitReached ? { outputLimitReached: true } : undefined;
     return { content: [{ type: "text", text }], details };
@@ -456,9 +721,12 @@ export async function createScopedFileToolDefinitions(sdk, {
 
   if (role === "planner") {
     definitions.push(makeSafeGrepDefinition(requireFactory("createGrepToolDefinition")(cwd), policy));
-    definitions.push(wrapPathTool(requireFactory("createFindToolDefinition")(cwd, {
-      operations: safeFindOperations(policy),
-    }), policy));
+    const findOperations = safeFindOperations(policy);
+    const findDefinition = requireFactory("createFindToolDefinition")(cwd, { operations: findOperations });
+    const findExecute = findDefinition.execute;
+    findDefinition.execute = (toolCallId, params, signal, onUpdate, ctx) =>
+      findOperations.withSignal(signal, () => findExecute(toolCallId, params, signal, onUpdate, ctx));
+    definitions.push(wrapPathTool(findDefinition, policy));
     definitions.push(wrapPathTool(requireFactory("createLsToolDefinition")(cwd, {
       operations: safeLsOperations(policy),
     }), policy));

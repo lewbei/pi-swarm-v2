@@ -24,6 +24,17 @@ external `rg`/`fd` processes. The walk skips symlinks and protected names and
 uses common nested `.gitignore` patterns. The matcher covers common wildcards
 and basic negation; it does not implement every Git ignore edge case.
 
+Search work is capped at 5 seconds, 5,000 directory entries, 1,024 files, 2 MiB
+per file, 16 MiB of file data, 1,000 matches or results, and 200,000 output
+bytes. Exceeding a traversal, time, file, byte, pattern, or regex-worker safety
+budget raises an explicit error and returns no partial search result. If grep
+reaches its output-formatting cap, it reports `details.outputLimitReached` with
+the bounded text. Patterns are limited to 1,024 characters, context to 100
+lines, and each regular-expression match runs in a worker with a 1-second
+timeout. Cancellation is checked during traversal, reads, matching, and output
+formatting. Literal grep escapes regular-expression metacharacters, including
+`*`.
+
 This is application-level file containment, not an OS sandbox. File operations
 recheck and canonicalize paths, but Node's path-based filesystem calls can
 still race a concurrent rename or symlink change between validation and use.

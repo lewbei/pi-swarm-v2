@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile } from "node:fs/promises";
+import { request as httpRequest } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -11,11 +12,23 @@ import {
   loadSnapshot,
   parseArgs,
   readBoundedJsonl,
+  readOptionalJson,
   redactText,
   sanitizeForDisplay,
 } from "../scripts/local-monitor-server.mjs";
 
 const FIXTURE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures/local-monitor/synthetic");
+
+function requestWithHost(port, host) {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest({ hostname: "127.0.0.1", port, path: "/api/snapshot", headers: { host } }, response => {
+      response.resume();
+      response.once("end", () => resolve(response.statusCode));
+    });
+    request.once("error", reject);
+    request.end();
+  });
+}
 
 async function readFixture() {
   const [runText, eventsText, journalText, manifestText, accountingText] = await Promise.all([
@@ -68,6 +81,38 @@ test("JSONL reader tails large logs within byte and row bounds", async () => {
   assert.equal(parsed.rows.at(-1).n, 59_999);
   assert.equal(parsed.truncated, true);
   assert.equal(parsed.sourceBytes > parsed.bytesRead, true);
+});
+
+test("bounded JSON reads use one handle and reject growth after the initial stat", async () => {
+  const source = Buffer.from("1234567890");
+  let openCalls = 0;
+  let statCalls = 0;
+  let bytesRead = 0;
+  let closeCalls = 0;
+  const result = await readOptionalJson("growing.json", {
+    maxBytes: 8,
+    openFile: async () => {
+      openCalls++;
+      return {
+        stat: async () => {
+          statCalls++;
+          return { size: 2, isFile: () => true };
+        },
+        read: async (buffer, bufferOffset, length, position) => {
+          const count = Math.min(length, source.length - position);
+          if (count > 0) source.copy(buffer, bufferOffset, position, position + count);
+          bytesRead += count;
+          return { bytesRead: count };
+        },
+        close: async () => { closeCalls++; },
+      };
+    },
+  });
+  assert.deepEqual(result, { state: "too-large", value: null });
+  assert.equal(openCalls, 1);
+  assert.equal(statCalls, 1);
+  assert.equal(bytesRead, 9, "the bounded reader reads at most the limit plus one byte to detect growth");
+  assert.equal(closeCalls, 1);
 });
 
 test("freshness keeps replay historical and distinguishes recent, stale, and unknown live tails", () => {
@@ -171,6 +216,10 @@ test("server is loopback-only, read-only, local-asset only, and redacts its API 
   assert.equal(response.status, 200);
   const body = await response.text();
   assert.equal(body.includes("fixture-secret-bearer"), false);
+  assert.equal(await requestWithHost(port, `attacker.example:${port}`), 403,
+    "loopback sockets with a DNS-rebinding Host header are denied");
+  assert.equal(await requestWithHost(port, `localhost:${port}`), 200,
+    "a port-matched loopback Host is accepted");
   const write = await fetch(`http://127.0.0.1:${port}/api/snapshot`, { method: "POST" });
   assert.equal(write.status, 405);
   const unknown = await fetch(`http://127.0.0.1:${port}/filesystem`);
