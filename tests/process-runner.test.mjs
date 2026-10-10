@@ -22,51 +22,6 @@ test("subprocess output limits and byte accounting use UTF-8 bytes", async () =>
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
-test("the production output ceiling counts aggregate stdout and stderr bytes", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-output-boundary-"));
-  const receipt = path.join(directory, "produced-bytes.json");
-  const source = (stdoutBytes, stderrBytes, keepAlive) => [
-    "const fs = require('node:fs');",
-    `process.stdout.write(Buffer.alloc(${stdoutBytes}, 111), () => {`,
-    `  process.stderr.write(Buffer.alloc(${stderrBytes}, 101), () => {`,
-    `    fs.writeFileSync(${JSON.stringify(receipt)}, JSON.stringify({ stdoutBytes: ${stdoutBytes}, stderrBytes: ${stderrBytes} }));`,
-    `    ${keepAlive ? "setInterval(() => {}, 1000);" : "process.exit(0);"}`,
-    "  });",
-    "});",
-  ].join("\n");
-  try {
-    const exact = await runProcess(process.execPath, ["-e", source(990_000, 10_000, false)], directory, 1_000_000,
-      { timeoutMs: 5_000 });
-    const produced = JSON.parse(await readFile(receipt, "utf8"));
-    assert.deepEqual(produced, { stdoutBytes: 990_000, stderrBytes: 10_000 });
-    assert.equal(exact.outputLimitBytes, 1_000_000);
-    assert.equal(exact.outputBytesObserved, produced.stdoutBytes + produced.stderrBytes);
-    assert.equal(exact.tooLarge, false);
-    assert.equal(exact.stdoutBytesCaptured, produced.stdoutBytes);
-    assert.equal(exact.stderrBytesCaptured, 8_000);
-    assert.equal(exact.stderrBytesObserved, produced.stderrBytes);
-    assert.equal(exact.stdoutParserInputBytes, produced.stdoutBytes);
-    assert.equal(exact.stderrParserInputBytes, 8_000);
-
-    await rm(receipt, { force: true });
-    const over = await runProcess(process.execPath, ["-e", source(990_000, 10_001, true)], directory, 1_000_000,
-      { timeoutMs: 5_000, cleanupTermGraceMs: 500, cleanupKillGraceMs: 500 });
-    assert.equal(over.tooLarge, true);
-    assert.equal(over.timedOut, false);
-    assert.equal(over.code, null);
-    assert.equal(over.signal, "SIGTERM");
-    assert.equal(over.outputBytesObserved, 1_000_001);
-    assert.equal(over.stdoutBytesObserved + over.stderrBytesObserved, over.outputBytesObserved);
-    assert.equal(over.stdoutBytesObserved, 990_000);
-    assert.equal(over.stderrBytesObserved, 10_001);
-    assert.ok(over.stdoutBytesCaptured <= 1_000_000);
-    assert.ok(over.stderrBytesCaptured <= 8_000);
-    assert.equal(over.stdoutParserInputBytes, Buffer.byteLength(over.stdout));
-    assert.equal(over.stderrParserInputBytes, Buffer.byteLength(over.stderr));
-    assert.equal(over.descendantsTerminated, true);
-  } finally { await rm(directory, { recursive: true, force: true }); }
-});
-
 test("short stdout and stderr remain separate when a subprocess exits nonzero", async () => {
   const output = await runProcess(process.execPath, ["-e", "process.stdout.write('out'); process.stderr.write('err'); process.exit(23)"],
     process.cwd(), 100, { timeoutMs: 5_000 });

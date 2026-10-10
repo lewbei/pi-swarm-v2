@@ -48,7 +48,7 @@ async function run(scenario = "win", options = {}) {
     runScript = path.join(outRoot, "runtime-copy.mjs");
     await cp(script, runScript);
     for (const module of ["nim-http-limiter.mjs", "empty-output-recovery.mjs",
-      "branch-config.mjs", "process-runner.mjs", "file-tool-boundary.mjs"]) {
+      "branch-config.mjs", "process-runner.mjs"]) {
       await cp(path.join(root, module), path.join(outRoot, module));
     }
   }

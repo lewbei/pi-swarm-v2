@@ -12,7 +12,6 @@ import { pathToFileURL } from "node:url";
 import { acquireNimRunLock, disablePiSdkRetries, installNimHttpLimiter, isNimModel, readNimLimiterSettings,
   readNimRunBudgetSettings, verifyNimRunLockJoin } from "./nim-http-limiter.mjs";
 import { decideEmptyOutputRecovery } from "./empty-output-recovery.mjs";
-import { createScopedFileToolDefinitions } from "./file-tool-boundary.mjs";
 import { readBranchConfiguration } from "./branch-config.mjs";
 import { canReleaseOwnerLock, runProcess } from "./process-runner.mjs";
 
@@ -2260,19 +2259,12 @@ async function askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools,
       error.code = "NIM_CONTROLLER_UNAVAILABLE";
       throw error;
     }
-    const scopedFileTools = ["planner", "worker"].includes(invocationContext.role)
-      ? await createScopedFileToolDefinitions(sdk, {
-        workspaceRoot: cwd,
-        role: invocationContext.role,
-        readOnlyInputs: invocationContext.readOnlyFileInputs || [],
-      })
-      : [];
     const { session: createdSession } = await nimHttpLimiterInstallation.limiter.runWithContext(requestContext, () => sdk.createAgentSession({
       cwd, agentDir, modelRuntime, model,
       thinkingLevel: process.env.PI_THINKING || undefined,
       noTools: tools.length === 0 ? "all" : undefined,
       tools: [...tools],
-      ...((scopedFileTools.length || customTools?.length) ? { customTools: [...scopedFileTools, ...(customTools || [])] } : {}),
+      ...(customTools?.length ? { customTools } : {}),
       resourceLoader,
       sessionManager: sdk.SessionManager.inMemory(cwd),
       settingsManager,
