@@ -5,6 +5,7 @@ import { lstat, mkdir, readFile, readlink, readdir, realpath, writeFile } from "
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { classifySuiteResult } from "./offline-suite-classifier.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const offlineGuard = path.join(repo, "scripts/offline-network-guard.mjs");
@@ -12,14 +13,6 @@ const dockerImage = "python:3.11-slim";
 const expectedDockerImageId = "sha256:274d131132dbdc6058ed77088525d77adaf0749a6d99f2cf7d42feb9a10737c8";
 const expectedSdkPackageSha256 = "248decde30021109984def7ddc8f7bf4caf21ef04910a1303ab19604206c1bd5";
 const expectedSdkEntrySha256 = "5482298b995db935f7b96f5d6056fa1c36ac6fc80456be594ef65b83c62b0d30";
-const knownBlocked = new Map([
-  ["tests/champion-undecided.test.mjs", { tests: 21, pass: 20, fail: 1,
-    reason: "historical report artifact is unavailable in this checkout" }],
-  ["tests/comparison-citations.test.mjs", { tests: 32, pass: 30, fail: 2,
-    reason: "historical report artifact is unavailable in this checkout" }],
-  ["tests/criterion-progress-authority.test.mjs", { tests: 32, pass: 31, fail: 1,
-    reason: "historical trusted-check snapshot is unavailable in this checkout" }],
-]);
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 const canonical = value => Array.isArray(value) ? "[" + value.map(canonical).join(",") + "]"
   : value && typeof value === "object" ? "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonical(value[key])).join(",") + "}"
@@ -126,15 +119,8 @@ async function runSuite(suite, outputDirectory, env) {
   const bytes = await readFile(logPath);
   const log = bytes.toString("utf8");
   const counts = tapCounts(log);
-  let status = "PASS", blockerReason = null;
-  const expected = knownBlocked.get(suite);
-  if (spawnError || exitCode === null) status = "NOTRUN";
-  else if (expected && counts.tests === expected.tests && counts.pass === expected.pass && counts.fail === expected.fail
-    && counts.cancelled === 0 && exitCode !== 0) {
-    status = "BLOCKED";
-    blockerReason = expected.reason;
-  } else if (exitCode !== 0 || counts.fail > 0 || counts.cancelled > 0 || counts.tests === 0) status = "FAIL";
-  return { suite, status, blockerReason, exitCode, spawnError, counts, command: [process.execPath, "--test", suite],
+  const classification = classifySuiteResult({ suite, exitCode, spawnError, counts, log });
+  return { suite, ...classification, exitCode, spawnError, counts, command: [process.execPath, "--test", suite],
     rawLog: path.basename(logPath), rawLogBytes: bytes.length, rawLogSha256: sha256(bytes), tail: boundedTail(log) };
 }
 
