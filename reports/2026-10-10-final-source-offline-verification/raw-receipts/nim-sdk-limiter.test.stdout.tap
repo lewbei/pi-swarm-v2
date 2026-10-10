@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: actual Pi SDK NIM 429s use only the bounded shared HTTP retries
+ok 1 - actual Pi SDK NIM 429s use only the bounded shared HTTP retries
+  ---
+  duration_ms: 6701.67676
+  type: 'test'
+  ...
+# Subtest: NIM HTTP 200 empty response still gets exactly one runtime recovery
+ok 2 - NIM HTTP 200 empty response still gets exactly one runtime recovery
+  ---
+  duration_ms: 6780.275237
+  type: 'test'
+  ...
+# Subtest: the dedicated offline smoke uses installed Pi SDK 1.0.4 through the production NIM controller
+ok 3 - the dedicated offline smoke uses installed Pi SDK 1.0.4 through the production NIM controller
+  ---
+  duration_ms: 3672.968541
+  type: 'test'
+  ...
+# Subtest: smoke preflight rejects unapproved live calls, unsupported strict ceilings, and retry overrides before dispatch
+ok 4 - smoke preflight rejects unapproved live calls, unsupported strict ceilings, and retry overrides before dispatch
+  ---
+  duration_ms: 194.083365
+  type: 'test'
+  ...
+# Subtest: offline smoke rejects a wrong endpoint before submission and never repeats an empty response
+ok 5 - offline smoke rejects a wrong endpoint before submission and never repeats an empty response
+  ---
+  duration_ms: 7603.295386
+  type: 'test'
+  ...
+# Subtest: two installed-SDK child processes share one production broker, stream permit, and root attempt budget
+ok 6 - two installed-SDK child processes share one production broker, stream permit, and root attempt budget
+  ---
+  duration_ms: 6301.061187
+  type: 'test'
+  ...
+# Subtest: an installed-SDK 429 Retry-After cooldown gates another child without stacked SDK retries
+ok 7 - an installed-SDK 429 Retry-After cooldown gates another child without stacked SDK retries
+  ---
+  duration_ms: 6461.553721
+  type: 'test'
+  ...
+# Subtest: an SDK request deadline cancels its active fake stream and records the terminal request state
+ok 8 - an SDK request deadline cancels its active fake stream and records the terminal request state
+  ---
+  duration_ms: 2897.009747
+  type: 'test'
+  ...
+# Subtest: transport failures and redirects remain uncertain after one physical dispatch
+ok 9 - transport failures and redirects remain uncertain after one physical dispatch
+  ---
+  duration_ms: 5811.952476
+  type: 'test'
+  ...
+# Subtest: an unavailable inherited broker fails before the Pi SDK can dispatch
+ok 10 - an unavailable inherited broker fails before the Pi SDK can dispatch
+  ---
+  duration_ms: 305.969918
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 46801.620976

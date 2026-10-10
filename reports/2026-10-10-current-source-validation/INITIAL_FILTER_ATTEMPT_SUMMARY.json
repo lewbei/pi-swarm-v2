@@ -1,0 +1,259 @@
+{
+  "schemaVersion": 1,
+  "createdAtUtc": "2026-10-10T01:09:47.781Z",
+  "lane": "current-source offline deterministic validation; historical artifact lane remains separately blocked",
+  "source": {
+    "identityManifest": "reports/2026-10-10-final-source-offline-verification/FINAL_SOURCE_IDENTITY.json",
+    "identityManifestSha256": "a82eb1adda1058855ce4395ac65dd3600f227fa8944286c5505f890a9331e6d8",
+    "sourceIdentitySha256": "112a198b6c4880c4f54609cc9eaa7a239c702c2061e731e5f4bf887a4fa22801",
+    "sourceFileCount": 218,
+    "runtimeSha256": "9b38f52b3a3e1687303aeb7dc6b54852d22acc1fcd41b94d2ce45275618e5208",
+    "branch": "codex/pi-swarm-verification-protocols-20261009",
+    "baseCommit": "6ab303087f3e4f505744fcac5acedb7c02c7323c"
+  },
+  "executor": {
+    "node": "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+    "nodeVersion": "v22.23.1",
+    "dockerRequired": true,
+    "dockerImageId": "sha256:274d131132dbdc6058ed77088525d77adaf0749a6d99f2cf7d42feb9a10737c8",
+    "childNetwork": "none",
+    "provider": "mock",
+    "providerCredentialsRemoved": true
+  },
+  "historicalLane": {
+    "status": "BLOCKED_PRESERVED",
+    "suiteCount": 3,
+    "blockedSuiteSummarySha256": "3631ce2a33028d790cc41c865c9f9afcf84f22de3afdb3cdd4cb6d5d3bd4b2f0",
+    "note": "Current-source runs below validate overlapping contracts; they do not recreate the missing historical reports or change the original BLOCKED labels."
+  },
+  "suites": [
+    {
+      "name": "champion-undecided-current",
+      "command": [
+        "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+        "--test",
+        "--test-name-pattern=^(?!.*captured reply fixture retains the original report and both exact invalid quotation responses).*$",
+        "tests/champion-undecided.test.mjs"
+      ],
+      "status": "FAIL",
+      "exitCode": 1,
+      "tap": {
+        "tests": 21,
+        "pass": 20,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "excludedTests": [
+        "the captured-reply fixture assertion requiring missing historical reportPath"
+      ],
+      "rawLog": "reports/2026-10-10-current-source-validation/raw-receipts/champion-undecided-current.stdout.tap",
+      "rawLogBytes": 5667,
+      "rawLogSha256": "6a6c1395d4807aedb8170400b8d63e46e65f6903485ba761bda52c4a79461ede",
+      "tail": [
+        "      type: 'test'",
+        "      ...",
+        "    1..6",
+        "ok 15 - rehashed unknown-ranking worlds cannot omit candidates or borrow stale request and selection authority",
+        "  ---",
+        "  duration_ms: 4625.262521",
+        "  type: 'test'",
+        "  ...",
+        "1..15",
+        "# tests 21",
+        "# suites 0",
+        "# pass 20",
+        "# fail 1",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 70589.507984",
+        ""
+      ]
+    },
+    {
+      "name": "comparison-citations-current",
+      "command": [
+        "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+        "--test",
+        "--test-name-pattern=^(?!.*both actual failed replies remain byte-preserved permanent fixtures with source report provenance)(?!.*original v1 quote requests and actual failed reply receipts still authorize their historical verified-pool replay).*$",
+        "tests/comparison-citations.test.mjs"
+      ],
+      "status": "FAIL",
+      "exitCode": 1,
+      "tap": {
+        "tests": 32,
+        "pass": 30,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "excludedTests": [
+        "the two archived report/provenance assertions requiring a missing historical reportPath"
+      ],
+      "rawLog": "reports/2026-10-10-current-source-validation/raw-receipts/comparison-citations-current.stdout.tap",
+      "rawLogBytes": 8998,
+      "rawLogSha256": "73426cf468fa930b202c9549e8abd188a846b55c849820aa7c1ce5e28f83a7bc",
+      "tail": [
+        "      type: 'test'",
+        "      ...",
+        "    1..7",
+        "ok 25 - resealed v2 worlds cannot borrow a foreign source reference or forged repaired request witness",
+        "  ---",
+        "  duration_ms: 5087.694389",
+        "  type: 'test'",
+        "  ...",
+        "1..25",
+        "# tests 32",
+        "# suites 0",
+        "# pass 30",
+        "# fail 2",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 113639.504696",
+        ""
+      ]
+    },
+    {
+      "name": "criterion-progress-current",
+      "command": [
+        "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+        "--test",
+        "tests/criterion-progress.test.mjs"
+      ],
+      "status": "PASS",
+      "exitCode": 0,
+      "tap": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "excludedTests": [],
+      "rawLog": "reports/2026-10-10-current-source-validation/raw-receipts/criterion-progress-current.stdout.tap",
+      "rawLogBytes": 1725,
+      "rawLogSha256": "855523c6d7139f511215a1517fe8ee15e7c22acceaafc31281d89a1c415d4cc4",
+      "tail": [
+        "  type: 'test'",
+        "  ...",
+        "# Subtest: criterion configuration rejects invalid executable argv before SDK calls",
+        "ok 7 - criterion configuration rejects invalid executable argv before SDK calls",
+        "  ---",
+        "  duration_ms: 60.806737",
+        "  type: 'test'",
+        "  ...",
+        "1..7",
+        "# tests 7",
+        "# suites 0",
+        "# pass 7",
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 78714.69738",
+        ""
+      ]
+    },
+    {
+      "name": "shared-memory-current",
+      "command": [
+        "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+        "--test",
+        "tests/shared-memory.test.mjs"
+      ],
+      "status": "PASS",
+      "exitCode": 0,
+      "tap": {
+        "tests": 53,
+        "pass": 53,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "excludedTests": [],
+      "rawLog": "reports/2026-10-10-current-source-validation/raw-receipts/shared-memory-current.stdout.tap",
+      "rawLogBytes": 11684,
+      "rawLogSha256": "2ffe98004995ddf34a1192dd16e7fc511db9a9b02b3defa65fcff52b24a1bb62",
+      "tail": [
+        "  type: 'test'",
+        "  ...",
+        "# Subtest: CLI replan uses the identical frozen bounded memory section in initial and repair prompts",
+        "ok 53 - CLI replan uses the identical frozen bounded memory section in initial and repair prompts",
+        "  ---",
+        "  duration_ms: 9355.984121",
+        "  type: 'test'",
+        "  ...",
+        "1..53",
+        "# tests 53",
+        "# suites 0",
+        "# pass 53",
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 43106.652059",
+        ""
+      ]
+    },
+    {
+      "name": "criterion-memory-authority-current",
+      "command": [
+        "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+        "--test",
+        "reports/2026-10-10-current-source-validation/current-source-authority.test.mjs"
+      ],
+      "status": "PASS",
+      "exitCode": 0,
+      "tap": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "excludedTests": [],
+      "rawLog": "reports/2026-10-10-current-source-validation/raw-receipts/criterion-memory-authority-current.stdout.tap",
+      "rawLogBytes": 368,
+      "rawLogSha256": "c3c38456fd8c1d01570df536c65eb9ac06ce123867fefcb8e125d262538eb323",
+      "tail": [
+        "TAP version 13",
+        "# Subtest: fresh offline criterion run rejects rehashed cross-branch evidence from planner recall",
+        "ok 1 - fresh offline criterion run rejects rehashed cross-branch evidence from planner recall",
+        "  ---",
+        "  duration_ms: 14761.228491",
+        "  type: 'test'",
+        "  ...",
+        "1..1",
+        "# tests 1",
+        "# suites 0",
+        "# pass 1",
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 14828.385369",
+        ""
+      ]
+    }
+  ],
+  "currentCriterionAuthorityReceipt": {
+    "path": "reports/2026-10-10-current-source-validation/generated/criterion-memory-run-Agg58D/current-source-authority-receipt.json",
+    "sha256": "db2f9c5233d73fe0639828cbf990b9b70c0b91fa2a79c09ae99314846497b71d"
+  },
+  "totals": {
+    "tests": 114,
+    "pass": 111,
+    "fail": 3,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "status": "FAIL"
+}

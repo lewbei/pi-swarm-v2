@@ -1,0 +1,147 @@
+TAP version 13
+# Subtest: actual archived invalid comparison replies preserve the complete verified pool without claiming a champion
+ok 1 - actual archived invalid comparison replies preserve the complete verified pool without claiming a champion
+  ---
+  duration_ms: 4087.03142
+  type: 'test'
+  ...
+# Subtest: the captured reply fixture retains the original report and both exact invalid quotation responses
+not ok 2 - the captured reply fixture retains the original report and both exact invalid quotation responses
+  ---
+  duration_ms: 0.619425
+  type: 'test'
+  location: '/workspace/pi-swarm-nim-limiter/tests/champion-undecided.test.mjs:139:1'
+  failureType: 'testCodeFailure'
+  error: "ENOENT: no such file or directory, open '/workspace/pi-swarm-nim-limiter/reports/2026-10-06-comparative-selection/live/run/run.json'"
+  code: 'ENOENT'
+  stack: |-
+    async open (node:internal/fs/promises:639:25)
+    async readFile (node:internal/fs/promises:1252:14)
+    async TestContext.<anonymous> (file:///workspace/pi-swarm-nim-limiter/tests/champion-undecided.test.mjs:140:18)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: malformed ranking preserves verified solutions and all available attempts without guessing a champion
+ok 3 - malformed ranking preserves verified solutions and all available attempts without guessing a champion
+  ---
+  duration_ms: 3727.046918
+  type: 'test'
+  ...
+# Subtest: unknown ranking preserves verified solutions and all available attempts without guessing a champion
+ok 4 - unknown ranking preserves verified solutions and all available attempts without guessing a champion
+  ---
+  duration_ms: 4686.750654
+  type: 'test'
+  ...
+# Subtest: unknown-empty-recovered ranking preserves verified solutions and all available attempts without guessing a champion
+ok 5 - unknown-empty-recovered ranking preserves verified solutions and all available attempts without guessing a champion
+  ---
+  duration_ms: 5487.140154
+  type: 'test'
+  ...
+# Subtest: stale ranking preserves verified solutions and all available attempts without guessing a champion
+ok 6 - stale ranking preserves verified solutions and all available attempts without guessing a champion
+  ---
+  duration_ms: 5093.908018
+  type: 'test'
+  ...
+# Subtest: foreign ranking preserves verified solutions and all available attempts without guessing a champion
+ok 7 - foreign ranking preserves verified solutions and all available attempts without guessing a champion
+  ---
+  duration_ms: 5317.813761
+  type: 'test'
+  ...
+# Subtest: unsupported-ranking ranking preserves verified solutions and all available attempts without guessing a champion
+ok 8 - unsupported-ranking ranking preserves verified solutions and all available attempts without guessing a champion
+  ---
+  duration_ms: 4432.943773
+  type: 'test'
+  ...
+# Subtest: provider-failure ranking preserves verified solutions and all available attempts without guessing a champion
+ok 9 - provider-failure ranking preserves verified solutions and all available attempts without guessing a champion
+  ---
+  duration_ms: 5128.881774
+  type: 'test'
+  ...
+# Subtest: artifact-tamper remains fatal and cannot leave public verified candidate exports
+ok 10 - artifact-tamper remains fatal and cannot leave public verified candidate exports
+  ---
+  duration_ms: 5410.957419
+  type: 'test'
+  ...
+# Subtest: checks-tamper remains fatal and cannot leave public verified candidate exports
+ok 11 - checks-tamper remains fatal and cannot leave public verified candidate exports
+  ---
+  duration_ms: 4440.763311
+  type: 'test'
+  ...
+# Subtest: world-collision remains fatal and cannot leave public verified candidate exports
+ok 12 - world-collision remains fatal and cannot leave public verified candidate exports
+  ---
+  duration_ms: 3913.340856
+  type: 'test'
+  ...
+# Subtest: export-copy-failure remains fatal and cannot leave public verified candidate exports
+ok 13 - export-copy-failure remains fatal and cannot leave public verified candidate exports
+  ---
+  duration_ms: 5077.343336
+  type: 'test'
+  ...
+# Subtest: final-save-failure remains fatal and cannot leave public verified candidate exports
+ok 14 - final-save-failure remains fatal and cannot leave public verified candidate exports
+  ---
+  duration_ms: 5125.280799
+  type: 'test'
+  ...
+# Subtest: rehashed unknown-ranking worlds cannot omit candidates or borrow stale request and selection authority
+    # Subtest: omitted verified candidate
+    ok 1 - omitted verified candidate
+      ---
+      duration_ms: 12.000038
+      type: 'test'
+      ...
+    # Subtest: changed verified artifact
+    ok 2 - changed verified artifact
+      ---
+      duration_ms: 6.017668
+      type: 'test'
+      ...
+    # Subtest: foreign verified revision
+    ok 3 - foreign verified revision
+      ---
+      duration_ms: 4.740167
+      type: 'test'
+      ...
+    # Subtest: stale comparison request
+    ok 4 - stale comparison request
+      ---
+      duration_ms: 4.510358
+      type: 'test'
+      ...
+    # Subtest: missing comparison witnesses
+    ok 5 - missing comparison witnesses
+      ---
+      duration_ms: 7.397869
+      type: 'test'
+      ...
+    # Subtest: valid winner relabeled unknown
+    ok 6 - valid winner relabeled unknown
+      ---
+      duration_ms: 6.488302
+      type: 'test'
+      ...
+    1..6
+ok 15 - rehashed unknown-ranking worlds cannot omit candidates or borrow stale request and selection authority
+  ---
+  duration_ms: 3825.610851
+  type: 'test'
+  ...
+1..15
+# tests 21
+# suites 0
+# pass 20
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 65840.168872

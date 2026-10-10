@@ -1,0 +1,263 @@
+{
+  "schemaVersion": 1,
+  "createdAtUtc": "2026-10-10T01:18:23.786Z",
+  "lane": "current-source offline deterministic validation; historical artifact lane remains separately blocked",
+  "source": {
+    "identityManifest": "reports/2026-10-10-final-source-offline-verification/FINAL_SOURCE_IDENTITY.json",
+    "identityManifestSha256": "a82eb1adda1058855ce4395ac65dd3600f227fa8944286c5505f890a9331e6d8",
+    "sourceIdentitySha256": "112a198b6c4880c4f54609cc9eaa7a239c702c2061e731e5f4bf887a4fa22801",
+    "sourceFileCount": 218,
+    "runtimeSha256": "9b38f52b3a3e1687303aeb7dc6b54852d22acc1fcd41b94d2ce45275618e5208",
+    "branch": "codex/pi-swarm-verification-protocols-20261009",
+    "baseCommit": "6ab303087f3e4f505744fcac5acedb7c02c7323c"
+  },
+  "executor": {
+    "node": "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+    "nodeVersion": "v22.23.1",
+    "dockerRequired": true,
+    "dockerImageIds": [
+      "sha256:274d131132dbdc6058ed77088525d77adaf0749a6d99f2cf7d42feb9a10737c8"
+    ],
+    "childNetwork": "none",
+    "provider": "mock",
+    "providerCredentialsRemoved": true
+  },
+  "historicalLane": {
+    "status": "BLOCKED_PRESERVED",
+    "suiteCount": 3,
+    "blockedSuiteSummarySha256": "3631ce2a33028d790cc41c865c9f9afcf84f22de3afdb3cdd4cb6d5d3bd4b2f0",
+    "note": "Current-source runs below validate overlapping contracts; they do not recreate the missing historical reports or change the original BLOCKED labels.",
+    "filterAttempt": "Node 22 applied --test-name-pattern to test-file discovery in this invocation, so historical tests still ran; preserved under INITIAL_FILTER_ATTEMPT_SUMMARY.json and raw-receipts."
+  },
+  "suites": [
+    {
+      "name": "current-source-comparison",
+      "command": [
+        "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+        "--test",
+        "reports/2026-10-10-current-source-validation/current-source-comparison.test.mjs"
+      ],
+      "status": "PASS",
+      "exitCode": 0,
+      "tap": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "excludedTests": [],
+      "rawLog": "reports/2026-10-10-current-source-validation/raw-receipts/current-source-comparison.stdout.tap",
+      "rawLogBytes": 638,
+      "rawLogSha256": "8ad99784eb96257314d4c85cb38c40ea9439e860d377346d39201829548f793a",
+      "tail": [
+        "  type: 'test'",
+        "  ...",
+        "# Subtest: fresh source-reference recovery preserves the catalog and exact controller diagnosis",
+        "ok 2 - fresh source-reference recovery preserves the catalog and exact controller diagnosis",
+        "  ---",
+        "  duration_ms: 5063.364243",
+        "  type: 'test'",
+        "  ...",
+        "1..2",
+        "# tests 2",
+        "# suites 0",
+        "# pass 2",
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 9698.397646",
+        ""
+      ]
+    },
+    {
+      "name": "criterion-progress-current",
+      "command": [
+        "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+        "--test",
+        "tests/criterion-progress.test.mjs"
+      ],
+      "status": "PASS",
+      "exitCode": 0,
+      "tap": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "excludedTests": [],
+      "rawLog": "reports/2026-10-10-current-source-validation/raw-receipts/criterion-progress-current.stdout.tap",
+      "rawLogBytes": 1721,
+      "rawLogSha256": "fe6f960b64d70a00230fb4732be47a0f7ab5330a894bcea2199a7496483a4e62",
+      "tail": [
+        "  type: 'test'",
+        "  ...",
+        "# Subtest: criterion configuration rejects invalid executable argv before SDK calls",
+        "ok 7 - criterion configuration rejects invalid executable argv before SDK calls",
+        "  ---",
+        "  duration_ms: 60.79978",
+        "  type: 'test'",
+        "  ...",
+        "1..7",
+        "# tests 7",
+        "# suites 0",
+        "# pass 7",
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 75565.17844",
+        ""
+      ]
+    },
+    {
+      "name": "shared-memory-current",
+      "command": [
+        "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+        "--test",
+        "tests/shared-memory.test.mjs"
+      ],
+      "status": "PASS",
+      "exitCode": 0,
+      "tap": {
+        "tests": 53,
+        "pass": 53,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "excludedTests": [],
+      "rawLog": "reports/2026-10-10-current-source-validation/raw-receipts/shared-memory-current.stdout.tap",
+      "rawLogBytes": 11695,
+      "rawLogSha256": "9c999cac391ec0e68525f354e08028beac556e1f3cf1a14682a67f7757a9265f",
+      "tail": [
+        "  type: 'test'",
+        "  ...",
+        "# Subtest: CLI replan uses the identical frozen bounded memory section in initial and repair prompts",
+        "ok 53 - CLI replan uses the identical frozen bounded memory section in initial and repair prompts",
+        "  ---",
+        "  duration_ms: 9388.845884",
+        "  type: 'test'",
+        "  ...",
+        "1..53",
+        "# tests 53",
+        "# suites 0",
+        "# pass 53",
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 36908.207763",
+        ""
+      ]
+    },
+    {
+      "name": "criterion-memory-authority-current",
+      "command": [
+        "/workspace/.cloud-setup/node-download/node-v22.23.1-linux-x64/bin/node",
+        "--test",
+        "reports/2026-10-10-current-source-validation/current-source-authority.test.mjs"
+      ],
+      "status": "PASS",
+      "exitCode": 0,
+      "tap": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "excludedTests": [],
+      "rawLog": "reports/2026-10-10-current-source-validation/raw-receipts/criterion-memory-authority-current.stdout.tap",
+      "rawLogBytes": 368,
+      "rawLogSha256": "cd56b866373949e06337ed07cb0188bf3d2f63b07bfe83e89bff1281ccf299c6",
+      "tail": [
+        "TAP version 13",
+        "# Subtest: fresh offline criterion run rejects rehashed cross-branch evidence from planner recall",
+        "ok 1 - fresh offline criterion run rejects rehashed cross-branch evidence from planner recall",
+        "  ---",
+        "  duration_ms: 17785.843423",
+        "  type: 'test'",
+        "  ...",
+        "1..1",
+        "# tests 1",
+        "# suites 0",
+        "# pass 1",
+        "# fail 0",
+        "# cancelled 0",
+        "# skipped 0",
+        "# todo 0",
+        "# duration_ms 17843.255367",
+        ""
+      ]
+    }
+  ],
+  "currentRunReceipts": [
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/champion-undecided-current--9TpAR0/current-source-replay-receipt.json",
+      "sha256": "8822f4dfd23fb83e7beb748462def62b7ec65f6b1965872acf4f0b27e5abb849",
+      "runId": "31a06427-a1a6-4a62-b5b4-d7b6821b259c"
+    },
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/champion-undecided-current--XtAXcR/current-source-replay-receipt.json",
+      "sha256": "94832b85623d159433eb767afd1740703e6deecdf9afb71b849342e5e482a00b",
+      "runId": "d28a01ee-6a68-4767-91a5-013040ef23f8"
+    },
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/champion-undecided-current--bvXzd4/current-source-replay-receipt.json",
+      "sha256": "270731a4746caf5e4397417dd240e572b1e029a58ac6e8a59b0956e3d6f8f2ae",
+      "runId": "24f42f34-53cc-4a21-adb1-f17d0ed71716"
+    },
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/champion-undecided-current--o70lAj/current-source-replay-receipt.json",
+      "sha256": "59a6bea156f7c03404a5de31713086ee6800460340b669216892016b4cc7d0b3",
+      "runId": "dd877637-d393-43d8-a6b9-d626d3444f86"
+    },
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/citation-recovery-current--C9LNpT/current-source-replay-receipt.json",
+      "sha256": "ba3bb6e3b07a72c13e0c44c24a91a6ddb37b4fc6818059c1cfda37e905a73892",
+      "runId": "40a64b9d-5eb5-44e3-9376-0abde7bbb72c"
+    },
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/citation-recovery-current--FfwKmJ/current-source-replay-receipt.json",
+      "sha256": "bc1497c268c5519eec4127dcdfc4e61a55fe657582d9b9bd84e4f171329d33dd",
+      "runId": "7fcadc87-4683-45da-813f-9f1820f127b5"
+    },
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/citation-recovery-current--LqHYXG/current-source-replay-receipt.json",
+      "sha256": "8874fcd71da7711b5770557dc85213574297cbc416bc1a7830b2f26429467e94",
+      "runId": "a34a80df-f4bd-429e-b63d-a61979afa766"
+    },
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/criterion-memory-run-Agg58D/current-source-authority-receipt.json",
+      "sha256": "db2f9c5233d73fe0639828cbf990b9b70c0b91fa2a79c09ae99314846497b71d"
+    },
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/criterion-memory-run-RMYC7b/current-source-authority-receipt.json",
+      "sha256": "a4b03e00a8085c2b488dfd3da6f143b986e5df7ec14d876521df56f9bd271301"
+    },
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/criterion-memory-run-oZiszC/current-source-authority-receipt.json",
+      "sha256": "5098a59de2cd6da1c0786875aa4fca390ce646e478abf7aabf76134bbac99818"
+    },
+    {
+      "path": "reports/2026-10-10-current-source-validation/generated/criterion-memory-run-ps96DG/current-source-authority-receipt.json",
+      "sha256": "109c2a084876c8a20604f188ee9f1503716c58f927de0533439ec2a4a0291cae"
+    }
+  ],
+  "totals": {
+    "tests": 63,
+    "pass": 63,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "status": "PASS"
+}
