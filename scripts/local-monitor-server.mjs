@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { constants as fsConstants } from "node:fs";
 import { open, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -6,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(HERE, "../public");
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
+const READ_ONLY_NONBLOCKING = fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0);
 const MAX_LOG_BYTES = 1024 * 1024;
 const MAX_LOG_ROWS = 500;
 const MAX_ROW_BYTES = 128 * 1024;
@@ -97,8 +99,12 @@ export async function readBoundedJsonl(filePath, { maxBytes = MAX_LOG_BYTES, max
   maxRowBytes = MAX_ROW_BYTES } = {}) {
   let handle;
   try {
-    handle = await open(filePath, "r");
+    handle = await open(filePath, READ_ONLY_NONBLOCKING);
     const info = await handle.stat();
+    if (!info.isFile()) {
+      return { rows: [], truncated: false, bytesRead: 0, sourceBytes: null,
+        invalidRows: 0, oversizedRows: 0, status: "unavailable" };
+    }
     const bytesRead = Math.min(info.size, maxBytes);
     const offset = Math.max(0, info.size - bytesRead);
     const buffer = Buffer.alloc(bytesRead);
@@ -136,7 +142,7 @@ export async function readOptionalJson(filePath, { maxBytes = MAX_JSON_BYTES, op
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new RangeError("JSON byte limit must be a nonnegative safe integer");
   let handle;
   try {
-    handle = await openFile(filePath, "r");
+    handle = await openFile(filePath, READ_ONLY_NONBLOCKING);
     const info = await handle.stat();
     if (!info.isFile()) return { state: "invalid-or-unavailable", value: null };
     if (info.size > maxBytes) return { state: "too-large", value: null };

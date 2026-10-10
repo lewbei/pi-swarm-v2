@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   buildSnapshot,
   createLocalMonitorServer,
@@ -18,6 +19,62 @@ import {
 } from "../scripts/local-monitor-server.mjs";
 
 const FIXTURE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures/local-monitor/synthetic");
+const MONITOR_MODULE_URL = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../scripts/local-monitor-server.mjs")).href;
+
+function createFifo(t, fifoPath) {
+  if (process.platform === "win32") {
+    t.skip("POSIX FIFOs are unavailable on Windows");
+    return false;
+  }
+  const result = spawnSync("mkfifo", [fifoPath], { encoding: "utf8" });
+  if (result.error?.code === "ENOENT") {
+    t.skip("mkfifo is unavailable on this system");
+    return false;
+  }
+  assert.equal(result.status, 0, result.stderr || "mkfifo failed");
+  return true;
+}
+
+function invokeReaderInChild(readerName, stateField, expectedState, fifoPath) {
+  const source = `import { ${readerName} } from ${JSON.stringify(MONITOR_MODULE_URL)};\n`
+    + `const result = await ${readerName}(process.env.PI_SWARM_FIFO_PATH);\n`
+    + `if (result.${stateField} !== ${JSON.stringify(expectedState)}) process.exitCode = 1;\n`;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve();
+    };
+    const child = spawn(process.execPath, ["--input-type=module", "--eval", source], {
+      env: { ...process.env, PI_SWARM_FIFO_PATH: fifoPath },
+      stdio: "ignore",
+    });
+    child.once("error", finish);
+    child.once("close", (code, signal) => {
+      if (code !== 0) finish(new Error(`${readerName} child failed (code=${code}, signal=${signal})`));
+      else finish();
+    });
+    timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      finish(new Error(`${readerName} did not return from a FIFO within 2 seconds`));
+    }, 2000);
+  });
+}
+
+async function assertFifoIsRejected(t, readerName, stateField, expectedState) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-monitor-fifo-"));
+  const fifoPath = path.join(directory, "input.fifo");
+  try {
+    if (!createFifo(t, fifoPath)) return;
+    await invokeReaderInChild(readerName, stateField, expectedState, fifoPath);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
 
 function requestWithHost(port, host) {
   return new Promise((resolve, reject) => {
@@ -113,6 +170,14 @@ test("bounded JSON reads use one handle and reject growth after the initial stat
   assert.equal(statCalls, 1);
   assert.equal(bytesRead, 9, "the bounded reader reads at most the limit plus one byte to detect growth");
   assert.equal(closeCalls, 1);
+});
+
+test("JSON reader rejects a FIFO without blocking", { timeout: 5000 }, async t => {
+  await assertFifoIsRejected(t, "readOptionalJson", "state", "invalid-or-unavailable");
+});
+
+test("JSONL reader rejects a FIFO without blocking", { timeout: 5000 }, async t => {
+  await assertFifoIsRejected(t, "readBoundedJsonl", "status", "unavailable");
 });
 
 test("freshness keeps replay historical and distinguishes recent, stale, and unknown live tails", () => {
