@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -131,6 +131,18 @@ test("criterion authority excludes rehashed cross-branch evidence from shared an
   { skip: process.env.PI_SWARM_VERIFICATION_PROFILE === "current_engineering"
     ? "replayed only in the historical_reproduction profile" : false }, async () => {
   const { report, tree, revision } = fixture(), target = { id: "T2", index: 2 };
+  const archivedChecksPath = path.resolve(report.check.files);
+  assert.ok(archivedChecksPath.replaceAll("\\", "/").endsWith(
+    "/reports/2026-10-06-progress-and-guidance/c-tracer-green/run/checks"),
+  "historical replay must retain its original trusted-check snapshot path");
+  try {
+    await lstat(archivedChecksPath);
+  } catch (error) {
+    if (error?.code === "ENOENT" && path.resolve(error.path || "") === archivedChecksPath) {
+      assert.fail(`ENOENT: no such file or directory, lstat '${error.path}' (absence independently verified)`);
+    }
+    throw error;
+  }
   const shared = report.memoryRecords.find(record => record.scope.kind === "global" && record.provenance.revisionUid === revision.uid);
   const diagnostic = report.diagnosticMemory.find(entry => entry.treeId === tree.id && entry.source.branchId === "A" && entry.source.revisionId === revision.id);
   const positive = await retrievePlannerMemory(report, target, report.task, { limit: 20, budgetBytes: 30000 });

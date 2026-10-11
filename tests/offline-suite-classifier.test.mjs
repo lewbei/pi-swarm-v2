@@ -28,7 +28,8 @@ test("only the exact archived assertions classify as historical BLOCKED", () => 
   for (const suite of historicalTestSuites()) {
     const historic = historicalAssertionsForSuite(suite);
     const counts = blockedCounts(suite, historic.assertions);
-    const log = makeLog(historic.assertions.map(item => ({ testName: item.testName, message: item.messageIncludes })), counts);
+    const log = makeLog(historic.assertions.map(item => ({ testName: item.testName,
+      message: `ENOENT: no such file or directory, ${suite === "tests/criterion-progress-authority.test.mjs" ? "lstat" : "open"} '${item.missingPath}'` })), counts);
     const result = classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 1,
       spawnError: null, counts, log });
     assert.equal(result.status, "BLOCKED", suite);
@@ -36,30 +37,63 @@ test("only the exact archived assertions classify as historical BLOCKED", () => 
   }
 });
 
-test("a historical replay that passes is PASS, and an unexpected replay failure is FAIL", () => {
-  const suite = historicalTestSuites()[0], historic = historicalAssertionsForSuite(suite);
-  const passCounts = { tests: historic.assertions.length, pass: historic.assertions.length, fail: 0,
-    cancelled: 0, skipped: 0, todo: 0 };
-  assert.equal(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 0,
-    spawnError: null, counts: passCounts, log: makeLog([], passCounts) }).status, "PASS");
+test("a restored historical input passes, and an unexpected replay failure is FAIL", () => {
+  for (const suite of historicalTestSuites()) {
+    const historic = historicalAssertionsForSuite(suite);
+    const passCounts = { tests: historic.assertions.length, pass: historic.assertions.length, fail: 0,
+      cancelled: 0, skipped: 0, todo: 0 };
+    assert.equal(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 0,
+      spawnError: null, counts: passCounts, log: makeLog([], passCounts) }).status, "PASS");
+  }
 
+  const suite = historicalTestSuites()[0], historic = historicalAssertionsForSuite(suite);
   const failedCounts = blockedCounts(suite, historic.assertions);
   const wrongLog = makeLog([{ testName: "new unrelated regression", message: "assertion failed" }], failedCounts);
   assert.deepEqual(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 1,
     spawnError: null, counts: failedCounts, log: wrongLog }), { status: "FAIL", blockerReason: null });
 });
 
-test("only the archived missing-input failure marker is a historical blocker", () => {
+test("permission errors at expected archive paths remain FAIL", () => {
+  for (const suite of historicalTestSuites()) {
+    const historic = historicalAssertionsForSuite(suite), counts = blockedCounts(suite, historic.assertions);
+    const log = makeLog(historic.assertions.map(item => ({ testName: item.testName,
+      message: `EACCES: permission denied, open '${item.missingPath}'` })), counts);
+    assert.deepEqual(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 1,
+      spawnError: null, counts, log }), { status: "FAIL", blockerReason: null }, suite);
+  }
+});
+
+test("ENOENT for an unrelated path remains FAIL", () => {
+  for (const suite of historicalTestSuites()) {
+    const historic = historicalAssertionsForSuite(suite), counts = blockedCounts(suite, historic.assertions);
+    const log = makeLog(historic.assertions.map(item => ({ testName: item.testName,
+      message: `ENOENT: no such file or directory, open '/tmp/unrelated/${item.missingPath.split("/").at(-1)}'` })), counts);
+    assert.deepEqual(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 1,
+      spawnError: null, counts, log }), { status: "FAIL", blockerReason: null }, suite);
+  }
+});
+
+test("changed or corrupted archive snapshots remain FAIL without ENOENT", () => {
+  for (const suite of historicalTestSuites()) {
+    const historic = historicalAssertionsForSuite(suite), counts = blockedCounts(suite, historic.assertions);
+    const log = makeLog(historic.assertions.map(item => ({ testName: item.testName,
+      message: `archived input changed after restoration: ${item.missingPath}` })), counts);
+    assert.deepEqual(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 1,
+      spawnError: null, counts, log }), { status: "FAIL", blockerReason: null }, suite);
+  }
+});
+
+test("unknown suite or generic snapshot-change errors are not historical blockers", () => {
   const suite = historicalTestSuites()[0], historic = historicalAssertionsForSuite(suite);
   const counts = blockedCounts(suite, historic.assertions);
-  const wrongLog = makeLog([{ testName: historic.assertions[0].testName,
-    message: "unexpected runtime failure with no archived-input marker" }], counts);
+  const changedLog = makeLog([{ testName: historic.assertions[0].testName,
+    message: "Trusted checks changed before planner memory projection" }], counts);
   assert.deepEqual(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 1,
-    spawnError: null, counts, log: wrongLog }), { status: "FAIL", blockerReason: null });
+    spawnError: null, counts, log: changedLog }), { status: "FAIL", blockerReason: null });
 
   const unknownSuite = "tests/unknown.test.mjs";
   const unknownLog = makeLog([{ testName: historic.assertions[0].testName,
-    message: historic.assertions[0].messageIncludes }], counts);
+    message: `ENOENT: no such file or directory, open '${historic.assertions[0].missingPath}'` }], counts);
   assert.deepEqual(classifySuiteResult({ suite: unknownSuite, profile: "historical_reproduction", exitCode: 1,
     spawnError: null, counts, log: unknownLog }), { status: "FAIL", blockerReason: null });
 });

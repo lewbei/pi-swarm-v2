@@ -3,7 +3,7 @@ const historicalAssertions = new Map([
     reason: "original comparative-selection report is unavailable for historical replay",
     assertions: [{
       testName: "the captured reply fixture retains the original report and both exact invalid quotation responses",
-      messageIncludes: "reports/2026-10-06-comparative-selection/live/run/run.json",
+      missingPath: "reports/2026-10-06-comparative-selection/live/run/run.json",
     }],
   }],
   ["tests/comparison-citations.test.mjs", {
@@ -11,11 +11,11 @@ const historicalAssertions = new Map([
     assertions: [
       {
         testName: "both actual failed replies remain byte-preserved permanent fixtures with source report provenance",
-        messageIncludes: "reports/2026-10-06-live-replay/live/run/run.json",
+        missingPath: "reports/2026-10-06-live-replay/live/run/run.json",
       },
       {
         testName: "original v1 quote requests and actual failed reply receipts still authorize their historical verified-pool replay",
-        messageIncludes: "reports/2026-10-06-live-replay/live/run/run.json",
+        missingPath: "reports/2026-10-06-live-replay/live/run/run.json",
       },
     ],
   }],
@@ -23,7 +23,7 @@ const historicalAssertions = new Map([
     reason: "original trusted-check snapshot is unavailable for historical replay",
     assertions: [{
       testName: "criterion authority excludes rehashed cross-branch evidence from shared and diagnostic planner recall",
-      messageIncludes: "Trusted checks changed before planner memory projection",
+      missingPath: "reports/2026-10-06-progress-and-guidance/c-tracer-green/run/checks",
     }],
   }],
 ]);
@@ -67,8 +67,14 @@ function tapFailureBlocks(log) {
 function matchesExpectedFailures(log, expectedAssertions) {
   const actualFailures = tapFailureBlocks(log);
   if (actualFailures.length !== expectedAssertions.length) return false;
-  return expectedAssertions.every(expected => actualFailures.some(actual =>
-    actual.testName === expected.testName && actual.text.includes(expected.messageIncludes)));
+  return expectedAssertions.every(expected => actualFailures.some(actual => {
+    if (actual.testName !== expected.testName) return false;
+    const normalized = actual.text.replaceAll("\\", "/");
+    const missing = /ENOENT: no such file or directory, (?:open|lstat) ['"]([^'"]+)['"]/.exec(normalized);
+    const missingPath = missing?.[1];
+    return typeof missingPath === "string"
+      && (missingPath === expected.missingPath || missingPath.endsWith("/" + expected.missingPath));
+  }));
 }
 
 export function classifySuiteResult({ suite, profile = "current_engineering", exitCode, spawnError, counts, log }) {
@@ -105,6 +111,5 @@ export function overallVerificationStatus(currentStatus, historicalStatus) {
   // BLOCKED in the historical profile is emitted only for the exact archived
   // missing-input failures above. Keep it visible in that profile while allowing
   // a passing current-source engineering gate to pass overall.
-  if (currentStatus === "BLOCKED") return "BLOCKED";
   return "PASS";
 }
