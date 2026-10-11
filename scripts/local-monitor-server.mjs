@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { createHash } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import { lstat, open, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -51,35 +51,38 @@ export function redactText(input) {
   return text;
 }
 
-export function sanitizeForDisplay(value, key = "", depth = 0) {
+export function sanitizeForDisplay(value, key = "", depth = 0, limits = {}) {
+  const stringChars = limits.stringChars ?? MAX_STRING_CHARS;
+  const entries = limits.entries ?? 100;
+  const maxDepth = limits.depth ?? 10;
   if (isSensitiveField(key)) return "[REDACTED]";
   if (HIDDEN_PATH_FIELDS.has(normalizedKey(key))) return undefined;
-  if (depth > 10) return "[DEPTH LIMITED]";
+  if (depth > maxDepth) return "[DEPTH LIMITED]";
   if (typeof value === "string") {
     const redacted = redactText(value);
-    if (redacted.length <= MAX_STRING_CHARS) return redacted;
-    return `${redacted.slice(0, MAX_STRING_CHARS)}… [truncated ${redacted.length - MAX_STRING_CHARS} chars]`;
+    if (redacted.length <= stringChars) return redacted;
+    return `${redacted.slice(0, stringChars)}… [truncated ${redacted.length - stringChars} chars]`;
   }
   if (Array.isArray(value)) {
-    if (normalizedKey(key) === "headers") return value.slice(0, 100).map((entry) => {
+    if (normalizedKey(key) === "headers") return value.slice(0, entries).map((entry) => {
       if (Array.isArray(entry) && entry.length >= 2 && typeof entry[0] === "string") {
-        return [redactText(entry[0]), isSensitiveField(entry[0]) ? "[REDACTED]" : sanitizeForDisplay(entry[1], entry[0], depth + 1)];
+        return [redactText(entry[0]), isSensitiveField(entry[0]) ? "[REDACTED]" : sanitizeForDisplay(entry[1], entry[0], depth + 1, limits)];
       }
       if (entry && typeof entry === "object" && typeof (entry.name ?? entry.key) === "string") {
         const name = entry.name ?? entry.key;
-        return { name: redactText(name), value: isSensitiveField(name) ? "[REDACTED]" : sanitizeForDisplay(entry.value, name, depth + 1) };
+        return { name: redactText(name), value: isSensitiveField(name) ? "[REDACTED]" : sanitizeForDisplay(entry.value, name, depth + 1, limits) };
       }
-      return sanitizeForDisplay(entry, "", depth + 1);
+      return sanitizeForDisplay(entry, "", depth + 1, limits);
     });
-    return value.slice(0, 100).map((entry) => sanitizeForDisplay(entry, "", depth + 1));
+    return value.slice(0, entries).map((entry) => sanitizeForDisplay(entry, "", depth + 1, limits));
   }
   if (!value || typeof value !== "object") return value;
   const result = {};
-  for (const [childKey, childValue] of Object.entries(value).slice(0, 100)) {
-    const safeValue = sanitizeForDisplay(childValue, childKey, depth + 1);
+  for (const [childKey, childValue] of Object.entries(value).slice(0, entries)) {
+    const safeValue = sanitizeForDisplay(childValue, childKey, depth + 1, limits);
     if (safeValue !== undefined) result[childKey] = safeValue;
   }
-  if (Object.keys(value).length > 100) result._truncatedFields = Object.keys(value).length - 100;
+  if (Object.keys(value).length > entries) result._truncatedFields = Object.keys(value).length - entries;
   return result;
 }
 
@@ -95,50 +98,77 @@ function withoutHiddenReasoning(value) {
   return result;
 }
 
-function safeProjection(value) {
-  return withoutHiddenReasoning(sanitizeForDisplay(value));
+function safeProjection(value, limits = {}) {
+  return withoutHiddenReasoning(sanitizeForDisplay(value, "", 0, limits));
+}
+
+function fileIdentity(info) {
+  return createHash("sha256").update(`${info.dev}:${info.ino}:${info.birthtimeMs}`).digest("hex");
+}
+
+function logSourceState(info) {
+  return { sourceId: fileIdentity(info), sourceBytes: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs };
 }
 
 export async function readBoundedJsonl(filePath, { maxBytes = MAX_LOG_BYTES, maxRows = MAX_LOG_ROWS,
-  maxRowBytes = MAX_ROW_BYTES } = {}) {
+  maxRowBytes = MAX_ROW_BYTES, direction = "tail", startOffset = 0, skipPartial = false } = {}) {
   let handle;
   try {
     handle = await open(filePath, READ_ONLY_NONBLOCKING);
     const info = await handle.stat();
-    if (!info.isFile()) {
-      return { rows: [], truncated: false, bytesRead: 0, sourceBytes: null,
-        invalidRows: 0, oversizedRows: 0, status: "unavailable" };
+    if (!info.isFile()) return { rows: [], references: [], truncated: false, bytesRead: 0, sourceBytes: null,
+      invalidRows: 0, oversizedRows: 0, nextOffset: null, status: "unavailable" };
+    const sourceState = logSourceState(info);
+    const forward = direction === "forward";
+    const offset = forward ? startOffset : Math.max(0, info.size - maxBytes);
+    const count = Math.min(maxBytes, Math.max(0, info.size - offset));
+    const buffer = Buffer.alloc(count);
+    let bytesRead = 0;
+    while (bytesRead < count) {
+      const result = await handle.read(buffer, bytesRead, count - bytesRead, offset + bytesRead);
+      if (!result.bytesRead) break;
+      bytesRead += result.bytesRead;
     }
-    const bytesRead = Math.min(info.size, maxBytes);
-    const offset = Math.max(0, info.size - bytesRead);
-    const buffer = Buffer.alloc(bytesRead);
-    if (bytesRead) await handle.read(buffer, 0, bytesRead, offset);
-    let text = buffer.toString("utf8");
-    let truncated = offset > 0;
-    if (offset > 0) {
-      const firstNewline = text.indexOf("\n");
-      if (firstNewline < 0) return { rows: [], truncated: true, bytesRead, sourceBytes: info.size, invalidRows: 0, oversizedRows: 0 };
-      text = text.slice(firstNewline + 1);
+    const data = buffer.subarray(0, bytesRead);
+    const rows = [], references = [];
+    let position = 0, invalidRows = 0, oversizedRows = 0;
+    let truncated = !forward && offset > 0, skipPartialNext = false;
+    if ((!forward && offset > 0) || (forward && skipPartial)) {
+      const newline = data.indexOf(10);
+      position = newline < 0 ? bytesRead : newline + 1;
+      skipPartialNext = newline < 0 && offset + bytesRead < info.size;
     }
-    const lines = text.split(/\r?\n/);
-    if (lines.at(-1) === "") lines.pop();
-    const parsed = [];
-    let invalidRows = 0;
-    let oversizedRows = 0;
-    for (const line of lines) {
-      if (!line) continue;
-      if (Buffer.byteLength(line) > maxRowBytes) { oversizedRows++; truncated = true; continue; }
-      try { parsed.push(JSON.parse(line)); }
-      catch { invalidRows++; }
+    while (position < bytesRead && (!forward || rows.length < maxRows)) {
+      const newline = data.indexOf(10, position);
+      if (newline < 0 && offset + bytesRead < info.size) {
+        if (bytesRead - position > maxRowBytes) { oversizedRows++; position = bytesRead; skipPartialNext = true; }
+        break;
+      }
+      const end = newline < 0 ? bytesRead : newline;
+      const next = newline < 0 ? bytesRead : newline + 1;
+      const line = data.subarray(position, end);
+      if (line.length > maxRowBytes) { oversizedRows++; truncated = true; }
+      else if (line.length) {
+        try {
+          rows.push(JSON.parse(line.toString("utf8")));
+          references.push({ sourceId: fileIdentity(info), byteOffset: offset + position, nextOffset: offset + next,
+            rowSha256: createHash("sha256").update(line).digest("hex") });
+        } catch { invalidRows++; }
+      }
+      position = next;
     }
-    if (parsed.length > maxRows) truncated = true;
-    return { rows: parsed.slice(-maxRows), truncated, bytesRead, sourceBytes: info.size, invalidRows, oversizedRows };
+    if (rows.length > maxRows) truncated = true;
+    const nextOffset = forward && offset + position < info.size ? offset + position : null;
+    if (stableStringify(logSourceState(await handle.stat())) !== stableStringify(sourceState)) {
+      return { rows: [], references: [], truncated: true, bytesRead, sourceBytes: info.size, invalidRows: 0,
+        oversizedRows: 0, nextOffset: null, status: "changed", sourceState };
+    }
+    return { sourceState, rows: forward ? rows : rows.slice(-maxRows), references: forward ? references : references.slice(-maxRows),
+      truncated, bytesRead, sourceBytes: info.size, invalidRows, oversizedRows, nextOffset, skipPartialNext };
   } catch (error) {
-    return { rows: [], truncated: false, bytesRead: 0, sourceBytes: null, invalidRows: 0, oversizedRows: 0,
-      status: error?.code === "ENOENT" ? "missing" : "unavailable" };
-  } finally {
-    await handle?.close().catch(() => {});
-  }
+    return { rows: [], references: [], truncated: false, bytesRead: 0, sourceBytes: null, invalidRows: 0, oversizedRows: 0,
+      nextOffset: null, status: error?.code === "ENOENT" ? "missing" : "unavailable" };
+  } finally { await handle?.close().catch(() => {}); }
 }
 
 export async function readOptionalJson(filePath, { maxBytes = MAX_JSON_BYTES, openFile = open } = {}) {
@@ -187,10 +217,10 @@ function stableStringify(value) {
   return JSON.stringify(value) ?? "null";
 }
 
-function eventKeyOf(record, stream, arrivalSequence) {
+function eventKeyOf(record, stream, arrivalSequence, reference = null) {
   const explicitId = record?.eventId ?? record?.event_id ?? null;
   const safeRecord = safeProjection(record);
-  const identity = explicitId === null ? { record: safeRecord, stream, arrivalSequence } : {
+  const identity = explicitId === null ? { record: safeRecord, stream, occurrence: reference ? { sourceId: reference.sourceId, byteOffset: reference.byteOffset, rowSha256: reference.rowSha256 } : arrivalSequence } : {
     id: explicitId,
     at: timestampOf(record),
     type: record?.type ?? record?.event ?? "unknown",
@@ -221,7 +251,7 @@ function promptMessages(request, event) {
     : providerText !== null ? providerText
     : typeof request?.promptText === "string" ? request.promptText
       : typeof request?.prompt === "string" ? request.prompt : null;
-  if (text !== null) return { state: "recorded", messages: [{ role: "prompt", content: redactText(text) }] };
+  if (text !== null) return { state: "recorded", messages: [{ role: "prompt", content: safeProjection(text) }] };
   return { state: "not-recorded", messages: [], promptSha256: request?.promptSha256 ?? event?.promptSha256 ?? null,
     promptBytes: request?.promptBytes ?? event?.promptBytes ?? null };
 }
@@ -239,7 +269,9 @@ function summarizeAttempt(attempt, role, treeId, branchId = null, revisionId = n
   const request = attempt?.request && typeof attempt.request === "object" ? attempt.request : {};
   return {
     role: roleFromLabel(attempt?.label, role), treeId, branchId, revisionId, scope,
+    contextKey: conversationContext({ ...attempt, role, treeId, branchId, revisionId, scope }).contextKey,
     label: sanitizeForDisplay(attempt?.label ?? null),
+    agent: sanitizeForDisplay(attempt?.agent ?? null),
     attempt: Number.isSafeInteger(attempt?.number) ? attempt.number : null,
     status: sanitizeForDisplay(attempt?.status ?? "unknown"),
     startedAt: timestampOf({ startedAt: attempt?.startedAt }) ?? null,
@@ -259,21 +291,21 @@ function summarizeAttempt(attempt, role, treeId, branchId = null, revisionId = n
   };
 }
 
-function collectAttempts(run) {
+function collectAttempts(run, project = summarizeAttempt) {
   const attempts = [];
   for (const tree of Array.isArray(run?.trees) ? run.trees : []) {
-    for (const attempt of Array.isArray(tree.plannerAttempts) ? tree.plannerAttempts : []) attempts.push(summarizeAttempt(attempt, "planner", tree.id));
-    for (const attempt of Array.isArray(tree.plannerRepairAttempts) ? tree.plannerRepairAttempts : []) attempts.push(summarizeAttempt(attempt, "planner", tree.id));
+    for (const attempt of Array.isArray(tree.plannerAttempts) ? tree.plannerAttempts : []) attempts.push(project(attempt, "planner", tree.id));
+    for (const attempt of Array.isArray(tree.plannerRepairAttempts) ? tree.plannerRepairAttempts : []) attempts.push(project(attempt, "planner", tree.id));
     for (const branch of Array.isArray(tree.branches) ? tree.branches : []) {
       for (const revision of Array.isArray(branch.revisions) ? branch.revisions : []) {
-        for (const attempt of Array.isArray(revision.workerAttempts) ? revision.workerAttempts : []) attempts.push(summarizeAttempt(attempt, "worker", tree.id, branch.id, revision.id));
-        for (const attempt of Array.isArray(revision.verifierAttempts) ? revision.verifierAttempts : []) attempts.push(summarizeAttempt(attempt, "verifier", tree.id, branch.id, revision.id));
+        for (const attempt of Array.isArray(revision.workerAttempts) ? revision.workerAttempts : []) attempts.push(project(attempt, "worker", tree.id, branch.id, revision.id));
+        for (const attempt of Array.isArray(revision.verifierAttempts) ? revision.verifierAttempts : []) attempts.push(project(attempt, "verifier", tree.id, branch.id, revision.id));
       }
     }
   }
   for (const proposal of Array.isArray(run?.policyProposals) ? run.policyProposals : []) {
     for (const attempt of Array.isArray(proposal.attempts) ? proposal.attempts : []) {
-      attempts.push(summarizeAttempt(attempt, "policy_proposal", proposal.treeId ?? null, null, null, proposal.id ?? null));
+      attempts.push(project(attempt, "policy_proposal", proposal.treeId ?? null, null, null, proposal.id ?? null));
     }
   }
   for (const evaluation of Array.isArray(run?.policyEvaluations) ? run.policyEvaluations : []) {
@@ -281,12 +313,307 @@ function collectAttempts(run) {
       for (const [armRole, arm] of Object.entries(pair.arms ?? {})) {
         for (const attempt of Array.isArray(arm?.attempts) ? arm.attempts : []) {
           const scope = [evaluation.id, pair.taskId, armRole].filter(Boolean).join(" / ");
-          attempts.push(summarizeAttempt(attempt, "policy_evaluation", evaluation.fromTreeId ?? null, null, null, scope));
+          attempts.push(project(attempt, "policy_evaluation", evaluation.fromTreeId ?? null, null, null, scope));
         }
       }
     }
   }
   return attempts;
+}
+
+function conversationContext(record) {
+  const label = typeof record?.label === "string" ? record.label : "";
+  const labelIds = /^([^\s/]+)\/([^\s/]+)\/([^\s/]+)\s+(worker|verifier)(?:\s|$)/.exec(label);
+  const context = {
+    treeId: record?.treeId ?? labelIds?.[1] ?? null,
+    branchId: record?.branchId ?? labelIds?.[2] ?? null,
+    revisionId: record?.revisionId ?? labelIds?.[3] ?? null,
+    role: roleFromLabel(label, record?.role ?? null), scope: record?.scope ?? null, agent: record?.agent ?? null,
+  };
+  const contextKey = createHash("sha256").update(stableStringify(context)).digest("hex");
+  return { contextKey, ...safeProjection(context) };
+}
+
+function rawAttempts(run) {
+  return collectAttempts(run, (raw, role, treeId, branchId = null, revisionId = null, scope = null) => ({
+    ...raw, role: roleFromLabel(raw?.label, role), treeId, branchId, revisionId, scope,
+  }));
+}
+
+function conversationScopes(run, events) {
+  const contexts = new Map();
+  for (const record of [...rawAttempts(run), ...events]) {
+    const context = conversationContext(record);
+    if (context.treeId || context.branchId || context.revisionId || context.role || context.agent || context.scope) {
+      contexts.set(context.contextKey, context);
+    }
+  }
+  return [...contexts.values()];
+}
+
+function* recordEntries(record) {
+  const request = record?.request ?? {};
+  const arrays = [["request.providerMessages", request.providerMessages], ["request.messages", request.messages], ["messages", record?.messages]];
+  let hasMessages = false;
+  for (const [field, values] of arrays) if (Array.isArray(values)) {
+    for (let index = 0; index < values.length; index++) {
+      const value = values[index];
+      if (value === null || !["object", "string"].includes(typeof value)) continue;
+      hasMessages = true;
+      yield { kind: "message", value, field: `${field}[${index}]`, channel: field,
+        messageId: value?.messageId ?? value?.id ?? null, at: timestampOf(value) ?? timestampOf(record),
+        timeBasis: timestampOf(value) ? "message" : timestampOf(record) ? "recording" : "not-recorded" };
+    }
+  }
+  if (record?.message && typeof record.message === "object" && !Array.isArray(record.message)) {
+    hasMessages = true;
+    yield { kind: "message", value: record.message, field: "message", channel: "message",
+      messageId: record.message.messageId ?? record.message.id ?? null, at: timestampOf(record.message) ?? timestampOf(record),
+      timeBasis: timestampOf(record.message) ? "message" : timestampOf(record) ? "recording" : "not-recorded" };
+  }
+  if (!hasMessages) {
+    const text = typeof record?.prompt === "string" ? record.prompt : typeof request.promptText === "string" ? request.promptText
+      : typeof request.prompt === "string" ? request.prompt : typeof request.providerMessages === "string"
+        && !/^(?:not captured|not recorded|unavailable)$/i.test(request.providerMessages.trim()) ? request.providerMessages : null;
+    if (text !== null) yield { kind: "message", value: { role: "prompt", content: text }, field: "prompt", channel: "prompt",
+      at: timestampOf(record), timeBasis: timestampOf(record) ? "recording" : "not-recorded" };
+  }
+  const tools = Array.isArray(record?.toolExecutions) ? record.toolExecutions : [];
+  for (const [index, tool] of [...tools.map((tool, index) => [index, tool]), [null, record]]) {
+    if (!tool || typeof tool !== "object") continue;
+    if (index === null && !tool.toolName && !tool.toolCallId && !String(tool.type ?? tool.event ?? "").includes("tool")) continue;
+    const toolName = tool.toolName ?? tool.startToolName ?? null;
+    const toolCallId = tool.toolCallId ?? (index === null ? null : tool.id ?? null);
+    for (const [kind, fields] of [["tool_input", ["toolInput", "input", "arguments", "args"]], ["tool_result", ["result", "output"]]]) {
+      for (const field of fields.filter(key => Object.hasOwn(tool, key))) {
+        yield { kind, value: tool[field], toolName, toolCallId,
+          field: index === null ? field : `toolExecutions[${index}].${field}`, channel: index === null ? field : `toolExecutions.${field}`,
+          at: timestampOf({ at: kind === "tool_result" ? tool.finishedAt : tool.startedAt }) ?? timestampOf(tool) ?? timestampOf(record),
+          timeBasis: "recording" };
+      }
+    }
+  }
+}
+
+function fullDisplayValue(value) {
+  // Source reads remain bounded. The detail response pages the safely projected
+  // value rather than raising the initial 4000-character/100-entry limits.
+  return safeProjection(value, { stringChars: Infinity, entries: Infinity, depth: 32 });
+}
+
+function displayRecordIdentifier(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/.test(value) || redactText(value) !== value) return null;
+  return value;
+}
+
+function projectedConversationRecord(entry, descriptor, provenance, issueTicket) {
+  const full = fullDisplayValue(entry.value);
+  const preview = safeProjection(entry.value);
+  const fingerprint = createHash("sha256").update(stableStringify({ kind: entry.kind, toolName: entry.toolName ?? null,
+    toolCallId: entry.toolCallId ?? null, messageId: entry.messageId ?? null, value: full })).digest("hex");
+  const id = createHash("sha256").update(stableStringify({ eventKey: provenance.eventKey, field: entry.field,
+    context: descriptor.context, fingerprint })).digest("hex");
+  return { id, contextKey: descriptor.context, kind: entry.kind, value: preview, fingerprint, messageId: displayRecordIdentifier(entry.messageId),
+    toolName: displayRecordIdentifier(entry.toolName), toolCallId: displayRecordIdentifier(entry.toolCallId), at: entry.at ?? null, timeBasis: entry.timeBasis,
+    excerpt: stableStringify(full) !== stableStringify(preview),
+    detailLimit: stableStringify(full).includes("[DEPTH LIMITED]") ? "Nested structure deeper than 32 levels is not exposed." : null,
+    provenance: { ...provenance, observedAt: entry.at ?? null, timeBasis: entry.timeBasis, field: entry.field, channel: `${provenance.stream}:${entry.channel}` },
+    detailRef: issueTicket(descriptor) };
+}
+
+function ticketFunctions() {
+  const secret = randomBytes(32);
+  return {
+    issue(value) {
+      const body = Buffer.from(JSON.stringify(value)).toString("base64url");
+      return body + "." + createHmac("sha256", secret).update(body).digest("hex");
+    },
+    read(text) {
+      if (typeof text !== "string" || text.length > 4096) throw new Error("Invalid record reference.");
+      const [body, signature, extra] = text.split(".");
+      if (extra !== undefined || !/^[a-f0-9]{64}$/.test(signature ?? "")) throw new Error("Invalid record reference.");
+      const expected = createHmac("sha256", secret).update(body).digest();
+      if (!timingSafeEqual(expected, Buffer.from(signature, "hex"))) throw new Error("Invalid record reference.");
+      return JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    },
+  };
+}
+
+function changedHistorySource() {
+  return Object.assign(new Error("Saved source changed; refresh recorded history or restart the saved context scan."), { code: "HISTORY_STALE_SOURCE" });
+}
+
+function stateOfLogPage(page) {
+  return { state: page.status ?? "available", ...page.sourceState };
+}
+
+async function validateCursorSourceStates(config, states) {
+  for (const [phase, expected] of Object.entries(states)) {
+    let current;
+    if (phase === "0") {
+      const snapshot = await readOptionalJson(path.join(config.runDirectory, "run.json"));
+      current = createHash("sha256").update(stableStringify(snapshot.value)).digest("hex");
+    } else {
+      const file = phase === "1" ? path.join(config.runDirectory, "events.jsonl") : phase === "2" ? config.journalFile : null;
+      if (!file) throw changedHistorySource();
+      current = stateOfLogPage(await readBoundedJsonl(file, { maxBytes: 0, direction: "forward" }));
+    }
+    if (stableStringify(current) !== stableStringify(expected)) throw changedHistorySource();
+  }
+}
+
+function configuredIdentity(config) {
+  return createHash("sha256").update(stableStringify([config.runDirectory, config.journalFile ?? null])).digest("hex");
+}
+
+async function readConversationPage(config, context, cursor, issueTicket) {
+  const configId = configuredIdentity(config);
+  const position = cursor ?? { configId, context, phase: 0, index: 0, offset: 0 };
+  if (position.configId !== configId || position.context !== context || ![0, 1, 2].includes(position.phase)
+    || !Number.isSafeInteger(position.index) || position.index < 0 || !Number.isSafeInteger(position.offset) || position.offset < 0) {
+    throw new Error("Invalid history cursor.");
+  }
+  const sourceStates = { ...position.sourceStates };
+  await validateCursorSourceStates(config, sourceStates);
+  const records = [], sources = [];
+  let phase = position.phase, index = position.index, offset = position.offset, skipPartial = position.skipPartial ?? false;
+  const wrap = value => issueTicket({ configId, context, sourceStates, ...value });
+  if (phase === 0) {
+    const runState = await readOptionalJson(path.join(config.runDirectory, "run.json"));
+    sources.push({ stream: "snapshot", state: runState.state });
+    const run = runState.value;
+    const runSha256 = createHash("sha256").update(stableStringify(run)).digest("hex");
+    if (position.runSha256 && position.runSha256 !== runSha256) throw changedHistorySource();
+    sourceStates[0] = runSha256;
+    let ordinal = 0;
+    for (const [attemptIndex, attempt] of rawAttempts(run).entries()) {
+      if (conversationContext(attempt).contextKey !== context) continue;
+      let entryIndex = 0;
+      for (const entry of recordEntries(attempt)) {
+        const localIndex = entryIndex++;
+        if (ordinal++ < index) continue;
+        const eventKey = `snapshot:${runSha256}:${attemptIndex}`;
+        records.push(projectedConversationRecord(entry, { configId, context, phase: 0, attemptIndex, entryIndex: localIndex, runSha256 },
+          { stream: "snapshot", eventKey, attempt: Number.isSafeInteger(attempt.number) ? attempt.number : null, sourceOrder: ordinal }, issueTicket));
+        if (records.length === 25) return { records, sources, nextCursor: wrap({ phase: 0, index: ordinal, offset: 0, runSha256 }) };
+      }
+    }
+    phase = 1; index = 0; offset = 0; skipPartial = false;
+  }
+  for (; phase <= 2; phase++, index = 0, offset = 0, skipPartial = false) {
+    const stream = phase === 1 ? "run-events" : "attempt-journal";
+    const file = phase === 1 ? path.join(config.runDirectory, "events.jsonl") : config.journalFile;
+    if (!file) { sources.push({ stream, state: "not-configured" }); continue; }
+    const page = await readBoundedJsonl(file, { direction: "forward", startOffset: offset, skipPartial });
+    if (page.status === "changed") throw changedHistorySource();
+    const observed = stateOfLogPage(page);
+    if (sourceStates[phase] && stableStringify(sourceStates[phase]) !== stableStringify(observed)) throw changedHistorySource();
+    sourceStates[phase] = observed;
+    sources.push({ stream, state: page.status ?? "available", invalidRows: page.invalidRows, oversizedRows: page.oversizedRows,
+      bytesRead: page.bytesRead, sourceBytes: page.sourceBytes });
+    for (const [rowIndex, row] of page.rows.entries()) {
+      const reference = page.references[rowIndex];
+      if (conversationContext(row).contextKey !== context) { index = 0; continue; }
+      let entryIndex = 0;
+      for (const entry of recordEntries(row)) {
+        const localIndex = entryIndex++;
+        if (reference.byteOffset === offset && localIndex < index) continue;
+        const eventKey = eventKeyOf(row, stream, rowIndex + 1, reference);
+        records.push(projectedConversationRecord(entry, { configId, context, phase, entryIndex: localIndex, ...reference },
+          { stream, eventKey, byteOffset: reference.byteOffset, sourceOrder: reference.byteOffset }, issueTicket));
+        if (records.length === 25) return { records, sources,
+          nextCursor: wrap({ phase, index: localIndex + 1, offset: reference.byteOffset }) };
+      }
+      index = 0;
+    }
+    if (page.nextOffset !== null) return { records, sources,
+      nextCursor: wrap({ phase, index: 0, offset: page.nextOffset, skipPartial: page.skipPartialNext }) };
+  }
+  return { records, sources, nextCursor: null };
+}
+
+async function readConversationScopes(config, cursor, issueTicket) {
+  const configId = configuredIdentity(config);
+  const position = cursor ?? { configId, context: "scopes", phase: 0, index: 0, offset: 0 };
+  if (position.configId !== configId || position.context !== "scopes" || ![0, 1, 2].includes(position.phase)
+    || !Number.isSafeInteger(position.index) || position.index < 0 || !Number.isSafeInteger(position.offset) || position.offset < 0) {
+    throw new Error("Invalid context cursor.");
+  }
+  const sourceStates = { ...position.sourceStates };
+  await validateCursorSourceStates(config, sourceStates);
+  const contexts = new Map(), sources = [];
+  const remember = record => {
+    const context = conversationContext(record);
+    if (context.treeId || context.branchId || context.revisionId || context.role || context.agent || context.scope
+      || !recordEntries(record).next().done) contexts.set(context.contextKey, context);
+  };
+  const wrap = value => issueTicket({ configId, context: "scopes", sourceStates, ...value });
+  let phase = position.phase, index = position.index, offset = position.offset, skipPartial = position.skipPartial ?? false;
+  if (phase === 0) {
+    const runState = await readOptionalJson(path.join(config.runDirectory, "run.json"));
+    const runSha256 = createHash("sha256").update(stableStringify(runState.value)).digest("hex");
+    if (position.runSha256 && position.runSha256 !== runSha256) throw changedHistorySource();
+    sourceStates[0] = runSha256;
+    sources.push({ stream: "snapshot", state: runState.state });
+    const attempts = rawAttempts(runState.value);
+    for (; index < attempts.length; index++) {
+      remember(attempts[index]);
+      if (contexts.size === 25) return { contexts: [...contexts.values()], sources,
+        nextCursor: wrap({ phase: 0, index: index + 1, offset: 0, runSha256 }) };
+    }
+    phase = 1; index = 0; offset = 0; skipPartial = false;
+  }
+  for (; phase <= 2; phase++, offset = 0, skipPartial = false) {
+    const stream = phase === 1 ? "run-events" : "attempt-journal";
+    const file = phase === 1 ? path.join(config.runDirectory, "events.jsonl") : config.journalFile;
+    if (!file) { sources.push({ stream, state: "not-configured" }); continue; }
+    const page = await readBoundedJsonl(file, { direction: "forward", startOffset: offset, skipPartial });
+    if (page.status === "changed") throw changedHistorySource();
+    const observed = stateOfLogPage(page);
+    if (sourceStates[phase] && stableStringify(sourceStates[phase]) !== stableStringify(observed)) throw changedHistorySource();
+    sourceStates[phase] = observed;
+    sources.push({ stream, state: page.status ?? "available", invalidRows: page.invalidRows, oversizedRows: page.oversizedRows });
+    for (const [rowIndex, row] of page.rows.entries()) {
+      remember(row);
+      if (contexts.size === 25) return { contexts: [...contexts.values()], sources,
+        nextCursor: wrap({ phase, index: 0, offset: page.references[rowIndex].nextOffset }) };
+    }
+    if (page.nextOffset !== null) return { contexts: [...contexts.values()], sources,
+      nextCursor: wrap({ phase, index: 0, offset: page.nextOffset, skipPartial: page.skipPartialNext }) };
+  }
+  return { contexts: [...contexts.values()], sources, nextCursor: null };
+}
+
+async function readConversationDetail(config, descriptor, offset) {
+  if (descriptor.configId !== configuredIdentity(config)) throw new Error("Invalid record reference.");
+  let record;
+  if (descriptor.phase === 0) {
+    const runState = await readOptionalJson(path.join(config.runDirectory, "run.json"));
+    if (runState.state !== "available" || createHash("sha256").update(stableStringify(runState.value)).digest("hex") !== descriptor.runSha256) {
+      return { status: 409, body: { error: "Saved snapshot changed. Refresh recorded history to reopen this record." } };
+    }
+    record = rawAttempts(runState.value)[descriptor.attemptIndex];
+  } else {
+    const file = descriptor.phase === 1 ? path.join(config.runDirectory, "events.jsonl") : descriptor.phase === 2 ? config.journalFile : null;
+    if (!file) throw new Error("Invalid record reference.");
+    const page = await readBoundedJsonl(file, { direction: "forward", startOffset: descriptor.byteOffset,
+      maxRows: 1, maxBytes: MAX_ROW_BYTES + 1 });
+    const reference = page.references[0];
+    if (!reference || reference.byteOffset !== descriptor.byteOffset || reference.sourceId !== descriptor.sourceId
+      || reference.rowSha256 !== descriptor.rowSha256) {
+      return { status: 409, body: { error: "Saved record changed or is no longer available. Refresh recorded history." } };
+    }
+    record = page.rows[0];
+  }
+  if (!record || conversationContext(record).contextKey !== descriptor.context) throw new Error("Invalid record reference.");
+  let selected = null, index = 0;
+  for (const entry of recordEntries(record)) { if (index++ === descriptor.entryIndex) { selected = entry; break; } }
+  if (!selected) throw new Error("Invalid record reference.");
+  const text = JSON.stringify(fullDisplayValue(selected.value), null, 2);
+  if (offset > text.length) throw new Error("Invalid detail offset.");
+  const end = Math.min(text.length, offset + 8192);
+  return { status: 200, body: { text: text.slice(offset, end), offset, totalChars: text.length,
+    nextOffset: end < text.length ? end : null, redacted: true } };
 }
 
 function projectEvent(record, stream, arrivalSequence, eventKey) {
@@ -302,7 +629,7 @@ function projectEvent(record, stream, arrivalSequence, eventKey) {
     "promptSha256", "promptBytes", "provider", "model", "api", "httpAttemptId", "retryOfHttpAttemptId", "queueWaitMs",
     "elapsedMs", "startedAt", "finishedAt", "arrivalAt", "arrivedAt", "receivedAt", "recordedAt",
     "message", "messages", "prompt", "reasoningSummary", "reasoning_summary",
-    "toolInput", "input", "arguments", "result", "output",
+    "toolInput", "input", "arguments", "args", "result", "output",
     "details", "transportEvidence", "usageStatus", "eventCount"];
   const details = {};
   for (const key of allowed) if (Object.hasOwn(record ?? {}, key)) details[key] = record[key];
@@ -394,12 +721,12 @@ function projectBranches(run) {
 }
 
 export function buildSnapshot({ run, events = [], journal = [], manifest = null, accounting = null,
-  mode = "replay", sourceLabel = null, nowMs = Date.now(), sourceStates = {} }) {
+  mode = "replay", sourceLabel = null, nowMs = Date.now(), sourceStates = {}, eventReferences = [], journalReferences = [] }) {
   const seenEventKeys = new Set();
   const combined = [];
-  for (const [stream, rows] of [["run-events", events], ["attempt-journal", journal]]) {
+  for (const [stream, rows, references] of [["run-events", events, eventReferences], ["attempt-journal", journal, journalReferences]]) {
     rows.forEach((row, index) => {
-      const eventKey = eventKeyOf(row, stream, index + 1);
+      const eventKey = eventKeyOf(row, stream, index + 1, references[index]);
       if (seenEventKeys.has(eventKey)) return;
       seenEventKeys.add(eventKey);
       combined.push({ row, stream, arrivalSequence: index + 1, eventKey });
@@ -506,6 +833,8 @@ export function buildSnapshot({ run, events = [], journal = [], manifest = null,
       dockerNetwork: sanitizeForDisplay(checker.dockerNetwork ?? null),
     } : null,
     attempts,
+    conversationScopes: conversationScopes(run, [...events, ...journal]),
+    projection: { stringChars: MAX_STRING_CHARS, arrayEntries: 100, detailRoute: "/api/conversation-detail", previews: true },
     events: eventsOut.slice(-MAX_LOG_ROWS),
     log: {
       eventCount: events.length,
@@ -524,6 +853,7 @@ export async function loadSnapshot({ runDirectory, journalFile, manifestFile, ac
     readOptionalJson(accountingFile),
   ]);
   return buildSnapshot({ run: runState.value, events: eventLog.rows, journal: journalLog.rows,
+    eventReferences: eventLog.references, journalReferences: journalLog.references,
     manifest: manifestState.value, accounting: accountingState.value, mode, sourceLabel, nowMs,
     sourceStates: { run: runState.state, events: eventLog.status ?? "available",
       eventsTruncated: eventLog.truncated, eventsInvalidRows: eventLog.invalidRows,
@@ -698,6 +1028,7 @@ async function sendStatic(response, filename, contentType) {
 
 export function createLocalMonitorServer(config) {
   let sessionIndex = null;
+  const tickets = ticketFunctions();
   const server = createServer(async (request, response) => {
     const address = server.address();
     const port = address && typeof address === "object" ? address.port : null;
@@ -723,6 +1054,40 @@ export function createLocalMonitorServer(config) {
     if (pathname === "/local-monitor.css") return sendStatic(response, "local-monitor.css", "text/css; charset=utf-8");
     if (pathname === "/local-monitor.js") return sendStatic(response, "local-monitor.js", "text/javascript; charset=utf-8");
     if (pathname === "/local-monitor-timeline.mjs") return sendStatic(response, "local-monitor-timeline.mjs", "text/javascript; charset=utf-8");
+    if (pathname === "/local-monitor-conversations.mjs") return sendStatic(response, "local-monitor-conversations.mjs", "text/javascript; charset=utf-8");
+    if (pathname === "/api/conversation" || pathname === "/api/conversation-detail" || pathname === "/api/conversation-scopes") {
+      try {
+        const query = new URL(request.url ?? "/", "http://127.0.0.1").searchParams;
+        const sessionKey = query.get("sessionKey");
+        let selectedConfig = config;
+        if (sessionKey !== null) {
+          sessionIndex ??= await discoverSessions(config);
+          const session = sessionIndex.entries.find(entry => entry.sessionKey === sessionKey);
+          if (!session) return sendJson(response, 404, { error: "Saved session not found." });
+          selectedConfig = configForSession(config, session);
+        }
+        if (pathname === "/api/conversation-scopes") {
+          const cursor = query.has("cursor") ? tickets.read(query.get("cursor")) : null;
+          return sendJson(response, 200, await readConversationScopes(selectedConfig, cursor, tickets.issue));
+        }
+        if (pathname === "/api/conversation") {
+          const context = query.get("context");
+          if (!/^[a-f0-9]{64}$/.test(context ?? "")) throw new Error("Invalid history context.");
+          const cursor = query.has("cursor") ? tickets.read(query.get("cursor")) : null;
+          const page = await readConversationPage(selectedConfig, context, cursor, tickets.issue);
+          return sendJson(response, 200, { ...page, previewLimits: { stringChars: MAX_STRING_CHARS, arrayEntries: 100 },
+            sourceLimits: { snapshotBytes: MAX_JSON_BYTES, logBytesPerPage: MAX_LOG_BYTES, rowBytes: MAX_ROW_BYTES } });
+        }
+        const descriptor = tickets.read(query.get("record"));
+        const rawOffset = query.get("offset") ?? "0";
+        if (!/^\d{1,10}$/.test(rawOffset)) throw new Error("Invalid detail offset.");
+        const detail = await readConversationDetail(selectedConfig, descriptor, Number(rawOffset));
+        return sendJson(response, detail.status, detail.body);
+      } catch (error) {
+        if (error?.code === "HISTORY_STALE_SOURCE") return sendJson(response, 409, { error: "Saved source changed; refresh recorded history or restart the saved context scan." });
+        return sendJson(response, 400, { error: "Recorded history reference is invalid or unavailable." });
+      }
+    }
     if (pathname === "/api/sessions") {
       try {
         sessionIndex = await discoverSessions(config);

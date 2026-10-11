@@ -264,3 +264,28 @@ select { min-height: 28px; color: #c5d0d6; background: #17212a; border: 1px soli
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* Readability and role accents informed by the inspected local reference. */
+:root { --canvas: #1c1c1e; --panel: #222225; --panel-raised: #2b2b2f; --line: #3b3b40; --line-soft: #313136; --blue: #8faefa; }
+body { background: var(--canvas); }
+.panel, .metric-card { background: var(--panel); box-shadow: none; }
+.workspace-tab { font-size: 12px; }
+.workspace-tab[aria-selected="true"] { background: #26262b; color: var(--blue); border-color: var(--line); box-shadow: inset 0 -2px var(--blue); }
+.session-title, .conversation-entry-title, .conversation-group-title { font-size: 12px; }
+.session-meta, .session-provider, .conversation-entry-meta { font-size: 10px; line-height: 1.5; }
+.conversation-entry { padding: 10px; background: #242427; }
+.conversation-entry[aria-selected="true"] { background: #2b2e38; border-color: #647bab; box-shadow: inset 2px 0 var(--blue); }
+.lineage-note { font-size: 11px; line-height: 1.6; background: #242427; border-color: var(--line); }
+.conversation-history .detail-title { font-size: 15px; }
+.conversation-history .attempt-meta, .conversation-history .no-data { font-size: 11px; line-height: 1.55; }
+.conversation-history .detail-section summary { font-size: 12px; padding: 10px; }
+.conversation-history .detail-section-body, .conversation-history .detail-section-body p { font-size: 12px; line-height: 1.6; }
+.conversation-history pre { font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversation-link { font-size: 11px; min-height: 30px; margin: 4px 6px 4px 0; }
+.recorded-record[data-kind="message"] { border-left: 2px solid #9d7dbe; }
+.recorded-record[data-kind="tool_input"], .recorded-record[data-kind="tool_result"] { border-left: 2px solid #d58e37; }
+.timeline-lane-label { font-size: 11px; }
+.timeline-point-note { font-size: 9px; }
+.timeline-point.is-tool .timeline-point-glyph { border-color: #e2ae6d; background: #a86b26; }
+.detail-chip { font-size: 10px; }
+@media (min-width: 1101px) { .conversation-layout { grid-template-columns: minmax(210px, .55fr) minmax(0, 1.55fr); } }

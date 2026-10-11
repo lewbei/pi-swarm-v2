@@ -487,8 +487,9 @@ test("an installed-SDK 429 Retry-After cooldown gates another child without stac
 test("an SDK request deadline cancels its active fake stream and records the terminal request state", async () => {
   const result = await withSharedSmokeBroker("deadline-active-stream", 1, async ({ env }) => {
     const child = await runSmokeChild({ name: "deadline-child", env: {
+      // Allow asynchronous SDK/broker admission before exercising an active-stream deadline.
       ...env, PI_SWARM_NIM_SMOKE_TEST_STREAM_DELAY_MS: "5000",
-      PI_SWARM_NIM_SMOKE_TEST_SESSION_DEADLINE_MS: "100" } });
+      PI_SWARM_NIM_SMOKE_TEST_SESSION_DEADLINE_MS: "1000" } });
     return { exitCode: child.exitCode, receipt: child.receipt, fakeFetch: child.fakeFetch };
   }, { settings: { minSpacingMs: 0, windowMs: 5_000 } });
   const child = result.data;

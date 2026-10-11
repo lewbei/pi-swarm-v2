@@ -586,3 +586,294 @@ test("CLI accepts replay/live-tail and rejects arbitrary host binding", () => {
   assert.equal(parsed.sourceLabel, "Synthetic offline fixture");
   assert.throws(() => parseArgs(["--run", FIXTURE, "--host", "0.0.0.0"]));
 });
+
+async function conversationFixtureServer(t, { run, events }) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-monitor-history-"));
+  await writeFile(path.join(directory, "run.json"), JSON.stringify(run));
+  await writeFile(path.join(directory, "events.jsonl"), events.map(row => JSON.stringify(row)).join("\n") + "\n");
+  const server = createLocalMonitorServer({ runDirectory: directory, sessionsRoot: directory, mode: "replay" });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); await rm(directory, { recursive: true, force: true }); });
+  return { directory, url: `http://127.0.0.1:${server.address().port}` };
+}
+
+const recordedWorkerContext = { treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" };
+function historyRun(messages = [], toolExecutions = []) {
+  return { runId: "recorded-history-regression", trees: [{ id: "T1", branches: [{ id: "A", revisions: [{ id: "A1",
+    workerAttempts: [{ number: 1, startedAt: "2026-10-10T07:00:00Z", request: { messages }, toolExecutions }],
+  }] }] }] };
+}
+async function historyPages(url, contextKey) {
+  const records = [];
+  let cursor = null, pages = 0;
+  do {
+    const query = new URLSearchParams({ context: contextKey });
+    if (cursor) query.set("cursor", cursor);
+    const response = await fetch(`${url}/api/conversation?${query}`);
+    assert.equal(response.status, 200);
+    const page = await response.json();
+    assert.equal(page.records.length <= 25, true, "initial history pages remain bounded");
+    records.push(...page.records);
+    cursor = page.nextCursor;
+    assert.equal(++pages < 200, true, "pagination must make progress");
+  } while (cursor);
+  return records;
+}
+async function retainedDetail(url, record) {
+  let offset = 0, text = "";
+  do {
+    const query = new URLSearchParams({ record: record.detailRef, offset: String(offset) });
+    const response = await fetch(`${url}/api/conversation-detail?${query}`);
+    assert.equal(response.status, 200);
+    const page = await response.json();
+    assert.equal(page.text.length <= 8192, true);
+    text += page.text;
+    offset = page.nextOffset;
+  } while (offset !== null);
+  return text;
+}
+
+test("retained unkeyed event IDs survive rolling row and UTF-8 byte windows and reconnect", async t => {
+  const { directory } = await conversationFixtureServer(t, { run: historyRun(), events: Array.from({ length: 530 }, (_, n) => ({
+    type: n === 520 ? "selected-retained" : "identical-repeated-payload", ...recordedWorkerContext,
+    message: { role: "assistant", content: "saved unicode λ ".repeat(200) },
+  })) });
+  const first = await loadSnapshot({ runDirectory: directory, mode: "live-tail" });
+  const key = first.events.find(row => row.type === "selected-retained").eventKey;
+  assert.equal(new Set(first.events.map(row => row.eventKey)).size, first.events.length,
+    "identical payloads at distinct file offsets remain separate");
+  const file = path.join(directory, "events.jsonl");
+  const { appendFile } = await import("node:fs/promises");
+  await appendFile(file, Array.from({ length: 8 }, () => JSON.stringify({ type: "new-record", ...recordedWorkerContext, message: { role: "assistant", content: "saved unicode λ ".repeat(200) } })).join("\n") + "\n");
+  const rolled = await loadSnapshot({ runDirectory: directory, mode: "live-tail" });
+  assert.equal(rolled.events.find(row => row.type === "selected-retained").eventKey, key);
+  const reconnected = await loadSnapshot({ runDirectory: directory, mode: "live-tail" });
+  assert.equal(reconnected.events.some(row => row.eventKey === key), true, "saved URL selection still resolves after reconnect");
+});
+
+test("conversation assembles event-only messages and tool payloads with exact branch/revision/role isolation", async t => {
+  const events = [
+    { ...recordedWorkerContext, at: "2026-10-10T07:00:01Z", type: "message_end", message: { role: "assistant", content: "event-only retained reply" } },
+    { ...recordedWorkerContext, at: "2026-10-10T07:00:02Z", type: "tool_execution_start", toolName: "read", toolCallId: "call-a", input: { query: "retained input" } },
+    { ...recordedWorkerContext, at: "2026-10-10T07:00:03Z", type: "tool_execution_end", toolName: "read", toolCallId: "call-a", result: { text: "retained result" } },
+    ...[{ branchId: "B" }, { revisionId: "A2" }, { role: "verifier" }].map(other => ({ ...recordedWorkerContext, ...other,
+      type: "message_end", message: { role: "assistant", content: "different private context" } })),
+  ];
+  const { url } = await conversationFixtureServer(t, { run: historyRun(), events });
+  const snapshot = await (await fetch(`${url}/api/snapshot`)).json();
+  const context = snapshot.conversationScopes.find(x => x.treeId === "T1" && x.branchId === "A" && x.revisionId === "A1" && x.role === "worker");
+  const records = await historyPages(url, context.contextKey);
+  assert.deepEqual(records.map(record => record.kind), ["message", "tool_input", "tool_result"]);
+  assert.equal(JSON.stringify(records).includes("different private context"), false);
+  assert.equal(records.every(record => record.provenance.stream === "run-events" && Number.isSafeInteger(record.provenance.byteOffset)), true);
+  assert.equal(records[0].value.content, "event-only retained reply");
+});
+
+test("overlapping snapshot and event messages/tools merge with provenance without collapsing repeated events", async t => {
+  const user = { messageId: "shared-recorded-user-message", role: "user", content: "same recorded user prompt" };
+  const tool = { toolName: "read", toolCallId: "same-call", arguments: { query: "same input" }, result: { text: "same result" } };
+  const { url } = await conversationFixtureServer(t, { run: historyRun([user], [tool]), events: [
+    { ...recordedWorkerContext, type: "request", messages: [user] },
+    { ...recordedWorkerContext, type: "tool_execution_start", toolName: "read", toolCallId: "same-call", arguments: tool.arguments },
+    { ...recordedWorkerContext, type: "tool_execution_end", toolName: "read", toolCallId: "same-call", result: tool.result },
+    { ...recordedWorkerContext, type: "message_end", message: { role: "assistant", content: "repeated actual reply" } },
+    { ...recordedWorkerContext, type: "message_end", message: { role: "assistant", content: "repeated actual reply" } },
+  ] });
+  const snapshot = await (await fetch(`${url}/api/snapshot`)).json();
+  const records = await historyPages(url, snapshot.conversationScopes[0].contextKey);
+  const { mergeConversationRecords } = await import("../public/local-monitor-conversations.mjs");
+  const merged = mergeConversationRecords(records);
+  assert.equal(merged.filter(x => x.kind === "message").length, 3);
+  assert.equal(merged.filter(x => x.kind === "tool_input").length, 1);
+  assert.equal(merged.filter(x => x.kind === "tool_result").length, 1);
+  assert.equal(merged.find(x => x.kind === "message" && x.value.role === "user").provenances.length, 2);
+});
+
+test("history paging reaches earlier log records and all snapshot messages beyond the initial caps", async t => {
+  const messages = Array.from({ length: 150 }, (_, n) => ({ role: "user", content: `saved prompt ${n}` }));
+  const { url } = await conversationFixtureServer(t, { run: historyRun(messages), events: Array.from({ length: 530 }, (_, n) => ({
+    ...recordedWorkerContext, type: "message_end", message: { role: "assistant", content: `retained event ${n}` },
+  })) });
+  const snapshot = await (await fetch(`${url}/api/snapshot`)).json();
+  const records = await historyPages(url, snapshot.conversationScopes[0].contextKey);
+  assert.equal(records.length, 680);
+  assert.equal(records.some(x => x.value.content === "saved prompt 149"), true);
+  assert.equal(records.some(x => x.value.content === "retained event 0"), true);
+  assert.equal(records.some(x => x.value.content === "retained event 529"), true);
+});
+
+test("full retained detail is paged, redacted, and explicitly distinguishes truncated previews", async t => {
+  const long = "actual retained text ".repeat(800) + " END-OF-RETAINED-TEXT";
+  const result = Array.from({ length: 150 }, (_, n) => ({ text: `retained result ${n}`, authorization: "Bearer fixture-detail-secret" }));
+  const { url } = await conversationFixtureServer(t, { run: historyRun([{ role: "assistant", content: long }], [
+    { toolName: "read", toolCallId: "large-result", result },
+  ]), events: [] });
+  const snapshot = await (await fetch(`${url}/api/snapshot`)).json();
+  const records = await historyPages(url, snapshot.conversationScopes[0].contextKey);
+  const message = records.find(x => x.kind === "message");
+  assert.equal(message.excerpt, true);
+  assert.equal(message.value.content.includes("END-OF-RETAINED-TEXT"), false);
+  const complete = JSON.parse(await retainedDetail(url, message));
+  assert.equal(complete.content, long);
+  const toolResult = records.find(x => x.kind === "tool_result");
+  assert.equal(toolResult.excerpt, true);
+  const toolText = await retainedDetail(url, toolResult);
+  assert.equal(JSON.parse(toolText).length, 150);
+  assert.equal(toolText.includes("fixture-detail-secret"), false);
+  assert.equal(toolText.includes("retained result 149"), true);
+  const altered = message.detailRef.slice(0, -1) + (message.detailRef.endsWith("A") ? "B" : "A");
+  assert.equal((await fetch(`${url}/api/conversation-detail?record=${encodeURIComponent(altered)}`)).status, 400);
+  assert.equal((await fetch(`${url}/api/conversation?context=${snapshot.conversationScopes[0].contextKey}&cursor=../outside`)).status, 400);
+});
+
+test("row-count tail roll preserves selected identity for small unkeyed records", async t => {
+  const { directory } = await conversationFixtureServer(t, { run: historyRun(), events: Array.from({ length: 530 }, (_, n) => ({
+    ...recordedWorkerContext, type: n === 520 ? "selected-row-window" : "same-small-row" })) });
+  const before = await loadSnapshot({ runDirectory: directory, mode: "live-tail" });
+  assert.equal(before.events.length, 500);
+  const selected = before.events.find(row => row.type === "selected-row-window").eventKey;
+  const { appendFile } = await import("node:fs/promises");
+  await appendFile(path.join(directory, "events.jsonl"), Array.from({ length: 8 }, () => JSON.stringify({ ...recordedWorkerContext, type: "new-small-row" })).join("\n") + "\n");
+  const after = await loadSnapshot({ runDirectory: directory, mode: "live-tail" });
+  assert.equal(after.events.find(row => row.type === "selected-row-window").eventKey, selected);
+});
+
+test("detail references are session-bound and reject changed source records", async t => {
+  const { directory, url } = await conversationFixtureServer(t, { run: historyRun([{ role: "user", content: "retained original" }]), events: [
+    { ...recordedWorkerContext, type: "message_end", message: { role: "assistant", content: "retained log original" } },
+  ] });
+  const snapshot = await (await fetch(`${url}/api/snapshot`)).json();
+  const records = await historyPages(url, snapshot.conversationScopes[0].contextKey);
+  const snapshotRecord = records.find(x => x.provenance.stream === "snapshot");
+  const logRecord = records.find(x => x.provenance.stream === "run-events");
+  const other = path.join(directory, "other");
+  await mkdir(other);
+  await writeFile(path.join(other, "run.json"), JSON.stringify({ runId: "different-session", trees: [] }));
+  const sessions = await (await fetch(`${url}/api/sessions`)).json();
+  const otherKey = sessions.sessions.find(x => x.runId === "different-session").sessionKey;
+  assert.equal((await fetch(`${url}/api/conversation-detail?sessionKey=${otherKey}&record=${encodeURIComponent(snapshotRecord.detailRef)}`)).status, 400);
+  await writeFile(path.join(directory, "run.json"), JSON.stringify(historyRun([{ role: "user", content: "retained changed" }])));
+  assert.equal((await fetch(`${url}/api/conversation-detail?record=${encodeURIComponent(snapshotRecord.detailRef)}`)).status, 409);
+  await writeFile(path.join(directory, "events.jsonl"), JSON.stringify({ ...recordedWorkerContext, type: "message_end", message: { role: "assistant", content: "retained changed log" } }) + "\n");
+  assert.equal((await fetch(`${url}/api/conversation-detail?record=${encodeURIComponent(logRecord.detailRef)}`)).status, 409);
+});
+
+test("paged context discovery makes event-only branches outside the tail window selectable", async t => {
+  const olderContext = { ...recordedWorkerContext, branchId: "B", revisionId: "B1", agent: "older named agent" };
+  const { url } = await conversationFixtureServer(t, { run: historyRun(), events: [
+    { ...olderContext, type: "message_end", message: { role: "assistant", content: "earlier private branch reply" } },
+    ...Array.from({ length: 530 }, () => ({ ...recordedWorkerContext, type: "progress" })),
+  ] });
+  const snapshot = await (await fetch(`${url}/api/snapshot`)).json();
+  assert.equal(snapshot.conversationScopes.some(x => x.branchId === "B"), false);
+  const contexts = [];
+  let cursor = null;
+  do {
+    const response = await fetch(`${url}/api/conversation-scopes${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+    assert.equal(response.status, 200);
+    const page = await response.json();
+    assert.equal(page.contexts.length <= 25, true);
+    contexts.push(...page.contexts); cursor = page.nextCursor;
+  } while (cursor);
+  const older = contexts.find(x => x.branchId === "B" && x.revisionId === "B1");
+  assert.equal(older.agent, "older named agent");
+  const records = await historyPages(url, older.contextKey);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].value.content, "earlier private branch reply");
+});
+
+
+test("recorded SDK tool_execution_start args remain available in history, inspector, and retained detail", async t => {
+  // Saved Pi SDK traces retain write input as args, including content and path.
+  const args = { content: "retained write contents", path: "/tmp/synthetic-private-output.txt" };
+  const { url } = await conversationFixtureServer(t, { run: historyRun([], [
+    { toolName: "write", toolCallId: "nested-args-call", args },
+  ]), events: [
+    { ...recordedWorkerContext, type: "tool_execution_start", toolName: "write", toolCallId: "event-args-call", args },
+  ] });
+  const snapshot = await (await fetch(`${url}/api/snapshot`)).json();
+  assert.deepEqual(snapshot.events[0].details.args, { content: args.content });
+  const records = await historyPages(url, snapshot.conversationScopes[0].contextKey);
+  assert.equal(records.length, 2);
+  assert.equal(records.every(record => record.kind === "tool_input"), true);
+  assert.equal(records.some(record => record.provenance.field === "args"), true);
+  assert.equal(records.some(record => record.provenance.field === "toolExecutions[0].args"), true);
+  for (const record of records) assert.deepEqual(JSON.parse(await retainedDetail(url, record)), { content: args.content });
+  assert.equal(JSON.stringify(records).includes(args.path), false);
+});
+
+test("ambiguous identical unkeyed messages in separate sources remain distinct", async t => {
+  const repeated = { role: "assistant", content: "identical text does not establish message identity" };
+  const { url } = await conversationFixtureServer(t, { run: historyRun([repeated]), events: [
+    { ...recordedWorkerContext, type: "message_end", message: repeated },
+  ] });
+  const snapshot = await (await fetch(`${url}/api/snapshot`)).json();
+  const records = await historyPages(url, snapshot.conversationScopes[0].contextKey);
+  const { mergeConversationRecords } = await import("../public/local-monitor-conversations.mjs");
+  const merged = mergeConversationRecords(records);
+  assert.equal(merged.length, 2, "distinct source occurrences require explicit identity evidence before merging");
+  assert.equal(merged.every(record => record.provenances.length === 1), true);
+  assert.equal(mergeConversationRecords([...records, ...records]).length, 2, "rereading the same immutable records remains idempotent");
+  const keyed = { ...records[0], messageId: "shared-id", fingerprint: "same", contextKey: "context-a" };
+  assert.equal(mergeConversationRecords([keyed, { ...keyed, id: "second-id", contextKey: "context-b" }]).length, 2,
+    "explicit message identity is scoped to its branch context");
+});
+
+
+test("history metadata cannot bypass credential, path, or attempt-number validation", async t => {
+  const unsafe = { path: "/tmp/synthetic-metadata-path", authorization: "Bearer fixture-metadata-secret" };
+  const run = historyRun([{ role: "assistant", messageId: unsafe, content: "saved safe body" }], [
+    { toolName: unsafe, toolCallId: unsafe, input: { text: "saved safe tool input" } },
+  ]);
+  run.trees[0].branches[0].revisions[0].workerAttempts[0].number = unsafe;
+  const { url } = await conversationFixtureServer(t, { run, events: [] });
+  const snapshot = await (await fetch(`${url}/api/snapshot`)).json();
+  const records = await historyPages(url, snapshot.conversationScopes[0].contextKey);
+  const serialized = JSON.stringify(records);
+  assert.equal(serialized.includes("fixture-metadata-secret"), false);
+  assert.equal(serialized.includes(unsafe.path), false);
+  for (const record of records) {
+    assert.equal(record.provenance.attempt, null);
+    for (const key of ["messageId", "toolName", "toolCallId"]) assert.equal(record[key] === null || typeof record[key] === "string", true);
+  }
+});
+
+test("signed log history cursors reject replacement and same-inode rewrite instead of mixing source generations", async t => {
+  const events = Array.from({ length: 40 }, (_, n) => ({ ...recordedWorkerContext, type: "message_end",
+    message: { role: "assistant", content: `old generation ${n}` } }));
+  const { directory, url } = await conversationFixtureServer(t, { run: historyRun(), events });
+  const snapshot = await (await fetch(`${url}/api/snapshot`)).json();
+  const query = new URLSearchParams({ context: snapshot.conversationScopes[0].contextKey });
+  const initial = await (await fetch(`${url}/api/conversation?${query}`)).json();
+  assert.equal(initial.records.length, 25);
+  assert.equal(typeof initial.nextCursor, "string");
+  const replacement = path.join(directory, "replacement.jsonl");
+  await writeFile(replacement, events.map(row => JSON.stringify({ ...row, message: { ...row.message, content: row.message.content.replace("old", "new") } })).join("\n") + "\n");
+  const { rename } = await import("node:fs/promises");
+  await rename(replacement, path.join(directory, "events.jsonl"));
+  query.set("cursor", initial.nextCursor);
+  let response = await fetch(`${url}/api/conversation?${query}`);
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /changed|refresh/i);
+  query.delete("cursor");
+  const fresh = await (await fetch(`${url}/api/conversation?${query}`)).json();
+  assert.equal(fresh.records.every(record => record.value.content.startsWith("new generation")), true);
+  await writeFile(path.join(directory, "events.jsonl"), events.map(row => JSON.stringify(row)).join("\n") + "\n");
+  query.set("cursor", fresh.nextCursor);
+  response = await fetch(`${url}/api/conversation?${query}`);
+  assert.equal(response.status, 409, "same inode rewriting also invalidates the cursor");
+});
+
+test("signed context cursors reject changed logs and allow an explicit fresh scan", async t => {
+  const events = Array.from({ length: 30 }, (_, n) => ({ ...recordedWorkerContext, revisionId: `A${n}`,
+    type: "message_end", message: { role: "assistant", content: `context ${n}` } }));
+  const { directory, url } = await conversationFixtureServer(t, { run: historyRun(), events });
+  const initial = await (await fetch(`${url}/api/conversation-scopes`)).json();
+  assert.equal(initial.contexts.length, 25);
+  const { appendFile } = await import("node:fs/promises");
+  await appendFile(path.join(directory, "events.jsonl"), JSON.stringify({ ...recordedWorkerContext, revisionId: "A30", type: "progress" }) + "\n");
+  const response = await fetch(`${url}/api/conversation-scopes?cursor=${encodeURIComponent(initial.nextCursor)}`);
+  assert.equal(response.status, 409, "even append changes require an explicit fresh history/context scan");
+  const refreshed = await (await fetch(`${url}/api/conversation-scopes`)).json();
+  assert.equal(refreshed.contexts.length, 25);
+});

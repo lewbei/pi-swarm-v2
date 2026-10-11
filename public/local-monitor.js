@@ -1,4 +1,5 @@
 import { buildTimelineModel, formatTimelineDuration, formatTimelineTick } from "./local-monitor-timeline.mjs";
+import { mergeConversationRecords } from "./local-monitor-conversations.mjs";
 
 const $ = (id) => document.getElementById(id);
 let currentSnapshot = null;
@@ -313,7 +314,7 @@ function renderTrees(snapshot) {
   }
 }
 
-function appendAttemptContent(parent, attempt) {
+function appendAttemptContent(parent, attempt, { includeRecordedBodies = true } = {}) {
   const facts = [];
   if (attempt.model) facts.push(`${attempt.provider ?? "Provider unknown"} · ${attempt.model}`);
   if (Number.isFinite(attempt.elapsedMs)) facts.push(`${Math.round(attempt.elapsedMs)} ms`);
@@ -324,6 +325,7 @@ function appendAttemptContent(parent, attempt) {
   if (attempt.toolTelemetryComplete === false) facts.push("Tool telemetry incomplete");
   else if (attempt.toolTelemetryComplete === true) facts.push("Tool telemetry complete");
   if (facts.length) parent.append(element("div", "attempt-meta", facts.join(" · ")));
+  if (includeRecordedBodies) {
   if (attempt.prompt?.state === "recorded" && attempt.prompt.messages?.length) {
     for (const [index, message] of attempt.prompt.messages.entries()) {
       const role = safeText(message?.role, `message ${index + 1}`);
@@ -366,6 +368,7 @@ function appendAttemptContent(parent, attempt) {
   } else {
     parent.append(element("p", "no-data", "Tool execution details are unavailable in the saved attempt."));
   }
+  }
   if (attempt.error) appendDisclosure(parent, "Recorded error", attempt.error);
   if (attempt.errorDetails) appendDisclosure(parent, "Recorded error details", attempt.errorDetails);
 }
@@ -407,6 +410,112 @@ function matchingRevision(snapshot, attempt) {
   return null;
 }
 
+const recordedConversationViews = new Map();
+const recordedContextScans = new Map();
+
+function appendRecordedConversation(parent, contextKey) {
+  if (!contextKey) {
+    parent.append(element("p", "no-data", "This saved attempt has no recorded context identifier."));
+    return;
+  }
+  const sessionKey = currentSessionKey;
+  const cacheKey = JSON.stringify([sessionKey, contextKey]);
+  let state = recordedConversationViews.get(cacheKey);
+  if (!state) {
+    const panel = element("section", "recorded-conversation");
+    panel.append(element("h4", "detail-title", "Recorded messages and tool activity"));
+    panel.append(element("p", "no-data", "Pages include saved snapshot and event records for this exact tree, branch, revision, role, and named agent. Ordering uses saved message time or recording time; unavailable times stay unknown. Previews are bounded; open a record to page through its retained redacted value."));
+    const status = element("p", "no-data", "Open Conversations to load saved history.");
+    const list = element("div", "recorded-message-list");
+    const more = element("button", "conversation-link", "Load recorded history");
+    const refresh = element("button", "conversation-link", "Refresh recorded history");
+    more.type = refresh.type = "button";
+    panel.append(status, list, more, refresh);
+    state = { panel, status, list, more, refresh, records: [], nodes: new Map(), cursor: null, started: false, busy: false, sources: [] };
+    recordedConversationViews.set(cacheKey, state);
+    if (recordedConversationViews.size > 20) recordedConversationViews.delete(recordedConversationViews.keys().next().value);
+    const endpoint = (name, values) => {
+      const query = new URLSearchParams(values);
+      if (sessionKey) query.set("sessionKey", sessionKey);
+      return `/api/${name}?${query}`;
+    };
+    const renderRecords = () => {
+      const merged = mergeConversationRecords(state.records);
+      state.list.replaceChildren();
+      for (const record of merged) {
+        let saved = state.nodes.get(record.id);
+        if (!saved) {
+          const node = element("details", "detail-section recorded-record");
+          node.dataset.kind = record.kind;
+          const title = record.kind === "message" ? `${safeText(record.value?.role, "Message")} message`
+            : `${record.toolName ?? "Tool"} · ${record.kind === "tool_input" ? "recorded input" : "recorded result"}`;
+          node.append(element("summary", "", `${title}${record.excerpt ? " · excerpt" : ""}`));
+          const body = element("div", "detail-section-body");
+          const provenance = element("p", "no-data");
+          body.append(provenance);
+          appendDisclosure(body, record.excerpt ? "Bounded preview · truncated" : "Recorded value preview", record.value);
+          if (record.detailLimit) body.append(element("p", "no-data", record.detailLimit));
+          const open = element("button", "conversation-link", "Open retained record");
+          open.type = "button";
+          const full = element("pre", "payload");
+          full.hidden = true;
+          const position = element("p", "no-data");
+          let offset = 0, loading = false;
+          open.addEventListener("click", async () => {
+            if (loading) return;
+            loading = true; open.disabled = true;
+            try {
+              const response = await fetch(endpoint("conversation-detail", { record: record.detailRef, offset: String(offset) }), { cache: "no-store" });
+              const page = await response.json();
+              if (!response.ok) throw new Error(page.error ?? "Retained record could not be read.");
+              full.hidden = false;
+              full.textContent += page.text;
+              offset = page.nextOffset;
+              position.textContent = `Showing ${full.textContent.length} / ${page.totalChars} retained redacted characters${offset === null ? " · complete" : " · more available"}.`;
+              open.textContent = offset === null ? "Retained record complete" : "Load more retained content";
+            } catch (error) {
+              position.textContent = error.message;
+            } finally { loading = false; open.disabled = offset === null; }
+          });
+          body.append(open, position, full);
+          node.append(body);
+          saved = { node, provenance };
+          state.nodes.set(record.id, saved);
+        }
+        const stamp = record.at ? `${formatTime(record.at, true)} · ${record.timeBasis === "message" ? "saved message time" : "saved recording time"}` : "Time not recorded";
+        saved.provenance.textContent = `${stamp}. Sources: ${record.provenances.map(source => `${source.stream}${Number.isSafeInteger(source.byteOffset) ? ` at byte ${source.byteOffset}` : ""} · ${source.field}${source.observedAt ? ` · ${formatTime(source.observedAt, true)} (${source.timeBasis === "message" ? "message" : "recording"})` : " · time not recorded"}`).join("; ")}.`;
+        state.list.append(saved.node);
+      }
+      const unavailable = state.sources.filter(source => !["available", "not-configured"].includes(source.state));
+      const skipped = state.sources.reduce((sum, source) => sum + (source.invalidRows ?? 0) + (source.oversizedRows ?? 0), 0);
+      state.status.textContent = `${merged.length} retained records loaded${state.cursor ? " · more saved source pages available" : " · reached the end of the configured sources"}.${unavailable.length ? ` Some source records are unavailable (${unavailable.map(source => `${source.stream}: ${source.state}`).join(", ")}).` : ""}${skipped ? ` ${skipped} invalid or oversized rows were skipped within the reader limits.` : ""}${!merged.length ? " No message or tool payload was found in the scanned records; missing bodies remain unavailable." : ""} Use Refresh recorded history to reread changed saved files.`;
+    };
+    const load = async (reset = false) => {
+      if (state.busy) return;
+      state.busy = true;
+      state.more.disabled = state.refresh.disabled = true;
+      if (reset) { state.records = []; state.nodes.clear(); state.cursor = null; state.sources = []; }
+      try {
+        const response = await fetch(endpoint("conversation", { context: contextKey, ...(state.cursor ? { cursor: state.cursor } : {}) }), { cache: "no-store" });
+        const page = await response.json();
+        if (!response.ok) throw new Error(page.error ?? "Recorded history could not be read.");
+        state.records.push(...page.records);
+        state.sources.push(...page.sources);
+        state.cursor = page.nextCursor;
+        state.started = true;
+        renderRecords();
+        state.more.textContent = state.cursor ? "Load more saved records" : "Saved source scan complete";
+      } catch (error) { state.status.textContent = error.message; }
+      finally { state.busy = false; state.more.disabled = state.started && !state.cursor; state.refresh.disabled = false; }
+    };
+    state.load = load;
+    more.addEventListener("click", () => load());
+    refresh.addEventListener("click", () => load(true));
+  }
+  parent.append(state.panel);
+  if (!state.started && !state.busy && currentView === "conversations") state.load();
+}
+
 function renderConversations(snapshot) {
   const treePanel = $("conversation-tree");
   const history = $("conversation-history");
@@ -422,11 +531,22 @@ function renderConversations(snapshot) {
     counts.set(base, duplicateIndex + 1);
     return { key: conversationIdentity(attempt, duplicateIndex), attempt, used: false };
   });
+  const scanKey = currentSessionKey ?? "primary";
+  let contextScan = recordedContextScans.get(scanKey);
+  if (!contextScan) {
+    contextScan = { contexts: new Map(), cursor: null, started: false, busy: false, error: null };
+    recordedContextScans.set(scanKey, contextScan);
+  }
+  for (const context of [...(snapshot.conversationScopes ?? []), ...contextScan.contexts.values()]) {
+    if (entries.some(entry => entry.attempt.contextKey === context.contextKey)) continue;
+    entries.push({ key: `context:${context.contextKey}`, contextOnly: true, used: false,
+      attempt: { ...context, label: "Saved event history", status: "RECORDED", attempt: null } });
+  }
   currentConversationEntries = entries;
 
   treePanel.replaceChildren();
-  $("conversation-count").textContent = `${attempts.length} attempt${attempts.length === 1 ? "" : "s"}`;
-  $("conversation-tree-empty").hidden = attempts.length > 0;
+  $("conversation-count").textContent = `${entries.length} recorded contexts`;
+  $("conversation-tree-empty").hidden = entries.length > 0;
 
   const appendEntry = (parent, entry) => {
     entry.used = true;
@@ -439,7 +559,7 @@ function renderConversations(snapshot) {
     title.append(element("span", "", entry.attempt.role ?? "Role not recorded"));
     title.append(element("span", `inline-state ${statusClass(entry.attempt.status)}`, prettyStatus(entry.attempt.status)));
     button.append(title);
-    const details = [entry.attempt.label, entry.attempt.attempt != null ? `attempt ${entry.attempt.attempt}` : null,
+    const details = [entry.attempt.agent ? `agent ${entry.attempt.agent}` : null, entry.attempt.label, entry.attempt.attempt != null ? `attempt ${entry.attempt.attempt}` : null,
       entry.attempt.startedAt ? formatTime(entry.attempt.startedAt, true) : null].filter(Boolean);
     button.append(element("span", "conversation-entry-meta", details.join(" · ") || "Attempt details not recorded"));
     button.addEventListener("click", () => {
@@ -490,7 +610,39 @@ function renderConversations(snapshot) {
         (attempt.treeId ?? null) === treeId && (attempt.branchId ?? null) === branchId && !attempt.revisionId);
     }
   }
-  appendOptionalAttemptGroup(treePanel, "Other recorded attempts", () => true);
+  appendOptionalAttemptGroup(treePanel, "Other recorded contexts", () => true);
+  const browse = element("button", "conversation-link", contextScan.started
+    ? contextScan.cursor ? "Browse more saved contexts" : "Saved context scan complete" : "Browse earlier saved contexts");
+  browse.type = "button";
+  browse.disabled = contextScan.busy || (contextScan.started && !contextScan.cursor);
+  const scanContexts = async (reset = false) => {
+    if (contextScan.busy) return;
+    if (reset) { contextScan.contexts.clear(); contextScan.cursor = null; contextScan.started = false; contextScan.error = null; }
+    contextScan.busy = true; browse.disabled = true;
+    try {
+      const query = new URLSearchParams();
+      if (scanKey !== "primary") query.set("sessionKey", scanKey);
+      if (contextScan.cursor) query.set("cursor", contextScan.cursor);
+      const response = await fetch(`/api/conversation-scopes?${query}`, { cache: "no-store" });
+      const page = await response.json();
+      if (!response.ok) throw new Error(page.error ?? "Saved contexts could not be read.");
+      for (const context of page.contexts) contextScan.contexts.set(context.contextKey, context);
+      contextScan.started = true; contextScan.cursor = page.nextCursor; contextScan.error = null;
+    } catch (error) { contextScan.error = error.message; }
+    finally {
+      contextScan.busy = false;
+      if ((currentSessionKey ?? "primary") === scanKey && currentSnapshot) renderConversations(currentSnapshot);
+    }
+  };
+  browse.addEventListener("click", () => scanContexts());
+  treePanel.append(browse);
+  if (contextScan.started) {
+    const restart = element("button", "conversation-link", "Refresh saved contexts");
+    restart.type = "button"; restart.disabled = contextScan.busy;
+    restart.addEventListener("click", () => scanContexts(true));
+    treePanel.append(restart);
+  }
+  if (contextScan.error) treePanel.append(element("p", "no-data", contextScan.error));
 
   let selected = entries.find(entry => entry.key === selectedConversationKey) ?? null;
   if (!selected && entries.length) selected = entries[0];
@@ -515,7 +667,7 @@ function renderConversations(snapshot) {
     $("conversation-position").textContent = `${attempt.role ?? "Role unavailable"} · ${prettyStatus(attempt.status)}`;
     history.append(element("h4", "detail-title", `${attempt.role ?? "Role"} conversation`));
     const lineageItems = [
-      ["Tree", attempt.treeId], ["Branch", attempt.branchId], ["Revision", attempt.revisionId],
+      ["Tree", attempt.treeId], ["Branch", attempt.branchId], ["Revision", attempt.revisionId], ["Named agent", attempt.agent],
       ["Revision UID", revision?.revisionUid], ["Parent revision", revision?.parentRevisionId],
       ["Parent revision UID", revision?.parentRevisionUid], ["Parent artifact SHA-256", revision?.parentArtifactSha256],
     ];
@@ -526,7 +678,9 @@ function renderConversations(snapshot) {
     }
     history.append(lineage);
     if (attempt.scope) history.append(element("p", "attempt-meta", `Recorded scope · ${attempt.scope}`));
-    appendAttemptContent(history, attempt);
+    if (!selected.contextOnly) appendAttemptContent(history, attempt, { includeRecordedBodies: false });
+    else history.append(element("p", "no-data", "This context is retained in event records; saved attempt metadata is unavailable."));
+    appendRecordedConversation(history, attempt.contextKey);
     if (revision?.workerSummary != null) appendDisclosure(history, "Saved worker summary · not a transcript", revision.workerSummary);
     if (revision?.verifierSummary != null) appendDisclosure(history, "Saved verifier summary · not a transcript", revision.verifierSummary);
   }
@@ -664,7 +818,7 @@ function appendEventTools(parent, event, attempt) {
   const details = event.details ?? {};
   const executions = Array.isArray(details.toolExecutions) ? details.toolExecutions : attempt?.toolExecutions ?? [];
   if (executions.length) appendDisclosure(parent, "Recorded tool calls, inputs, results", executions);
-  const input = details.toolInput ?? details.input ?? details.arguments;
+  const input = details.toolInput ?? details.input ?? details.arguments ?? details.args;
   const result = details.result ?? details.output;
   if (input !== undefined) appendDisclosure(parent, `Recorded ${event.toolName ?? "tool"} input`, input);
   if (result !== undefined) appendDisclosure(parent, `Recorded ${event.toolName ?? "tool"} result`, result);
@@ -956,6 +1110,7 @@ function activateView(nextView, { push = true } = {}) {
   if (view) view.view = nextView;
   updateViewVisibility();
   syncRoute({ push });
+  if (currentSnapshot) renderConversations(currentSnapshot);
 }
 
 async function refreshSessions() {
