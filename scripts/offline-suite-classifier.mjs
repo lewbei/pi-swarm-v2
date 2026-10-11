@@ -93,3 +93,18 @@ export function classifySuiteResult({ suite, profile = "current_engineering", ex
   }
   return { status: "FAIL", blockerReason: null };
 }
+
+export function overallVerificationStatus(currentStatus, historicalStatus) {
+  const allowed = new Set(["PASS", "BLOCKED", "FAIL", "NOTRUN"]);
+  if (!allowed.has(currentStatus) || !allowed.has(historicalStatus)) {
+    throw new Error(`Unknown verification status pair: ${currentStatus}/${historicalStatus}`);
+  }
+  if (currentStatus === "FAIL" || historicalStatus === "FAIL") return "FAIL";
+  if (currentStatus === "NOTRUN" || historicalStatus === "NOTRUN") return "NOTRUN";
+  if (currentStatus === "BLOCKED") return "BLOCKED";
+  // BLOCKED in the historical profile is emitted only for the exact archived
+  // missing-input failures above. Keep it visible in that profile while allowing
+  // a passing current-source engineering gate to pass overall.
+  if (currentStatus === "BLOCKED") return "BLOCKED";
+  return "PASS";
+}

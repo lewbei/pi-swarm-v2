@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { classifySuiteResult, historicalAssertionsForSuite, historicalTestSuites,
-  testNamePatternForProfile } from "../scripts/offline-suite-classifier.mjs";
+  overallVerificationStatus, testNamePatternForProfile } from "../scripts/offline-suite-classifier.mjs";
 
 const makeLog = (failures, counts) => [
   ...failures.flatMap((failure, index) => [
@@ -47,6 +47,31 @@ test("a historical replay that passes is PASS, and an unexpected replay failure 
   const wrongLog = makeLog([{ testName: "new unrelated regression", message: "assertion failed" }], failedCounts);
   assert.deepEqual(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 1,
     spawnError: null, counts: failedCounts, log: wrongLog }), { status: "FAIL", blockerReason: null });
+});
+
+test("only the archived missing-input failure marker is a historical blocker", () => {
+  const suite = historicalTestSuites()[0], historic = historicalAssertionsForSuite(suite);
+  const counts = blockedCounts(suite, historic.assertions);
+  const wrongLog = makeLog([{ testName: historic.assertions[0].testName,
+    message: "unexpected runtime failure with no archived-input marker" }], counts);
+  assert.deepEqual(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 1,
+    spawnError: null, counts, log: wrongLog }), { status: "FAIL", blockerReason: null });
+
+  const unknownSuite = "tests/unknown.test.mjs";
+  const unknownLog = makeLog([{ testName: historic.assertions[0].testName,
+    message: historic.assertions[0].messageIncludes }], counts);
+  assert.deepEqual(classifySuiteResult({ suite: unknownSuite, profile: "historical_reproduction", exitCode: 1,
+    spawnError: null, counts, log: unknownLog }), { status: "FAIL", blockerReason: null });
+});
+
+test("overall verification ignores only recognized historical blockers", () => {
+  assert.equal(overallVerificationStatus("PASS", "BLOCKED"), "PASS");
+  assert.equal(overallVerificationStatus("PASS", "PASS"), "PASS");
+  assert.equal(overallVerificationStatus("PASS", "FAIL"), "FAIL");
+  assert.equal(overallVerificationStatus("PASS", "NOTRUN"), "NOTRUN");
+  assert.equal(overallVerificationStatus("FAIL", "BLOCKED"), "FAIL");
+  assert.equal(overallVerificationStatus("BLOCKED", "BLOCKED"), "BLOCKED");
+  assert.throws(() => overallVerificationStatus("PASS", "UNKNOWN"), /Unknown verification status pair/);
 });
 
 test("the current profile does not convert a missing historic input into a runtime blocker", () => {

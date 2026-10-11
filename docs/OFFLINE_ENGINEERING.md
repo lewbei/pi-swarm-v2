@@ -19,8 +19,10 @@ node scripts/verify-offline.mjs --output /tmp/pi-swarm-offline-verification
 
 The runner rejects an existing output directory, records a Git-mode-normalized identity for tracked release source, tests, fixtures, and configuration before testing, checks the exact Node, SDK, and Docker identities, and rechecks the source after all suites. Frozen `reports/` history stays outside the current-source identity and is preserved separately. Each profile and suite gets its own raw TAP log. `OFFLINE_VERIFICATION_REPORT.json` reports two profiles:
 
-- `current_engineering` runs the current behavior tests while skipping only the four assertions in three suites that need unavailable historical report/check snapshots. Unexpected failures remain `FAIL` and this profile controls the verifier exit code.
-- `historical_reproduction` runs those exact assertions against their original inputs. Exact missing-input failures remain `BLOCKED`; a changed or additional failure is `FAIL`. This profile is reported separately and does not change the current engineering gate status.
+- `current_engineering` runs the current behavior tests while skipping only the four assertions in three suites that need unavailable historical report/check snapshots. Unexpected failures remain `FAIL`.
+- `historical_reproduction` runs those exact assertions against their original inputs: one in `champion-undecided`, two in `comparison-citations`, and one in `criterion-progress-authority` (four assertions across three suites). Exact missing-input failures remain `BLOCKED`; a changed or additional failure is `FAIL`. This profile is reported separately, and only those recognized historical `BLOCKED` results are exempt from the overall verifier status and exit code.
+
+The top-level report status aggregates both profiles. An unexpected historical `FAIL` or any `NOTRUN` makes the overall status non-passing and sets exit code 1, while the current profile status remains separately visible. The report schema version is 3 to mark this aggregate-status meaning.
 
 The current-source criterion-authority test runs the actual current CLI and pinned Docker checker with the deterministic mock SDK, no provider credentials, and Docker networking disabled. It checks valid shared and diagnostic memory positive controls, then mutates and freshly rehashes cross-branch criterion evidence and verifies the current runtime excludes it. This is current-source offline evidence; it does not replace missing historical provider-run evidence. `FINAL_SOURCE_IDENTITY.json` binds the result to the tested checkout.
 

@@ -5,7 +5,7 @@ import { lstat, mkdir, readFile, readlink, readdir, realpath, writeFile } from "
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { classifySuiteResult, historicalTestSuites, testNamePatternForProfile } from "./offline-suite-classifier.mjs";
+import { classifySuiteResult, historicalTestSuites, overallVerificationStatus, testNamePatternForProfile } from "./offline-suite-classifier.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const offlineGuard = path.join(repo, "scripts/offline-network-guard.mjs");
@@ -190,15 +190,16 @@ async function main() {
   try { finalSource = await sourceIdentity(); } catch (error) { sourceError = error instanceof Error ? error.message : String(error); }
   const sourceUnchanged = !!finalSource && finalSource.sourceIdentitySha256 === initialSource.sourceIdentitySha256;
   const currentCounts = statusCounts(currentSuites), historicalCounts = statusCounts(historicalSuites);
-  const status = profileStatus(currentCounts, sourceError || !sourceUnchanged);
+  const currentStatus = profileStatus(currentCounts, sourceError || !sourceUnchanged);
   const historicalStatus = profileStatus(historicalCounts);
-  const report = { schemaVersion: 2, createdAtUtc: new Date().toISOString(), status,
+  const status = overallVerificationStatus(currentStatus, historicalStatus);
+  const report = { schemaVersion: 3, createdAtUtc: new Date().toISOString(), status,
     source: { sourceIdentitySha256: initialSource.sourceIdentitySha256, sourceFileCount: initialSource.sourceFileCount,
       finalSourceIdentitySha256: finalSource?.sourceIdentitySha256 || null, sourceUnchanged,
       identityManifest: "FINAL_SOURCE_IDENTITY.json" },
     executor, preflightError, sourceError,
     profiles: {
-      current_engineering: { status, suiteCount: currentSuites.length, suiteStatusCounts: currentCounts, suites: currentSuites },
+      current_engineering: { status: currentStatus, suiteCount: currentSuites.length, suiteStatusCounts: currentCounts, suites: currentSuites },
       historical_reproduction: { status: historicalStatus, suiteCount: historicalSuites.length,
         suiteStatusCounts: historicalCounts, suites: historicalSuites },
     },
@@ -206,13 +207,15 @@ async function main() {
     outputs: { summary: "OFFLINE_VERIFICATION_REPORT.json", sourceIdentity: "FINAL_SOURCE_IDENTITY.json",
       currentRawTestLogs: "current_engineering--<suite>.tap.log",
       historicalRawTestLogs: "historical_reproduction--<suite>.tap.log" },
-    exitCodeMeaning: { PASS: "all current engineering suites passed; exit 0",
-      FAIL: "unexpected current-source failure or source changed; exit 1",
-      NOTRUN: "preflight could not establish reproducible executor; exit 1",
-      historicalProfile: "reported separately; a BLOCKED historical replay does not fail the current engineering gate" } };
+    exitCodeMeaning: { PASS: "all current engineering suites passed and historical suites either passed or matched the exact archived missing-input blockers; exit 0",
+      FAIL: "unexpected current or historical suite failure, or source changed; exit 1",
+      NOTRUN: "preflight or a required suite could not establish reproducible execution; exit 1",
+      BLOCKED: "current engineering profile is blocked; exit 1",
+      historicalProfile: "reported separately; only exact archived missing-input BLOCKED results are exempt from overall failure" } };
   await writeFile(path.join(outputDirectory, "OFFLINE_VERIFICATION_REPORT.json"), JSON.stringify(report, null, 2) + "\n",
     { mode: 0o600, flag: "wx" });
-  process.stdout.write(`Current engineering ${status}: ${currentCounts.PASS} PASS, ${currentCounts.BLOCKED} BLOCKED, ${currentCounts.FAIL} FAIL, ${currentCounts.NOTRUN} NOTRUN\n`);
+  process.stdout.write(`Overall ${status}\n`);
+  process.stdout.write(`Current engineering ${currentStatus}: ${currentCounts.PASS} PASS, ${currentCounts.BLOCKED} BLOCKED, ${currentCounts.FAIL} FAIL, ${currentCounts.NOTRUN} NOTRUN\n`);
   process.stdout.write(`Historical reproduction ${historicalStatus}: ${historicalCounts.PASS} PASS, ${historicalCounts.BLOCKED} BLOCKED, ${historicalCounts.FAIL} FAIL, ${historicalCounts.NOTRUN} NOTRUN\n`);
   process.stdout.write(`Source ${initialSource.sourceIdentitySha256}; evidence ${outputDirectory}\n`);
   if (status !== "PASS") process.exitCode = 1;
