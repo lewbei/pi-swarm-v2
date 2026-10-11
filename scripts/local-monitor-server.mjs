@@ -1,16 +1,20 @@
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
-import { open, readFile } from "node:fs/promises";
+import { lstat, open, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(HERE, "../public");
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
-const READ_ONLY_NONBLOCKING = fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0);
+const READ_ONLY_NONBLOCKING = fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0) | (fsConstants.O_NOFOLLOW ?? 0);
 const MAX_LOG_BYTES = 1024 * 1024;
 const MAX_LOG_ROWS = 500;
 const MAX_ROW_BYTES = 128 * 1024;
+const MAX_SESSION_SCAN_DIRECTORIES = 40_000;
+const MAX_SESSION_RECORDS = 2_000;
+const MAX_SESSION_DEPTH = 20;
 const MAX_STRING_CHARS = 4000;
 const STALE_AFTER_MS = 15_000;
 const SECRET_FIELD_PARTS = new Set([
@@ -170,6 +174,30 @@ function timestampOf(record) {
   return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
+function arrivalTimestampOf(record) {
+  const value = record?.arrivalAt ?? record?.arrivedAt ?? record?.receivedAt ?? record?.recordedAt ?? null;
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
+function stableStringify(value) {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+function eventKeyOf(record, stream, arrivalSequence) {
+  const explicitId = record?.eventId ?? record?.event_id ?? null;
+  const safeRecord = safeProjection(record);
+  const identity = explicitId === null ? { record: safeRecord, stream, arrivalSequence } : {
+    id: explicitId,
+    at: timestampOf(record),
+    type: record?.type ?? record?.event ?? "unknown",
+  };
+  return createHash("sha256").update(stableStringify(identity)).digest("hex");
+}
+
 export function deriveStreamState(mode, lastEventAt, nowMs = Date.now(), staleAfterMs = STALE_AFTER_MS) {
   if (mode === "replay") return { mode, label: "Historical replay", freshness: "historical", stale: false, ageMs: null };
   const at = lastEventAt ? Date.parse(lastEventAt) : NaN;
@@ -261,7 +289,7 @@ function collectAttempts(run) {
   return attempts;
 }
 
-function projectEvent(record, stream) {
+function projectEvent(record, stream, arrivalSequence, eventKey) {
   const eventType = record?.type ?? record?.event ?? "unknown";
   const request = record?.request && typeof record.request === "object" ? record.request : null;
   const role = record?.role ?? null;
@@ -272,7 +300,8 @@ function projectEvent(record, stream) {
     "actualHttpDispatches", "chargedAttempts", "remainingBudget", "remainingAttemptBudget", "remainingBudgetBefore",
     "reservedAttempts", "wallDeadlineRemainingMs", "transportInflight", "activeReservations", "requestState", "promptSubmitted",
     "promptSha256", "promptBytes", "provider", "model", "api", "httpAttemptId", "retryOfHttpAttemptId", "queueWaitMs",
-    "elapsedMs", "startedAt", "finishedAt", "message", "messages", "prompt", "reasoningSummary", "reasoning_summary",
+    "elapsedMs", "startedAt", "finishedAt", "arrivalAt", "arrivedAt", "receivedAt", "recordedAt",
+    "message", "messages", "prompt", "reasoningSummary", "reasoning_summary",
     "toolInput", "input", "arguments", "result", "output",
     "details", "transportEvidence", "usageStatus", "eventCount"];
   const details = {};
@@ -305,9 +334,13 @@ function projectEvent(record, stream) {
   return {
     stream,
     at: timestampOf(record),
+    arrivalAt: arrivalTimestampOf(record),
+    arrivalSequence,
+    eventKey,
     type: sanitizeForDisplay(eventType),
     label: sanitizeForDisplay(record?.label ?? record?.armId ?? null),
-    role: sanitizeForDisplay(role),
+    role: sanitizeForDisplay(roleFromLabel(record?.label ?? record?.armId, role)),
+    agent: sanitizeForDisplay(record?.agent ?? null),
     treeId: sanitizeForDisplay(record?.treeId ?? null),
     branchId: sanitizeForDisplay(record?.branchId ?? null),
     revisionId: sanitizeForDisplay(record?.revisionId ?? null),
@@ -343,11 +376,17 @@ function projectBranches(run) {
       revisionCount: Array.isArray(branch.revisions) ? branch.revisions.length : null,
       revisions: (Array.isArray(branch.revisions) ? branch.revisions : []).map(revision => ({
         revisionId: sanitizeForDisplay(revision.id ?? null),
+        revisionUid: sanitizeForDisplay(revision.uid ?? null),
+        parentRevisionId: sanitizeForDisplay(revision.parentRevisionId ?? null),
+        parentRevisionUid: sanitizeForDisplay(revision.parentRevisionUid ?? null),
+        parentArtifactSha256: sanitizeForDisplay(revision.parentArtifactSha256 ?? null),
         status: sanitizeForDisplay(revision.status ?? "unknown"),
         workerStatus: sanitizeForDisplay(revision.workerStatus ?? "unknown"),
         verifierStatus: sanitizeForDisplay(revision.verifierStatus ?? "unknown"),
         acceptanceStatus: sanitizeForDisplay(revision.acceptanceStatus ?? "unknown"),
         artifactSha256: sanitizeForDisplay(revision.artifactSha256 ?? null),
+        workerSummary: safeProjection(revision.workerSummary ?? null),
+        verifierSummary: safeProjection(revision.verifier ?? null),
         checkStatus: sanitizeForDisplay(revision.checks?.status ?? revision.checks?.outcome ?? null),
       })),
     })),
@@ -356,10 +395,16 @@ function projectBranches(run) {
 
 export function buildSnapshot({ run, events = [], journal = [], manifest = null, accounting = null,
   mode = "replay", sourceLabel = null, nowMs = Date.now(), sourceStates = {} }) {
-  const combined = [
-    ...events.map(row => ({ row, stream: "run-events" })),
-    ...journal.map(row => ({ row, stream: "attempt-journal" })),
-  ];
+  const seenEventKeys = new Set();
+  const combined = [];
+  for (const [stream, rows] of [["run-events", events], ["attempt-journal", journal]]) {
+    rows.forEach((row, index) => {
+      const eventKey = eventKeyOf(row, stream, index + 1);
+      if (seenEventKeys.has(eventKey)) return;
+      seenEventKeys.add(eventKey);
+      combined.push({ row, stream, arrivalSequence: index + 1, eventKey });
+    });
+  }
   const lastEventAt = latestTimestamp(combined.map(item => item.row));
   const attempts = collectAttempts(run);
   const totalBudget = manifest?.limits?.totalPhysicalAttempts
@@ -393,8 +438,18 @@ export function buildSnapshot({ run, events = [], journal = [], manifest = null,
       usageStatus: sanitizeForDisplay(source?.usageStatus ?? returned?.usageStatus ?? null),
       error: sanitizeForDisplay(source?.error ?? returned?.error ?? null) };
   });
-  const eventsOut = combined.map(({ row, stream }) => projectEvent(row, stream))
-    .sort((a, b) => (Date.parse(a.at ?? "") || 0) - (Date.parse(b.at ?? "") || 0));
+  const eventsOut = combined.map(({ row, stream, arrivalSequence, eventKey }) =>
+    projectEvent(row, stream, arrivalSequence, eventKey))
+    .sort((a, b) => {
+      const aTime = Date.parse(a.at ?? "");
+      const bTime = Date.parse(b.at ?? "");
+      const aHasTime = Number.isFinite(aTime);
+      const bHasTime = Number.isFinite(bTime);
+      if (aHasTime && bHasTime && aTime !== bTime) return aTime - bTime;
+      if (aHasTime !== bHasTime) return aHasTime ? -1 : 1;
+      if (a.stream !== b.stream) return a.stream === "run-events" ? -1 : 1;
+      return a.arrivalSequence - b.arrivalSequence;
+    });
   const roles = [...new Set([
     ...attempts.map(attempt => attempt.role),
     ...eventsOut.map(event => event.role).filter(Boolean),
@@ -477,6 +532,150 @@ export async function loadSnapshot({ runDirectory, journalFile, manifestFile, ac
       manifest: manifestState.state, accounting: accountingState.state } });
 }
 
+function resolveSessionsRoot({ sessionsRoot, runDirectory }) {
+  if (sessionsRoot) return path.resolve(sessionsRoot);
+  let directory = path.resolve(runDirectory ?? HERE);
+  while (true) {
+    if (path.basename(directory) === "reports") return directory;
+    const parent = path.dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return path.resolve(HERE, "../reports");
+}
+
+function sessionKeyFor(runId, directory, sessionsRoot) {
+  const identity = runId ? `run:${runId}`
+    : `path:${path.relative(sessionsRoot, directory).split(path.sep).join("/")}`;
+  return `session-${createHash("sha256").update(identity).digest("hex").slice(0, 24)}`;
+}
+
+async function hasSavedEvents(directory) {
+  try { return (await lstat(path.join(directory, "events.jsonl"))).isFile(); }
+  catch { return false; }
+}
+
+async function discoverSessions(config = {}) {
+  const sessionsRoot = resolveSessionsRoot(config);
+  const runDirectory = config.runDirectory ? path.resolve(config.runDirectory) : null;
+  const candidates = new Set();
+  const activePaths = new Set(runDirectory ? [runDirectory] : []);
+  let scanState = "available";
+  let scanTruncated = false;
+  let scanError = false;
+  let scannedDirectories = 0;
+
+  if (runDirectory) candidates.add(runDirectory);
+  const visit = async (directory, depth) => {
+    if (depth > MAX_SESSION_DEPTH || scannedDirectories >= MAX_SESSION_SCAN_DIRECTORIES) {
+      scanTruncated = true;
+      return;
+    }
+    scannedDirectories++;
+    let entries;
+    try { entries = await readdir(directory, { withFileTypes: true }); }
+    catch (error) {
+      if (error?.code !== "ENOENT") scanError = true;
+      return;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    if (entries.some(entry => entry.name === "run.json" && entry.isFile())) candidates.add(directory);
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      if (candidates.size >= MAX_SESSION_RECORDS) {
+        scanTruncated = true;
+        return;
+      }
+      await visit(path.join(directory, entry.name), depth + 1);
+      if (scannedDirectories >= MAX_SESSION_SCAN_DIRECTORIES) {
+        scanTruncated = true;
+        return;
+      }
+    }
+  };
+
+  try {
+    const rootInfo = await lstat(sessionsRoot);
+    if (!rootInfo.isDirectory()) scanState = "unavailable";
+    else await visit(sessionsRoot, 0);
+  } catch (error) {
+    scanState = error?.code === "ENOENT" ? "missing" : "unavailable";
+  }
+
+  const directories = [...candidates].sort((a, b) => a.localeCompare(b));
+  const byKey = new Map();
+  let unreadableRecords = 0;
+  for (const directory of directories) {
+    const runState = await readOptionalJson(path.join(directory, "run.json"));
+    const run = runState.value;
+    if (runState.state !== "available" || !run || typeof run !== "object" || Array.isArray(run)) {
+      unreadableRecords++;
+      continue;
+    }
+    const rawRunId = typeof run.runId === "string" && run.runId.trim() ? run.runId.trim()
+      : typeof run.id === "string" && run.id.trim() ? run.id.trim() : null;
+    const sessionKey = sessionKeyFor(rawRunId, directory, sessionsRoot);
+    const active = activePaths.has(directory);
+    const summary = {
+      sessionKey,
+      runId: sanitizeForDisplay(rawRunId),
+      status: sanitizeForDisplay(run.status ?? "unknown"),
+      startedAt: timestampOf({ startedAt: run.startedAt }),
+      finishedAt: timestampOf({ startedAt: run.finishedAt }),
+      provider: sanitizeForDisplay(run.provider ?? null),
+      model: sanitizeForDisplay(run.model ?? null),
+      verifiedCandidateCount: Array.isArray(run.verifiedCandidates) ? run.verifiedCandidates.length : null,
+      eventsAvailable: await hasSavedEvents(directory),
+    };
+    const candidate = { ...summary, directory, active, orderPath: path.relative(sessionsRoot, directory) };
+    const previous = byKey.get(sessionKey);
+    if (!previous || (active && !previous.active)
+      || (active === previous.active && candidate.orderPath.localeCompare(previous.orderPath) < 0)) {
+      byKey.set(sessionKey, candidate);
+    }
+  }
+
+  const sessions = [...byKey.values()].sort((a, b) => {
+    const aTime = Date.parse(a.startedAt ?? "");
+    const bTime = Date.parse(b.startedAt ?? "");
+    const aHasTime = Number.isFinite(aTime);
+    const bHasTime = Number.isFinite(bTime);
+    if (aHasTime && bHasTime && aTime !== bTime) return bTime - aTime;
+    if (aHasTime !== bHasTime) return aHasTime ? -1 : 1;
+    return a.sessionKey.localeCompare(b.sessionKey);
+  });
+  const activeSessionKey = sessions.find(session => session.active)?.sessionKey ?? null;
+  const state = scanState === "unavailable" || scanState === "missing"
+    ? (sessions.length ? "partial" : scanState)
+    : scanError || scanTruncated || unreadableRecords ? "partial"
+      : sessions.length ? "available" : "empty";
+  return { state, truncated: scanTruncated, activeSessionKey, entries: sessions };
+}
+
+function publicSessionIndex(index) {
+  return {
+    state: index.state,
+    truncated: index.truncated,
+    activeSessionKey: index.activeSessionKey,
+    sessions: index.entries.map(({ directory, active, orderPath, ...session }) => session),
+  };
+}
+
+export async function loadSessions(config = {}) {
+  return publicSessionIndex(await discoverSessions(config));
+}
+
+function configForSession(config, session) {
+  return {
+    ...config,
+    runDirectory: session.directory,
+    journalFile: session.active ? config.journalFile : null,
+    manifestFile: session.active ? config.manifestFile : null,
+    accountingFile: session.active ? config.accountingFile : null,
+    sourceLabel: session.active ? config.sourceLabel : null,
+  };
+}
+
 function sendJson(response, status, body) {
   const payload = JSON.stringify(body);
   response.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(payload),
@@ -498,6 +697,7 @@ async function sendStatic(response, filename, contentType) {
 }
 
 export function createLocalMonitorServer(config) {
+  let sessionIndex = null;
   const server = createServer(async (request, response) => {
     const address = server.address();
     const port = address && typeof address === "object" ? address.port : null;
@@ -522,8 +722,25 @@ export function createLocalMonitorServer(config) {
     if (pathname === "/" || pathname === "/index.html") return sendStatic(response, "local-monitor.html", "text/html; charset=utf-8");
     if (pathname === "/local-monitor.css") return sendStatic(response, "local-monitor.css", "text/css; charset=utf-8");
     if (pathname === "/local-monitor.js") return sendStatic(response, "local-monitor.js", "text/javascript; charset=utf-8");
+    if (pathname === "/local-monitor-timeline.mjs") return sendStatic(response, "local-monitor-timeline.mjs", "text/javascript; charset=utf-8");
+    if (pathname === "/api/sessions") {
+      try {
+        sessionIndex = await discoverSessions(config);
+        return sendJson(response, 200, publicSessionIndex(sessionIndex));
+      } catch {
+        sessionIndex = null;
+        return sendJson(response, 500, { error: "Could not read the local session index." });
+      }
+    }
     if (pathname === "/api/snapshot") {
-      try { return sendJson(response, 200, await loadSnapshot(config)); }
+      try {
+        const sessionKey = new URL(request.url ?? "/", "http://127.0.0.1").searchParams.get("sessionKey");
+        if (sessionKey === null) return sendJson(response, 200, await loadSnapshot(config));
+        sessionIndex ??= await discoverSessions(config);
+        const session = sessionIndex.entries.find(entry => entry.sessionKey === sessionKey);
+        if (!session) return sendJson(response, 404, { error: "Saved session not found." });
+        return sendJson(response, 200, await loadSnapshot(configForSession(config, session)));
+      }
       catch { return sendJson(response, 500, { error: "Could not read the configured local run records." }); }
     }
     return sendJson(response, 404, { error: "Not found." });
@@ -532,9 +749,11 @@ export function createLocalMonitorServer(config) {
 }
 
 export function parseArgs(argv) {
-  const options = { mode: "replay", port: 4173, runDirectory: null, journalFile: null, manifestFile: null, accountingFile: null, sourceLabel: null };
+  const options = { mode: "replay", port: 4173, runDirectory: null, sessionsRoot: null,
+    journalFile: null, manifestFile: null, accountingFile: null, sourceLabel: null };
   const flags = new Map([["--mode", "mode"], ["--port", "port"], ["--run", "runDirectory"],
-    ["--journal", "journalFile"], ["--manifest", "manifestFile"], ["--accounting", "accountingFile"], ["--source-label", "sourceLabel"]]);
+    ["--sessions-root", "sessionsRoot"], ["--journal", "journalFile"], ["--manifest", "manifestFile"],
+    ["--accounting", "accountingFile"], ["--source-label", "sourceLabel"]]);
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index];
     const key = flags.get(flag);
@@ -544,7 +763,7 @@ export function parseArgs(argv) {
   if (!options.runDirectory || !["replay", "live-tail"].includes(options.mode)) throw new Error("Invalid local monitor arguments.");
   options.port = Number(options.port);
   if (!Number.isSafeInteger(options.port) || options.port < 1 || options.port > 65535) throw new Error("Invalid local monitor arguments.");
-  for (const key of ["runDirectory", "journalFile", "manifestFile", "accountingFile"]) {
+  for (const key of ["runDirectory", "sessionsRoot", "journalFile", "manifestFile", "accountingFile"]) {
     if (options[key]) options[key] = path.resolve(options[key]);
   }
   return options;
@@ -553,7 +772,7 @@ export function parseArgs(argv) {
 async function main() {
   let config;
   try { config = parseArgs(process.argv.slice(2)); }
-  catch { console.error("Usage: node scripts/local-monitor-server.mjs --run <run-dir> [--journal <file>] [--manifest <file>] [--accounting <file>] [--source-label <label>] [--mode replay|live-tail] [--port 4173]"); process.exitCode = 2; return; }
+  catch { console.error("Usage: node scripts/local-monitor-server.mjs --run <run-dir> [--sessions-root <reports-dir>] [--journal <file>] [--manifest <file>] [--accounting <file>] [--source-label <label>] [--mode replay|live-tail] [--port 4173]"); process.exitCode = 2; return; }
   const server = createLocalMonitorServer(config);
   server.listen(config.port, "127.0.0.1", () => {
     console.log(`Pi Swarm local monitor listening at http://127.0.0.1:${config.port}/ (${config.mode})`);

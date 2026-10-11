@@ -1,0 +1,224 @@
+const START_END_TYPES = new Map([
+  ["agent_start", ["agent", "agent_end"]],
+  ["turn_start", ["turn", "turn_end"]],
+  ["tool_execution_start", ["tool", "tool_execution_end"]],
+  ["tool_call_start", ["tool", "tool_call_end"]],
+  ["request_start", ["request", "request_end"]],
+]);
+const END_START_TYPES = new Map([...START_END_TYPES].map(([start, [kind, end]]) => [end, [kind, start]]));
+
+function validTime(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value !== "string" || !value.trim()) return null;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : null;
+}
+
+function normalizedType(event) {
+  return String(event?.type ?? "unknown").toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+function part(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+export function timelineLane(event) {
+  const treeId = part(event?.treeId);
+  const branchId = part(event?.branchId);
+  const revisionId = part(event?.revisionId);
+  const role = part(event?.role);
+  const agent = part(event?.agent);
+  const actor = role ?? agent ?? (branchId ? "branch" : treeId ? "tree" : "run");
+  const key = JSON.stringify([treeId, branchId, revisionId, actor, agent]);
+  const actorLabel = role && agent && role !== agent ? `${role} · ${agent}` : actor;
+  const scope = [treeId, branchId, revisionId].filter(Boolean).join(" / ");
+  const label = actor === "run" ? "Run events"
+    : actor === "tree" ? `Tree ${treeId ?? "ID unavailable"} events`
+      : actor === "branch" ? `Branch ${branchId ?? "ID unavailable"}${treeId ? ` · ${treeId}` : ""}${revisionId ? ` · revision ${revisionId}` : ""}`
+        : `${actorLabel}${scope ? ` · ${scope}` : " · run"}`;
+  return { key, label, treeId, branchId, revisionId, actor, agent };
+}
+
+function correlation(event) {
+  const details = event?.details ?? {};
+  const value = event?.toolCallId ?? details.toolCallId ?? details.httpAttemptId ?? details.attempt ?? details.number;
+  return value === null || value === undefined || value === "" ? null : String(value);
+}
+
+function recordKey(event, sourceIndex) {
+  return event?.eventKey ?? JSON.stringify([event?.stream ?? null, event?.at ?? null, event?.type ?? null,
+    event?.treeId ?? null, event?.branchId ?? null, event?.revisionId ?? null, sourceIndex]);
+}
+
+function niceInterval(raw) {
+  if (!(raw > 0)) return 1;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const scaled = raw / power;
+  return (scaled <= 1 ? 1 : scaled <= 2 ? 2 : scaled <= 5 ? 5 : 10) * power;
+}
+
+function makeTicks(minMs, maxMs, width) {
+  if (minMs === null || maxMs === null) return [];
+  if (minMs === maxMs) return [{ atMs: minMs, xPx: width / 2 }];
+  if (width < 280) return [{ atMs: minMs, xPx: 0 }, { atMs: maxMs, xPx: width }];
+  const spanMs = maxMs - minMs;
+  const stepMs = niceInterval(spanMs / Math.max(2, Math.floor(width / 150)));
+  const ticks = [];
+  for (let atMs = Math.ceil(minMs / stepMs) * stepMs; atMs <= maxMs; atMs += stepMs) {
+    ticks.push({ atMs, xPx: ((atMs - minMs) / spanMs) * width });
+    if (ticks.length >= 40) break;
+  }
+  if (!ticks.length || ticks[0].atMs > minMs) ticks.unshift({ atMs: minMs, xPx: 0 });
+  if (ticks.at(-1).atMs < maxMs) ticks.push({ atMs: maxMs, xPx: width });
+  return ticks;
+}
+
+export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth = 980, maxWidth = 12000 } = {}) {
+  const decorated = (Array.isArray(events) ? events : []).map((event, sourceIndex) => {
+    const lane = timelineLane(event);
+    return { event, sourceIndex, key: recordKey(event, sourceIndex), lane, atMs: validTime(event?.at) };
+  });
+  const timed = decorated.filter(item => item.atMs !== null)
+    .sort((a, b) => a.atMs - b.atMs || a.sourceIndex - b.sourceIndex);
+  const untimed = decorated.filter(item => item.atMs === null).sort((a, b) => a.sourceIndex - b.sourceIndex);
+
+  const lanesByKey = new Map();
+  const laneFor = (lane) => {
+    if (!lanesByKey.has(lane.key)) lanesByKey.set(lane.key, { ...lane, events: [], untimedEvents: [], maxSlots: 0 });
+    return lanesByKey.get(lane.key);
+  };
+  const slots = new Map();
+  for (const item of timed) {
+    const lane = laneFor(item.lane);
+    const collisionKey = `${item.lane.key}\u0000${item.atMs}`;
+    const slot = slots.get(collisionKey) ?? 0;
+    slots.set(collisionKey, slot + 1);
+    lane.maxSlots = Math.max(lane.maxSlots, slot + 1);
+    lane.events.push({ ...item, xPx: null, slot, endPending: false, unmatchedEnd: false });
+  }
+  for (const item of untimed) laneFor(item.lane).untimedEvents.push(item);
+
+  const spans = [];
+  const pending = [];
+  const unmatchedEnds = [];
+  const incompleteIntervals = [];
+  const stacks = new Map();
+  const explicitlySpanned = new Set();
+  for (const item of [...timed, ...untimed]) {
+    const explicitStartMs = validTime(item.event?.details?.startedAt);
+    const explicitEndMs = validTime(item.event?.details?.finishedAt);
+    if (explicitStartMs !== null && explicitEndMs !== null && explicitEndMs >= explicitStartMs) {
+      spans.push({
+        laneKey: item.lane.key, laneLabel: item.lane.label, kind: "recorded", event: item.event,
+        eventKey: item.key, startMs: explicitStartMs, endMs: explicitEndMs, durationMs: explicitEndMs - explicitStartMs,
+      });
+      explicitlySpanned.add(item.key);
+    } else if (explicitStartMs !== null && explicitEndMs === null) {
+      incompleteIntervals.push({ ...item, kind: "recorded", startMs: explicitStartMs });
+    }
+
+    if (item.atMs === null) continue;
+
+    const type = normalizedType(item.event);
+    const startInfo = START_END_TYPES.get(type);
+    const endInfo = END_START_TYPES.get(type);
+    if (startInfo) {
+      const [kind, endType] = startInfo;
+      const stackKey = `${item.lane.key}\u0000${kind}\u0000${endType}`;
+      if (!stacks.has(stackKey)) stacks.set(stackKey, []);
+      if (!explicitlySpanned.has(item.key)) stacks.get(stackKey).push({ ...item, kind, endType });
+    } else if (endInfo) {
+      const [kind, startType] = endInfo;
+      const stackKey = `${item.lane.key}\u0000${kind}\u0000${type}`;
+      const stack = stacks.get(stackKey) ?? [];
+      const endCorrelation = correlation(item.event);
+      let matchIndex = -1;
+      const exactMatches = endCorrelation === null ? [] : stack.flatMap((start, index) =>
+        correlation(start.event) === endCorrelation ? [index] : []);
+      if (exactMatches.length === 1) matchIndex = exactMatches[0];
+      else if (exactMatches.length === 0 && stack.length === 1
+        && (endCorrelation === null || correlation(stack[0].event) === null)) matchIndex = 0;
+      if (matchIndex < 0) unmatchedEnds.push({ ...item, kind, startType });
+      else {
+        const [start] = stack.splice(matchIndex, 1);
+        spans.push({
+          laneKey: item.lane.key, laneLabel: item.lane.label, kind, event: start.event,
+          eventKey: start.key, endEvent: item.event, endEventKey: item.key,
+          startMs: start.atMs, endMs: item.atMs, durationMs: item.atMs - start.atMs,
+        });
+      }
+    }
+  }
+  for (const stack of stacks.values()) {
+    for (const start of stack) pending.push(start);
+  }
+  const completedKeys = new Set(spans.map(span => span.eventKey));
+  const pendingKeys = new Set(pending.map(item => item.key));
+  for (const item of incompleteIntervals) {
+    if (!completedKeys.has(item.key) && !pendingKeys.has(item.key)) {
+      pending.push(item);
+      pendingKeys.add(item.key);
+    }
+  }
+  pending.sort((a, b) => a.sourceIndex - b.sourceIndex);
+
+  const rangeValues = timed.map(item => item.atMs);
+  for (const span of spans) rangeValues.push(span.startMs, span.endMs);
+  const minMs = rangeValues.length ? Math.min(...rangeValues) : null;
+  const maxMs = rangeValues.length ? Math.max(...rangeValues) : null;
+  const spanMs = minMs === null || maxMs === null ? 0 : maxMs - minMs;
+  const safeZoom = Number.isFinite(zoom) ? Math.max(0.001, Math.min(4, zoom)) : 1;
+  const baseWidth = Math.min(maxWidth, Math.max(minWidth, (spanMs / 3_600_000) * 600));
+  const width = Math.max(48, Math.min(maxWidth, Number.isFinite(fitWidth) && fitWidth > 0 ? fitWidth : baseWidth * safeZoom));
+  const inset = 12;
+  const xFor = atMs => spanMs === 0 ? width / 2 : inset + ((atMs - minMs) / spanMs) * (width - inset * 2);
+
+  const unmatchedEndKeys = new Set(unmatchedEnds.map(item => item.key));
+  for (const lane of lanesByKey.values()) {
+    for (const item of lane.events) {
+      item.xPx = xFor(item.atMs);
+      item.endPending = pendingKeys.has(item.key);
+      item.unmatchedEnd = unmatchedEndKeys.has(item.key);
+    }
+    for (const item of lane.untimedEvents) item.endPending = pendingKeys.has(item.key);
+    lane.heightPx = Math.max(54, 26 + lane.maxSlots * 19);
+  }
+  const positionedSpans = spans.map(span => ({
+    ...span,
+    startXPx: xFor(span.startMs),
+    endXPx: xFor(span.endMs),
+    widthPx: xFor(span.endMs) - xFor(span.startMs),
+  }));
+  const lanes = [...lanesByKey.values()];
+  return {
+    lanes,
+    timedEvents: timed.map(item => ({ ...item, xPx: xFor(item.atMs), endPending: pendingKeys.has(item.key), unmatchedEnd: unmatchedEndKeys.has(item.key) })),
+    untimedEvents: untimed.map(item => ({ ...item, endPending: pendingKeys.has(item.key) })),
+    spans: positionedSpans,
+    pending,
+    unmatchedEnds,
+    minMs,
+    maxMs,
+    spanMs,
+    widthPx: width,
+    baseWidthPx: baseWidth,
+    ticks: makeTicks(minMs, maxMs, width).map(tick => ({ ...tick, xPx: xFor(tick.atMs) })),
+  };
+}
+
+export function formatTimelineTick(atMs, spanMs) {
+  const date = new Date(atMs);
+  let options;
+  if (spanMs < 3_600_000) options = { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC" };
+  else if (spanMs < 86_400_000) options = { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" };
+  else options = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" };
+  return new Intl.DateTimeFormat(undefined, options).format(date);
+}
+
+export function formatTimelineDuration(durationMs) {
+  if (!Number.isFinite(durationMs) || durationMs < 0) return "Duration unknown";
+  if (durationMs < 1000) return `${Math.round(durationMs)} ms`;
+  if (durationMs < 60_000) return `${(durationMs / 1000).toFixed(durationMs < 10_000 ? 2 : 1)} s`;
+  if (durationMs < 3_600_000) return `${(durationMs / 60_000).toFixed(1)} min`;
+  return `${(durationMs / 3_600_000).toFixed(1)} hr`;
+}

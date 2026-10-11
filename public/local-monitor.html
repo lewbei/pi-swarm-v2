@@ -7,7 +7,7 @@
     <link rel="icon" href="data:,">
     <title>Pi Swarm · Local monitor</title>
     <link rel="stylesheet" href="/local-monitor.css">
-    <script defer src="/local-monitor.js"></script>
+    <script type="module" src="/local-monitor.js"></script>
   </head>
   <body>
     <div class="monitor-shell">
@@ -18,7 +18,7 @@
         </div>
         <div class="topbar-actions">
           <span class="privacy-pill"><span class="lock-dot"></span> Read only · 127.0.0.1</span>
-          <button id="refresh" class="quiet-button" type="button">Refresh snapshot</button>
+          <button id="refresh" class="quiet-button" type="button" aria-label="Refresh sessions and snapshot">Refresh</button>
         </div>
       </header>
 
@@ -49,13 +49,23 @@
           </div>
         </section>
 
-        <section class="monitor-grid" aria-label="Run overview and event inspection">
-          <aside class="panel context-panel" aria-labelledby="context-title">
+        <section class="monitor-grid" aria-label="Saved sessions and run inspection">
+          <aside class="panel session-panel" aria-labelledby="sessions-title">
             <div class="panel-heading">
-              <div><p class="eyebrow">EXECUTION</p><h3 id="context-title">Branches &amp; roles</h3></div>
-              <span id="role-count" class="count-pill">—</span>
+              <div><p class="eyebrow">LOCAL HISTORY</p><h3 id="sessions-title">Sessions</h3></div>
+              <span id="session-count" class="count-pill">Loading</span>
             </div>
-            <div class="context-scroll">
+            <label class="session-search-label" for="session-search">Find a saved run</label>
+            <input id="session-search" class="session-search" type="search" placeholder="Run ID, provider, status" autocomplete="off">
+            <p id="sessions-status" class="sessions-status" role="status">Loading persisted sessions…</p>
+            <div id="sessions" class="session-list" role="list" aria-label="Persisted sessions"></div>
+            <details class="run-context">
+              <summary>Selected run context</summary>
+              <div class="context-scroll">
+                <div class="panel-heading context-heading">
+                  <div><p class="eyebrow">EXECUTION</p><h3 id="context-title">Branches &amp; roles</h3></div>
+                  <span id="role-count" class="count-pill">—</span>
+                </div>
               <div id="arms" class="arm-list" aria-label="Run arms"></div>
               <div class="section-divider"></div>
               <div class="panel-subhead"><h4>Role coverage</h4></div>
@@ -66,37 +76,82 @@
               <div class="section-divider"></div>
               <div class="panel-subhead"><h4>Recorded attempts</h4><span id="attempt-count" class="muted">—</span></div>
               <div id="attempts" class="attempt-list"></div>
-            </div>
+              </div>
+            </details>
           </aside>
 
-          <section class="panel timeline-panel" aria-labelledby="timeline-title">
-            <div class="panel-heading timeline-heading">
-              <div><p class="eyebrow">DURABLE RECORD</p><h3 id="timeline-title">Event timeline</h3></div>
-              <div class="timeline-controls">
-                <label class="filter-label" for="event-filter">Filter</label>
-                <select id="event-filter" aria-label="Filter timeline events">
-                  <option value="all">All</option>
-                  <option value="errors">Errors</option>
-                  <option value="tools">Tools</option>
-                  <option value="messages">Messages</option>
-                  <option value="transport">Transport</option>
-                </select>
-                <span id="event-count" class="count-pill">—</span>
-              </div>
+          <section class="workspace-panel" aria-label="Run inspection views">
+            <div class="workspace-tabs" role="tablist" aria-label="Run inspection view">
+              <button id="timeline-tab" class="workspace-tab" type="button" role="tab" aria-selected="true" aria-controls="timeline-view">Timeline</button>
+              <button id="conversations-tab" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="conversations-view">Conversations</button>
             </div>
-            <div id="message-notice" class="message-notice" role="status" hidden></div>
-            <div id="timeline" class="timeline-list" role="list" aria-label="Saved run events"></div>
-            <div id="empty-state" class="empty-state" hidden>No saved events match this filter.</div>
-          </section>
+            <section id="timeline-view" class="inspection-view timeline-layout" role="tabpanel" aria-labelledby="timeline-tab">
+              <section class="panel timeline-panel" aria-labelledby="timeline-title">
+                <div class="panel-heading timeline-heading">
+                  <div><p class="eyebrow">DURABLE RECORD</p><h3 id="timeline-title">Event timeline</h3></div>
+                  <div class="timeline-controls">
+                    <label class="filter-label" for="event-filter">Filter</label>
+                    <select id="event-filter" aria-label="Filter timeline events">
+                      <option value="all">All</option>
+                      <option value="errors">Errors</option>
+                      <option value="tools">Tools</option>
+                      <option value="messages">Messages</option>
+                      <option value="transport">Transport</option>
+                    </select>
+                    <span id="event-count" class="count-pill">—</span>
+                    <button id="jump-latest" class="quiet-button jump-button" type="button" aria-label="Jump to latest event">Latest</button>
+                    <button id="fit-run" class="quiet-button jump-button" type="button" aria-label="Fit full run in timeline">Fit run</button>
+                    <button id="zoom-out" class="quiet-button zoom-button" type="button" aria-label="Zoom timeline out">−</button>
+                    <span id="zoom-level" class="zoom-level" aria-live="polite">100%</span>
+                    <button id="zoom-in" class="quiet-button zoom-button" type="button" aria-label="Zoom timeline in">+</button>
+                  </div>
+                </div>
+                <p class="timeline-note">Horizontal position uses saved event time (UTC). Bars require recorded start and end times; untimed events stay unpositioned.</p>
+                <div id="message-notice" class="message-notice" role="status" hidden></div>
+                <div id="timeline" class="timeline-scroll" role="region" tabindex="0" aria-label="Scrollable horizontal event timeline">
+                  <div id="timeline-canvas" class="timeline-canvas">
+                    <div class="timeline-axis-row">
+                      <div class="timeline-lane-label timeline-lane-heading">Agent / branch</div>
+                      <div id="timeline-axis" class="timeline-axis" aria-label="Event time axis"></div>
+                    </div>
+                    <div id="timeline-lanes" class="timeline-lanes"></div>
+                    <div id="timeline-untimed" class="timeline-untimed"></div>
+                  </div>
+                </div>
+                <div id="empty-state" class="empty-state" hidden>No saved events match this filter.</div>
+              </section>
 
-          <section class="panel detail-panel" aria-labelledby="detail-panel-title" aria-live="polite">
-            <div class="panel-heading detail-heading">
-              <div><p class="eyebrow">SELECTED RECORD</p><h3 id="detail-panel-title">Event details</h3></div>
-              <span id="detail-position" class="count-pill">No selection</span>
-            </div>
-            <div id="selected-event" class="selected-event">
-              <p class="empty-state">Select a saved event to inspect its recorded fields.</p>
-            </div>
+              <section class="panel detail-panel" aria-labelledby="detail-panel-title" aria-live="polite">
+                <div class="panel-heading detail-heading">
+                  <div><p class="eyebrow">SELECTED RECORD</p><h3 id="detail-panel-title">Event details</h3></div>
+                  <span id="detail-position" class="count-pill">No selection</span>
+                </div>
+                <div id="selected-event" class="selected-event">
+                  <p class="empty-state">Select a saved event to inspect its recorded fields.</p>
+                </div>
+              </section>
+            </section>
+
+            <section id="conversations-view" class="inspection-view conversation-layout" role="tabpanel" aria-labelledby="conversations-tab" hidden>
+              <section class="panel conversation-tree-panel" aria-labelledby="conversation-tree-title">
+                <div class="panel-heading">
+                  <div><p class="eyebrow">RUN LINEAGE</p><h3 id="conversation-tree-title">Branches &amp; agents</h3></div>
+                  <span id="conversation-count" class="count-pill">—</span>
+                </div>
+                <p class="timeline-note">Select a recorded role attempt. IDs and parent links come from the saved run.</p>
+                <div id="conversation-tree" class="conversation-tree" role="tree" aria-label="Saved branch and agent attempts"></div>
+                <div id="conversation-tree-empty" class="empty-state" hidden>No branch or agent attempts are recorded for this run.</div>
+              </section>
+              <section class="panel conversation-history-panel" aria-labelledby="conversation-history-title" aria-live="polite">
+                <div class="panel-heading detail-heading">
+                  <div><p class="eyebrow">RECORDED MESSAGES</p><h3 id="conversation-history-title">Conversation</h3></div>
+                  <span id="conversation-position" class="count-pill">No selection</span>
+                </div>
+                <div id="conversation-history" class="conversation-history">
+                  <p class="empty-state">Select a branch and agent attempt to inspect its saved conversation.</p>
+                </div>
+              </section>
+            </section>
           </section>
         </section>
 

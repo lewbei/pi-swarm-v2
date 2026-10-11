@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildTimelineModel, timelineLane } from "../public/local-monitor-timeline.mjs";
 import {
   buildSnapshot,
   createLocalMonitorServer,
   deriveStreamState,
   loadSnapshot,
+  loadSessions,
   parseArgs,
   readBoundedJsonl,
   readOptionalJson,
@@ -188,6 +190,265 @@ test("freshness keeps replay historical and distinguishes recent, stale, and unk
   assert.equal(deriveStreamState("live-tail", null, now).freshness, "unknown");
 });
 
+test("timeline sorts by saved event time, breaks ties by source order, and removes exact reconnect duplicates", () => {
+  const shared = { eventId: "event-shared", at: "2026-10-10T07:00:02.000Z", arrivalAt: "2026-10-10T07:00:04.000Z",
+    type: "tool_execution_end", toolName: "read", branchId: "B", result: { ok: true } };
+  const snapshot = buildSnapshot({ run: { runId: "run-ordering", status: "RUNNING" }, mode: "replay",
+    events: [
+      { at: "2026-10-10T07:00:03.000Z", type: "late" },
+      { at: "2026-10-10T07:00:01.000Z", type: "tie_first" },
+      { at: "2026-10-10T07:00:02.000Z", type: "middle" },
+      { at: "2026-10-10T07:00:01.000Z", type: "tie_second" },
+      shared,
+      structuredClone(shared),
+    ],
+    journal: [structuredClone(shared), { at: "2026-10-10T07:00:01.000Z", type: "journal_tie" }],
+    nowMs: Date.parse("2026-10-10T07:01:00.000Z") });
+
+  assert.deepEqual(snapshot.events.map(event => event.type), [
+    "tie_first", "tie_second", "journal_tie", "middle", "tool_execution_end", "late",
+  ]);
+  assert.equal(new Set(snapshot.events.map(event => event.eventKey)).size, snapshot.events.length);
+  const sharedEvent = snapshot.events.find(event => event.type === "tool_execution_end");
+  assert.equal(sharedEvent.at, "2026-10-10T07:00:02.000Z");
+  assert.equal(sharedEvent.arrivalAt, "2026-10-10T07:00:04.000Z");
+  assert.equal(sharedEvent.stream, "run-events");
+  assert.equal(sharedEvent.arrivalSequence, 5);
+  assert.equal(snapshot.log.combinedCount, 6);
+
+  const genericIds = buildSnapshot({ run: { runId: "run-generic-id" }, mode: "replay", events: [
+    { id: "record-1", at: "2026-10-10T07:00:01Z", type: "worker_update", status: "RUNNING" },
+    { id: "record-1", at: "2026-10-10T07:00:02Z", type: "worker_update", status: "COMPLETED" },
+  ] });
+  assert.equal(genericIds.events.length, 2, "a generic record id must not erase distinct saved events");
+});
+
+test("horizontal timeline lanes use stable tree, branch, revision, and agent identity", () => {
+  const planner = timelineLane({ treeId: "T1", role: "planner" });
+  const workerA = timelineLane({ treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" });
+  const verifierA = timelineLane({ treeId: "T1", branchId: "A", revisionId: "A1", role: "verifier" });
+  const workerB = timelineLane({ treeId: "T1", branchId: "B", revisionId: "B1", role: "worker" });
+  const branchA1 = timelineLane({ treeId: "T1", branchId: "A", revisionId: "A1" });
+  const branchA2 = timelineLane({ treeId: "T1", branchId: "A", revisionId: "A2" });
+  assert.notEqual(planner.key, workerA.key);
+  assert.notEqual(workerA.key, verifierA.key);
+  assert.notEqual(workerA.key, workerB.key);
+  assert.notEqual(branchA1.key, branchA2.key);
+  assert.notEqual(branchA1.label, branchA2.label);
+  assert.match(branchA1.label, /revision A1/);
+  assert.equal(workerA.label, "worker · T1 / A / A1");
+  const model = buildTimelineModel([
+    { at: "2026-10-10T07:00:00Z", type: "agent_start", treeId: "T1", role: "planner" },
+    { at: "2026-10-10T07:00:01Z", type: "agent_start", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" },
+    { at: "2026-10-10T07:00:02Z", type: "agent_start", treeId: "T1", branchId: "A", revisionId: "A1", role: "verifier" },
+    { at: "2026-10-10T07:00:03Z", type: "agent_start", treeId: "T1", branchId: "B", revisionId: "B1", role: "worker" },
+  ]);
+  assert.deepEqual(model.lanes.map(lane => lane.label), ["planner · T1", "worker · T1 / A / A1", "verifier · T1 / A / A1", "worker · T1 / B / B1"]);
+});
+
+test("horizontal timeline positions event markers from saved timestamps", () => {
+  const model = buildTimelineModel([
+    { eventKey: "first", at: "2026-10-10T07:00:00Z", type: "run_start" },
+    { eventKey: "last", at: "2026-10-10T07:00:30Z", type: "run_end" },
+  ]);
+  assert.equal(model.timedEvents[0].xPx, 12);
+  assert.equal(model.timedEvents[1].xPx, model.widthPx - 12);
+  assert.equal(model.ticks.length >= 2, true);
+});
+
+test("horizontal timeline separates named agents that share a role and branch", () => {
+  const model = buildTimelineModel([
+    { eventKey: "worker-one-start", at: "2026-10-10T07:00:00Z", type: "agent_start", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker", agent: "worker-1" },
+    { eventKey: "worker-two-end", at: "2026-10-10T07:00:01Z", type: "agent_end", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker", agent: "worker-2" },
+  ]);
+  assert.equal(model.lanes.length, 2);
+  assert.notEqual(model.lanes[0].key, model.lanes[1].key);
+  assert.match(model.lanes[0].label, /worker-1/);
+  assert.match(model.lanes[1].label, /worker-2/);
+  assert.equal(model.spans.length, 0, "an end from another agent must not complete a start");
+});
+
+test("recorded intervals remain visible without an event timestamp and incomplete ends stay unknown", () => {
+  const model = buildTimelineModel([
+    { eventKey: "untimed-interval", type: "request_attempt", details: { startedAt: "2026-10-10T07:00:00Z", finishedAt: "2026-10-10T07:00:02Z" } },
+    { eventKey: "untimed-pending", type: "request_attempt", details: { startedAt: "2026-10-10T07:00:03Z" } },
+    { eventKey: "timed-pending", at: "2026-10-10T07:00:05Z", type: "request_attempt", details: { startedAt: "2026-10-10T07:00:04Z" } },
+  ]);
+  assert.deepEqual(model.spans.map(span => [span.eventKey, span.durationMs]), [["untimed-interval", 2000]]);
+  assert.deepEqual(model.pending.map(item => item.key), ["untimed-pending", "timed-pending"]);
+  assert.equal(model.untimedEvents.find(item => item.key === "untimed-pending").endPending, true);
+  assert.equal(model.timedEvents.find(item => item.key === "timed-pending").endPending, true);
+  assert.equal(model.untimedEvents.every(item => item.atMs === null), true, "recorded interval endpoints must not invent an event timestamp");
+});
+
+test("Fit run uses the available track width and retains inset endpoints", () => {
+  const events = [
+    { at: "2026-10-10T07:00:00Z", type: "run_start" },
+    { at: "2026-10-10T12:00:00Z", type: "run_end" },
+  ];
+  const desktop = buildTimelineModel(events, { fitWidth: 480 });
+  const mobile = buildTimelineModel(events, { fitWidth: 120 });
+  assert.equal(desktop.widthPx, 480);
+  assert.equal(mobile.widthPx, 120);
+  assert.equal(mobile.ticks.length, 2, "a narrow overview must not crowd the axis with intermediate labels");
+  for (const model of [desktop, mobile]) {
+    assert.equal(model.timedEvents[0].xPx > 0, true);
+    assert.equal(model.timedEvents.at(-1).xPx < model.widthPx, true);
+  }
+});
+
+test("duration pairing prefers exact IDs and leaves ambiguous starts unresolved", () => {
+  const start = (key, second, toolCallId) => ({ eventKey: key, at: `2026-10-10T07:00:0${second}Z`, type: "tool_execution_start", toolCallId });
+  const end = toolCallId => ({ eventKey: "end", at: "2026-10-10T07:00:02Z", type: "tool_execution_end", toolCallId });
+  const exact = buildTimelineModel([start("A", 0, "A"), start("B", 1), end("A")]);
+  assert.deepEqual(exact.spans.map(span => [span.eventKey, span.durationMs]), [["A", 2000]]);
+  assert.deepEqual(exact.pending.map(item => item.key), ["B"]);
+  for (const events of [
+    [start("A", 0), start("B", 1), end()],
+    [start("A", 0), start("B", 1), end("A")],
+    [start("A", 0, "A"), start("B", 1, "A"), end("A")],
+  ]) {
+    const ambiguous = buildTimelineModel(events);
+    assert.equal(ambiguous.spans.length, 0);
+    assert.equal(ambiguous.pending.length, 2);
+    assert.equal(ambiguous.unmatchedEnds.length, 1);
+  }
+  assert.equal(buildTimelineModel([start("only", 0), end("A")]).spans[0].eventKey, "only");
+});
+
+test("zooming out from Fit shrinks long-run desktop and mobile tracks", () => {
+  const events = [{ at: "2026-10-10T07:00:00Z", type: "run_start" }, { at: "2026-10-11T07:00:00Z", type: "run_end" }];
+  for (const fitWidth of [487, 119]) {
+    const fitted = buildTimelineModel(events, { fitWidth });
+    const zoomed = buildTimelineModel(events, { zoom: (fitted.widthPx / fitted.baseWidthPx) * 0.8 });
+    assert.equal(Math.abs(zoomed.widthPx - fitWidth * 0.8) < 0.001, true);
+    assert.equal(zoomed.widthPx < fitted.widthPx, true);
+  }
+});
+
+test("identical saved records without event IDs keep their separate source occurrences", () => {
+  const row = { at: "2026-10-10T07:00:01Z", type: "tool_execution_start", role: "worker", toolName: "read" };
+  const snapshot = buildSnapshot({ run: { runId: "run-repeated-records" }, events: [row, structuredClone(row)], journal: [structuredClone(row)] });
+  assert.equal(snapshot.events.length, 3);
+  assert.equal(new Set(snapshot.events.map(event => event.eventKey)).size, 3);
+  assert.deepEqual(snapshot.events.map(event => [event.stream, event.arrivalSequence]), [["run-events", 1], ["run-events", 2], ["attempt-journal", 1]]);
+});
+
+test("duration bars require recorded paired or explicit start and end timestamps", () => {
+  const model = buildTimelineModel([
+    { eventKey: "agent-start", at: "2026-10-10T07:00:00Z", type: "agent_start", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" },
+    { eventKey: "agent-end", at: "2026-10-10T07:00:02Z", type: "agent_end", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" },
+    { eventKey: "explicit-span", at: "2026-10-10T07:00:08Z", type: "request_attempt", role: "planner", details: {
+      startedAt: "2026-10-10T07:00:03Z", finishedAt: "2026-10-10T07:00:08Z",
+    } },
+    { eventKey: "point-only", at: "2026-10-10T07:00:09Z", type: "exploration_action", treeId: "T1" },
+  ]);
+  assert.deepEqual(model.spans.map(span => [span.kind, span.durationMs]), [["agent", 2000], ["recorded", 5000]]);
+  assert.deepEqual(model.pending, []);
+  const pending = buildTimelineModel([
+    { eventKey: "started", at: "2026-10-10T07:00:00Z", type: "turn_start", role: "worker" },
+  ]);
+  assert.equal(pending.spans.length, 0);
+  assert.deepEqual(pending.pending.map(item => item.key), ["started"]);
+  assert.equal(pending.timedEvents[0].endPending, true);
+});
+
+test("horizontal timeline keeps missing timestamps unpositioned and same-time order stable", () => {
+  const model = buildTimelineModel([
+    { eventKey: "second-source", at: "2026-10-10T07:00:02Z", type: "second-source" },
+    { eventKey: "tie-first", at: "2026-10-10T07:00:01Z", type: "tie-first" },
+    { eventKey: "tie-second", at: "2026-10-10T07:00:01Z", type: "tie-second" },
+    { eventKey: "unknown-first", at: null, type: "unknown-first" },
+    { eventKey: "unknown-second", type: "unknown-second" },
+  ]);
+  assert.deepEqual(model.timedEvents.map(item => item.event.type), ["tie-first", "tie-second", "second-source"]);
+  assert.deepEqual(model.untimedEvents.map(item => item.event.type), ["unknown-first", "unknown-second"]);
+  assert.equal(model.untimedEvents.every(item => item.atMs === null), true);
+  assert.equal(model.spans.length, 0);
+});
+
+test("session index lists persisted run records, prefers the configured run for duplicate IDs, and hides local paths", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-monitor-sessions-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const active = path.join(root, "active");
+  const duplicate = path.join(root, "duplicate");
+  const newest = path.join(root, "newest");
+  const legacy = path.join(root, "legacy");
+  for (const directory of [active, duplicate, newest, legacy]) await mkdir(directory, { recursive: true });
+  const writeRun = (directory, run) => writeFile(path.join(directory, "run.json"), JSON.stringify(run));
+  await writeRun(active, { runId: "run-a", status: "FAILED", startedAt: "2026-10-10T07:00:00Z", provider: "mock" });
+  await writeRun(duplicate, { runId: "run-a", status: "DUPLICATE", startedAt: "2026-10-10T07:00:00Z" });
+  await writeRun(newest, { runId: "run-b", status: "VERIFIED_CANDIDATE", startedAt: "2026-10-10T08:00:00Z", provider: "mock" });
+  await writeRun(legacy, { status: "FAILED", startedAt: "2026-10-10T06:00:00Z" });
+  await writeFile(path.join(active, "events.jsonl"), `${JSON.stringify({ at: "2026-10-10T07:00:01Z", type: "run_start" })}\n`);
+
+  const index = await loadSessions({ sessionsRoot: root, runDirectory: active });
+  assert.equal(index.state, "available");
+  assert.equal(index.sessions.length, 3);
+  assert.equal(index.activeSessionKey, index.sessions.find(session => session.runId === "run-a").sessionKey);
+  assert.equal(index.sessions[0].runId, "run-b");
+  assert.equal(index.sessions.find(session => session.runId === "run-a").status, "FAILED");
+  assert.equal(index.sessions.find(session => session.runId === "run-a").eventsAvailable, true);
+  const idless = index.sessions.find(session => session.runId === null);
+  assert.match(idless.sessionKey, /^session-[a-f0-9]{24}$/);
+  assert.equal(JSON.stringify(index).includes(root), false);
+  const again = await loadSessions({ sessionsRoot: root, runDirectory: active });
+  assert.equal(again.sessions.find(session => session.runId === null).sessionKey, idless.sessionKey);
+});
+
+test("session index reports empty and missing directories without fabricating records", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-monitor-empty-sessions-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  assert.deepEqual(await loadSessions({ sessionsRoot: path.join(root, "missing") }), {
+    state: "missing", truncated: false, activeSessionKey: null, sessions: [],
+  });
+  assert.deepEqual(await loadSessions({ sessionsRoot: root }), {
+    state: "empty", truncated: false, activeSessionKey: null, sessions: [],
+  });
+});
+
+test("session API switches among saved runs, refreshes its index, and rejects unknown session keys", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-monitor-session-api-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const active = path.join(root, "active");
+  const other = path.join(root, "other");
+  await mkdir(active, { recursive: true });
+  await mkdir(other, { recursive: true });
+  await writeFile(path.join(active, "run.json"), JSON.stringify({ runId: "run-active", status: "RUNNING", startedAt: "2026-10-10T07:00:00Z" }));
+  await writeFile(path.join(active, "events.jsonl"), `${JSON.stringify({ at: "2026-10-10T07:00:01Z", type: "active_event" })}\n`);
+  await writeFile(path.join(other, "run.json"), JSON.stringify({ runId: "run-other", status: "FAILED", startedAt: "2026-10-10T06:00:00Z" }));
+  await writeFile(path.join(other, "events.jsonl"), `${JSON.stringify({ at: "2026-10-10T06:00:01Z", type: "other_event" })}\n`);
+  const server = createLocalMonitorServer({ runDirectory: active, sessionsRoot: root, mode: "replay" });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const port = server.address().port;
+  const indexResponse = await fetch(`http://127.0.0.1:${port}/api/sessions`);
+  assert.equal(indexResponse.status, 200);
+  const index = await indexResponse.json();
+  assert.equal(index.sessions.length, 2);
+  assert.equal(index.activeSessionKey, index.sessions.find(session => session.runId === "run-active").sessionKey);
+  assert.equal(JSON.stringify(index).includes(root), false);
+
+  const otherKey = index.sessions.find(session => session.runId === "run-other").sessionKey;
+  const selected = await fetch(`http://127.0.0.1:${port}/api/snapshot?sessionKey=${encodeURIComponent(otherKey)}`);
+  assert.equal(selected.status, 200);
+  const snapshot = await selected.json();
+  assert.equal(snapshot.run.id, "run-other");
+  assert.equal(snapshot.events[0].type, "other_event");
+  assert.equal(JSON.stringify(snapshot).includes(root), false);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/snapshot?sessionKey=unknown`)).status, 404);
+
+  const added = path.join(root, "added");
+  await mkdir(added, { recursive: true });
+  await writeFile(path.join(added, "run.json"), JSON.stringify({ runId: "run-added", status: "FAILED", startedAt: "2026-10-10T05:00:00Z" }));
+  const refreshed = await (await fetch(`http://127.0.0.1:${port}/api/sessions`)).json();
+  assert.equal(refreshed.sessions.length, 3);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/snapshot`, { method: "POST" })).status, 405);
+});
+
 test("missing cancellation fields stay unknown while an explicit event is observed", () => {
   const missing = buildSnapshot({ run: { status: "RUNNING" }, mode: "replay", nowMs: Date.parse("2026-10-10T07:00:00Z") });
   assert.equal(missing.run.cancellation.observed, null);
@@ -210,6 +471,10 @@ test("synthetic offline snapshot exposes roles, messages, tool outcomes, checker
   assert.equal(snapshot.run.roles.includes("planner"), true);
   assert.equal(snapshot.run.trees[0].branches[0].revisions[0].verifierStatus, "NOT_RUN");
   assert.equal(snapshot.attempts[0].prompt.state, "recorded");
+  assert.deepEqual(snapshot.attempts[0].prompt.messages.map(message => message.role), ["system", "user"],
+    "saved messages keep their recorded role order");
+  assert.equal(Object.hasOwn(snapshot.attempts[0].toolExecutions[0], "arguments"), true);
+  assert.equal(Object.hasOwn(snapshot.attempts[0].toolExecutions[0], "result"), true);
   assert.equal(snapshot.attempts[1].role, "policy_proposal");
   assert.equal(snapshot.attempts[1].scope, "P1");
   assert.equal(snapshot.attempts[2].role, "planner");
@@ -230,6 +495,24 @@ test("synthetic offline snapshot exposes roles, messages, tool outcomes, checker
     assert.equal(serialized.includes(secret), false, `snapshot leaked ${secret}`);
   }
   assert.equal(serialized.includes("/tmp/synthetic/workspace"), false);
+});
+
+test("branch projection preserves recorded parent revision lineage", async () => {
+  const fixture = await readFixture();
+  const run = structuredClone(fixture.run);
+  const revision = run.trees[0].branches[0].revisions[0];
+  Object.assign(revision, {
+    uid: "revision-uid-current",
+    parentRevisionId: "A0",
+    parentRevisionUid: "revision-uid-parent",
+    parentArtifactSha256: "a".repeat(64),
+  });
+  const snapshot = buildSnapshot({ ...fixture, run, mode: "replay", nowMs: Date.parse("2026-10-10T07:02:00Z") });
+  const projected = snapshot.run.trees[0].branches[0].revisions[0];
+  assert.equal(projected.revisionUid, "revision-uid-current");
+  assert.equal(projected.parentRevisionId, "A0");
+  assert.equal(projected.parentRevisionUid, "revision-uid-parent");
+  assert.equal(projected.parentArtifactSha256, "a".repeat(64));
 });
 
 const replayRunDirectory = process.env.PI_SWARM_LOCAL_MONITOR_REPLAY_RUN_DIRECTORY;
@@ -277,6 +560,10 @@ test("server is loopback-only, read-only, local-asset only, and redacts its API 
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-security-policy"), /default-src 'self'/);
   assert.equal(page.headers.get("access-control-allow-origin"), null);
+  const timelineModule = await fetch(`http://127.0.0.1:${port}/local-monitor-timeline.mjs`);
+  assert.equal(timelineModule.status, 200);
+  assert.match(timelineModule.headers.get("content-type"), /javascript/);
+  assert.match(await timelineModule.text(), /buildTimelineModel/);
   const response = await fetch(`http://127.0.0.1:${port}/api/snapshot`);
   assert.equal(response.status, 200);
   const body = await response.text();
@@ -292,9 +579,10 @@ test("server is loopback-only, read-only, local-asset only, and redacts its API 
 });
 
 test("CLI accepts replay/live-tail and rejects arbitrary host binding", () => {
-  const parsed = parseArgs(["--run", FIXTURE, "--mode", "live-tail", "--port", "4321", "--source-label", "Synthetic offline fixture"]);
+  const parsed = parseArgs(["--run", FIXTURE, "--sessions-root", path.dirname(FIXTURE), "--mode", "live-tail", "--port", "4321", "--source-label", "Synthetic offline fixture"]);
   assert.equal(parsed.mode, "live-tail");
   assert.equal(parsed.port, 4321);
+  assert.equal(parsed.sessionsRoot, path.dirname(FIXTURE));
   assert.equal(parsed.sourceLabel, "Synthetic offline fixture");
   assert.throws(() => parseArgs(["--run", FIXTURE, "--host", "0.0.0.0"]));
 });
