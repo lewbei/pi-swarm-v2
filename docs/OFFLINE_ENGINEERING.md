@@ -11,6 +11,8 @@ docker pull python@sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740
 docker tag python@sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9 python:3.11-slim
 ```
 
+The image pin has three related OCI identities: index digest `sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9`, its Linux/amd64 platform-manifest digest `sha256:174bec68e0451bffabbb08c7d5d21c6b253f772d81d52b9558af97bb3159b761`, and that manifest's config digest `sha256:274d131132dbdc6058ed77088525d77adaf0749a6d99f2cf7d42feb9a10737c8`. The verifier requires the exact index `RepoDigest` and Linux/amd64 platform, and accepts an inspected image ID only when it matches one of these three pinned identities. This covers Docker versions that report different OCI identity levels while continuing to reject other images.
+
 Choose a new output directory outside the checkout and run:
 
 ```sh

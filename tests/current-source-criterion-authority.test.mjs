@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
+import { pinnedOfflineDockerImage } from "../scripts/offline-docker-image.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const nodeBin = process.execPath;
@@ -114,7 +115,9 @@ test("fresh current-source CLI and Docker evidence rejects rehashed cross-branch
     assert.equal(report.runtimeSha256, sha256(runtimeBytes), "run must bind the exact current runtime bytes");
     assert.equal(report.status, "VERIFIED_CANDIDATE");
     assert.equal(report.check.image, checkConfig.image);
-    assert.equal(report.check.imageId, "sha256:274d131132dbdc6058ed77088525d77adaf0749a6d99f2cf7d42feb9a10737c8");
+    assert.ok([pinnedOfflineDockerImage.indexDigest, pinnedOfflineDockerImage.platformManifestDigest,
+      pinnedOfflineDockerImage.configDigest].includes(report.check.imageId),
+    "check image ID must be one of the exact pinned OCI identities; found " + report.check.imageId);
     assert.equal(report.check.sha256, await treeFingerprint(report.check.files), "run must bind its copied trusted check files");
     assert.equal(report.check.sha256, await treeFingerprint(localChecks), "execution snapshot must match current trusted inputs");
     assert.equal(report.check.criteria.length, 2);

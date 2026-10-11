@@ -6,11 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { classifySuiteResult, historicalTestSuites, overallVerificationStatus, testNamePatternForProfile } from "./offline-suite-classifier.mjs";
+import { pinnedOfflineDockerImage, pinnedOfflineDockerImageProblem } from "./offline-docker-image.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const offlineGuard = path.join(repo, "scripts/offline-network-guard.mjs");
-const dockerImage = "python:3.11-slim";
-const expectedDockerImageId = "sha256:274d131132dbdc6058ed77088525d77adaf0749a6d99f2cf7d42feb9a10737c8";
+const dockerImage = pinnedOfflineDockerImage.reference;
 const expectedSdkPackageSha256 = "248decde30021109984def7ddc8f7bf4caf21ef04910a1303ab19604206c1bd5";
 const expectedSdkEntrySha256 = "5482298b995db935f7b96f5d6056fa1c36ac6fc80456be594ef65b83c62b0d30";
 const sha256 = value => createHash("sha256").update(value).digest("hex");
@@ -77,10 +77,21 @@ async function preflight() {
   const sdk = await checkSdk();
   const python = runSmall("python3", ["--version"]);
   const dockerVersion = runSmall("docker", ["version", "--format", "{{.Client.Version}} / {{.Server.Version}}"]);
-  const imageId = runSmall("docker", ["image", "inspect", dockerImage, "--format", "{{.Id}}"]);
-  if (imageId !== expectedDockerImageId) throw new Error(`Docker image ${dockerImage} must resolve to ${expectedDockerImageId}; found ${imageId}`);
+  let imageInspection;
+  try {
+    imageInspection = JSON.parse(runSmall("docker", ["image", "inspect", dockerImage, "--format", "{{json .}}"]));
+  } catch (error) {
+    const inspectionProblem = pinnedOfflineDockerImageProblem(null);
+    throw new Error(`Docker image ${dockerImage} inspection failed: ${error.message}; ${inspectionProblem}`);
+  }
+  const dockerImageProblem = pinnedOfflineDockerImageProblem(imageInspection);
+  if (dockerImageProblem) throw new Error(`Docker image ${dockerImage} is not the pinned offline image: ${dockerImageProblem}`);
   return { node: process.version, nodeExecutable: process.execPath, sdk, python, dockerVersion,
-    dockerImage, dockerImageId: imageId, providerCredentialsPassed: false,
+    dockerImage, dockerImageId: imageInspection.Id, dockerImageRepoDigests: imageInspection.RepoDigests,
+    dockerImageOs: imageInspection.Os, dockerImageArchitecture: imageInspection.Architecture,
+    dockerImageIndexDigest: pinnedOfflineDockerImage.indexDigest,
+    dockerImagePlatformManifestDigest: pinnedOfflineDockerImage.platformManifestDigest,
+    dockerImageConfigDigest: pinnedOfflineDockerImage.configDigest, providerCredentialsPassed: false,
     childProviderNetwork: "denied by scripts/offline-network-guard.mjs; test Docker containers use --network none" };
 }
 
