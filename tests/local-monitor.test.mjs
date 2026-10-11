@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runInNewContext } from "node:vm";
 import { buildTimelineModel, timelineLane } from "../public/local-monitor-timeline.mjs";
 import {
   buildSnapshot,
@@ -876,4 +877,69 @@ test("signed context cursors reject changed logs and allow an explicit fresh sca
   assert.equal(response.status, 409, "even append changes require an explicit fresh history/context scan");
   const refreshed = await (await fetch(`${url}/api/conversation-scopes`)).json();
   assert.equal(refreshed.contexts.length, 25);
+});
+
+
+test("startup polling preserves a saved-session URL while its index is still pending", async () => {
+  // Reproduce the real 974-run index reload: polling can fire before session hydration.
+  const selectedSessionKey = "session-a9eca1ca2496b790adafac7b";
+  const primarySessionKey = "session-53601ca4ca8adaeee27b48e5";
+  const selectedRunId = "79fc477b-8d3a-4677-85ff-adc8b41dfc09";
+  const primaryRunId = "61f068bb-f4b4-44a9-b1d5-a21a5603a211";
+  let browserUrl = new URL(`http://127.0.0.1:4173/?sessionKey=${selectedSessionKey}&view=conversations`);
+  const polls = [], requests = [], observedRuns = [];
+  let resolveIndex;
+  const pendingIndex = new Promise(resolve => { resolveIndex = resolve; });
+  const location = Object.fromEntries(["href", "pathname", "search", "hash"].map(key => [key, null]));
+  for (const key of Object.keys(location)) Object.defineProperty(location, key, { get: () => browserUrl[key] });
+  const node = { addEventListener() {}, remove() {}, append() {}, replaceChildren() {}, scrollTop: 0 };
+  const context = {
+    URL, location, observedRuns,
+    history: {
+      replaceState(_state, _title, url) { browserUrl = new URL(url, browserUrl); },
+      pushState(_state, _title, url) { browserUrl = new URL(url, browserUrl); },
+    },
+    document: { getElementById: () => node, createElement: () => ({ ...node }) },
+    window: { addEventListener() {} },
+    ResizeObserver: class { observe() {} },
+    setInterval(callback, ms) { polls.push({ callback, ms }); },
+    async fetch(endpoint) {
+      requests.push(endpoint);
+      if (endpoint === "/api/sessions") return { ok: true, json: () => pendingIndex };
+      assert.match(endpoint, /^\/api\/snapshot(?:\?sessionKey=[^&]+)?$/);
+      const selected = endpoint.includes(`sessionKey=${selectedSessionKey}`);
+      return { ok: true, json: async () => ({ run: { id: selected ? selectedRunId : primaryRunId } }) };
+    },
+  };
+  const client = await readFile(new URL("../public/local-monitor.js", import.meta.url), "utf8");
+  // Execute actual bootstrap, hydration, conversation routing, and polling.
+  // DOM nodes and unrelated drawing are stubbed; renderConversations writes the real route.
+  runInNewContext(client.replace(/^import [^\n]+;\n/gm, "") + `
+    function renderSessions() {}
+    function renderLoadingSnapshot() {}
+    function updateViewVisibility() {}
+    function render(snapshot) {
+      currentSnapshot = snapshot;
+      observedRuns.push(snapshot.run.id);
+      renderConversations(snapshot);
+    }
+  `, context, { timeout: 1000 });
+  // Advance any prematurely scheduled 2.5s poll while the real index is unresolved.
+  for (const poll of polls) poll.callback();
+  await new Promise(resolve => setImmediate(resolve));
+  const prematureSnapshots = requests.filter(endpoint => endpoint.startsWith("/api/snapshot"));
+  resolveIndex({ state: "available", activeSessionKey: primarySessionKey,
+    sessions: [{ sessionKey: selectedSessionKey }, { sessionKey: primarySessionKey }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(browserUrl.searchParams.get("sessionKey"), selectedSessionKey,
+    "a startup poll must not erase the requested session before its index resolves");
+  assert.deepEqual(prematureSnapshots, [], "snapshot polling starts after session initialization");
+  assert.equal(observedRuns.at(-1), selectedRunId);
+  assert.deepEqual(polls.map(poll => poll.ms), [2500], "one regular poll starts after initialization");
+  polls[0].callback();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(observedRuns.at(-1), selectedRunId);
+  assert.equal(browserUrl.searchParams.get("sessionKey"), selectedSessionKey);
+  assert.equal(browserUrl.searchParams.get("view"), "conversations");
+  assert.equal(requests.at(-1), `/api/snapshot?sessionKey=${selectedSessionKey}`);
 });

@@ -1220,6 +1220,8 @@ async function initialize() {
   renderSessions();
   renderLoadingSnapshot();
   await refreshSnapshot(currentSessionKey);
+  // Start polling after the URL-selected session and its first snapshot are initialized.
+  setInterval(() => void refreshSnapshot(currentSessionKey), 2500);
 }
 
 $('timeline-tab').addEventListener("click", () => activateView("timeline"));
@@ -1316,4 +1318,3 @@ window.addEventListener("popstate", () => {
   } else if (currentSnapshot) render(currentSnapshot);
 });
 void initialize();
-setInterval(() => void refreshSnapshot(currentSessionKey), 2500);
