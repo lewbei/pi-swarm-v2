@@ -39,3 +39,30 @@ No historical suite outcome was produced by that attempt. Direct node --test pro
 
 The previous official run on d44702f remains evidence for 58 current-suite passes and the pre-restoration historical result of 1 PASS / 2 BLOCKED. The two historical blockers now have source-authentic inputs restored locally, but the post-restoration historical profile remains unverified until the documented runner can execute. This supplement does not claim a new historical PASS count.
 
+
+## Post-restoration full gate rerun
+
+This later approved run supersedes the earlier rerun-status statement above, which records only the first default-sandbox attempt. The documented verifier completed after the exact run.json inputs were restored.
+
+Command:
+/home/lewbei/.nvm/versions/node/v22.23.1/bin/node scripts/verify-offline.mjs --output /tmp/pi-swarm-current-refresh-20261011-post-restore-1fb69df
+
+Result: Overall PASS. Current engineering: 58 PASS, 0 BLOCKED, 0 FAIL, 0 NOTRUN. Historical reproduction: 3 PASS, 0 BLOCKED, 0 FAIL, 0 NOTRUN. The three historical suites passed 1/1, 2/2, and 1/1 assertions respectively.
+
+The run used Node v22.23.1, npm 10.9.8, Python 3.14.4, Docker 29.9.0, and @earendil-works/pi-coding-agent 1.0.4. The SDK package and entry SHA-256 values were 248decde30021109984def7ddc8f7bf4caf21ef04910a1303ab19604206c1bd5 and 5482298b995db935f7b96f5d6056fa1c36ac6fc80456be594ef65b83c62b0d30. The gate passed its pinned Linux/amd64 python:3.11-slim image preflight. Provider credentials were not passed; child provider network was denied by the offline guard and Docker checks used --network none. No Docker or security settings were changed.
+
+Source binding: 254 tracked non-report files; initial and final identity both e6b51436e449f3a68b565c20753d1408eb844f138057f8aca97d2b2a882a3d63; sourceUnchanged=true. The verified application/test commit remains d44702f74dbc03fe0955d4e60c831c5c92c8f5ff. The run was at branch HEAD 1fb69df, which added only this historical provenance report.
+
+The restored report inputs were rechecked after the run against their original files and checked-in fixture hashes:
+- Comparative-selection run.json: 141158 bytes, d06ace1db97a909e1056572c6674fc5d2a6868e7cd11552c34bfa89e92e63080.
+- Live-replay run.json: 150050 bytes, 0ccdd625d8f72dd82e319db035cf1f71c778cc3119e1b506c8b486a47b055910.
+
+Historical raw TAP receipts in the output directory:
+- historical_reproduction--tests--champion-undecided.test.mjs.tap.log: 384 bytes, SHA-256 b61a6c70493e4bb73c90b9f5d4a56d66323f961e558c3a155f08913339d567d1.
+- historical_reproduction--tests--comparison-citations.test.mjs.tap.log: 682 bytes, SHA-256 5b192fd43b750a4d82fe67d06d165cd0060b5b582e82e8dd167ef737f2199a01.
+- historical_reproduction--tests--criterion-progress-authority.test.mjs.tap.log: 392 bytes, SHA-256 8410b5d40fd1cb039ca14b6e03204da9f2c13dcfd67f160f51dd158a6a2fdec6.
+
+Full report: OFFLINE_VERIFICATION_REPORT.json, SHA-256 99edded6b816252052b46f5929cd2a6bb6c0578adcf8b92f9ab092e8f5148b8f.
+Source manifest: FINAL_SOURCE_IDENTITY.json, SHA-256 fe53fd1c4ac2dad9cca38a06cde04f4b0ec6714120b717003a1abae232508956.
+Both are in /tmp/pi-swarm-current-refresh-20261011-post-restore-1fb69df/. The earlier receipts remain preserved.
+
