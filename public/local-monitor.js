@@ -1,5 +1,5 @@
-import { buildTimelineModel, formatTimelineDuration, formatTimelineTick } from "./local-monitor-timeline.mjs";
-import { mergeConversationRecords } from "./local-monitor-conversations.mjs";
+import { buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll } from "./local-monitor-timeline.mjs";
+import { bindDisclosureState, mergeConversationRecords } from "./local-monitor-conversations.mjs";
 
 const $ = (id) => document.getElementById(id);
 let currentSnapshot = null;
@@ -60,6 +60,7 @@ function sessionView(sessionKey = currentSessionKey) {
   if (!sessionViews.has(sessionKey)) sessionViews.set(sessionKey, {
     view: currentView, selectedEventKey: null, timelineScrollTop: 0, timelineScrollLeft: 0, timelineInitialized: false,
     conversationKey: null, conversationScrollTop: 0, conversationTreeScrollTop: 0,
+    disclosures: new Map(),
   });
   return sessionViews.get(sessionKey);
 }
@@ -174,9 +175,22 @@ function contentText(value) {
   try { return JSON.stringify(value, null, 2); } catch { return safeText(value); }
 }
 
-function appendDisclosure(parent, title, value, { open = false } = {}) {
+function bindDetailsState(details, key, open = false) {
+  const view = sessionView();
+  if (!view) {
+    details.open = Boolean(open);
+    return details;
+  }
+  bindDisclosureState(details, view.disclosures, JSON.stringify([currentSessionKey, key]), open);
+  return details;
+}
+
+function appendDisclosure(parent, title, value, { open = false, key = null } = {}) {
   const details = element("details", "detail-section");
-  if (open) details.open = true;
+  const owner = currentView === "conversations"
+    ? ["conversation", selectedConversationKey]
+    : ["event", selectedEventKey];
+  bindDetailsState(details, key ?? [owner, title], open);
   details.append(element("summary", "", title));
   const body = element("div", "detail-section-body");
   if (typeof value === "string") body.append(element("pre", "event-content", value));
@@ -186,10 +200,10 @@ function appendDisclosure(parent, title, value, { open = false } = {}) {
   return details;
 }
 
-function appendMessageDisclosure(parent, message, index) {
+function appendMessageDisclosure(parent, message, index, ownerKey = ["message", index]) {
   const role = safeText(message?.role, `message ${index + 1}`);
   const content = message && Object.hasOwn(message, "content") ? message.content : message;
-  appendDisclosure(parent, `Recorded ${role} message`, content);
+  appendDisclosure(parent, `Recorded ${role} message`, content, { key: [ownerKey, index, role] });
 }
 
 function eventIdentity(event) {
@@ -314,7 +328,12 @@ function renderTrees(snapshot) {
   }
 }
 
-function appendAttemptContent(parent, attempt, { includeRecordedBodies = true } = {}) {
+function attemptDisclosureIdentity(attempt) {
+  return [attempt.treeId ?? null, attempt.branchId ?? null, attempt.revisionId ?? null, attempt.role ?? null,
+    attempt.scope ?? null, attempt.attempt ?? null, attempt.label ?? null, attempt.startedAt ?? null];
+}
+
+function appendAttemptContent(parent, attempt, { includeRecordedBodies = true, identityKey = attemptDisclosureIdentity(attempt) } = {}) {
   const facts = [];
   if (attempt.model) facts.push(`${attempt.provider ?? "Provider unknown"} · ${attempt.model}`);
   if (Number.isFinite(attempt.elapsedMs)) facts.push(`${Math.round(attempt.elapsedMs)} ms`);
@@ -329,7 +348,8 @@ function appendAttemptContent(parent, attempt, { includeRecordedBodies = true } 
   if (attempt.prompt?.state === "recorded" && attempt.prompt.messages?.length) {
     for (const [index, message] of attempt.prompt.messages.entries()) {
       const role = safeText(message?.role, `message ${index + 1}`);
-      appendDisclosure(parent, `Message ${index + 1} · ${role}`, message && Object.hasOwn(message, "content") ? message.content : message);
+      appendDisclosure(parent, `Message ${index + 1} · ${role}`, message && Object.hasOwn(message, "content") ? message.content : message,
+        { key: ["attempt-message", identityKey, index, role] });
     }
   } else if (attempt.prompt?.state === "not-recorded") {
     const evidence = [attempt.prompt.promptBytes != null ? `${attempt.prompt.promptBytes} bytes` : null,
@@ -344,6 +364,7 @@ function appendAttemptContent(parent, attempt, { includeRecordedBodies = true } 
     for (const [index, execution] of attempt.toolExecutions.entries()) {
       const toolName = safeText(execution?.toolName ?? execution?.name ?? execution?.startToolName, `tool ${index + 1}`);
       const details = element("details", "detail-section");
+      bindDetailsState(details, ["attempt-tool", identityKey, index]);
       const summary = element("summary", "", `Tool ${index + 1} · ${toolName}${execution?.isError === true ? " · error" : ""}`);
       details.append(summary);
       const body = element("div", "detail-section-body");
@@ -352,11 +373,12 @@ function appendAttemptContent(parent, attempt, { includeRecordedBodies = true } 
           : execution && Object.hasOwn(execution, "args") ? execution.args : undefined;
       const result = execution && Object.hasOwn(execution, "result") ? execution.result
         : execution && Object.hasOwn(execution, "output") ? execution.output : undefined;
-      if (args !== undefined) appendDisclosure(body, "Recorded input", args);
+      if (args !== undefined) appendDisclosure(body, "Recorded input", args, { key: ["attempt-tool-input", identityKey, index] });
       else body.append(element("p", "no-data", "Tool input was not retained."));
-      if (result !== undefined) appendDisclosure(body, "Recorded result", result);
+      if (result !== undefined) appendDisclosure(body, "Recorded result", result, { key: ["attempt-tool-result", identityKey, index] });
       else body.append(element("p", "no-data", "Tool result was not retained."));
-      if (execution?.error !== undefined) appendDisclosure(body, "Recorded tool error", execution.error);
+      if (execution?.error !== undefined) appendDisclosure(body, "Recorded tool error", execution.error,
+        { key: ["attempt-tool-error", identityKey, index] });
       details.append(body);
       parent.append(details);
     }
@@ -369,8 +391,9 @@ function appendAttemptContent(parent, attempt, { includeRecordedBodies = true } 
     parent.append(element("p", "no-data", "Tool execution details are unavailable in the saved attempt."));
   }
   }
-  if (attempt.error) appendDisclosure(parent, "Recorded error", attempt.error);
-  if (attempt.errorDetails) appendDisclosure(parent, "Recorded error details", attempt.errorDetails);
+  if (attempt.error) appendDisclosure(parent, "Recorded error", attempt.error, { key: ["attempt-error", identityKey] });
+  if (attempt.errorDetails) appendDisclosure(parent, "Recorded error details", attempt.errorDetails,
+    { key: ["attempt-error-details", identityKey] });
 }
 
 function renderAttempts(snapshot) {
@@ -384,11 +407,13 @@ function renderAttempts(snapshot) {
   }
   for (const attempt of attempts) {
     const details = element("details", "attempt-entry");
+    const identityKey = attemptDisclosureIdentity(attempt);
+    bindDetailsState(details, ["attempt-entry", identityKey]);
     const summary = element("summary", "attempt-summary");
     summary.append(element("span", "", `${attempt.role} · ${attempt.treeId ?? "tree unknown"}${attempt.branchId ? ` / ${attempt.branchId}` : ""}`));
     summary.append(element("span", `inline-state ${statusClass(attempt.status)}`, prettyStatus(attempt.status)));
     details.append(summary);
-    appendAttemptContent(details, attempt);
+    appendAttemptContent(details, attempt, { identityKey });
     list.append(details);
   }
 }
@@ -446,6 +471,8 @@ function appendRecordedConversation(parent, contextKey) {
         let saved = state.nodes.get(record.id);
         if (!saved) {
           const node = element("details", "detail-section recorded-record");
+          const recordKey = ["retained-record", contextKey, record.id];
+          bindDetailsState(node, recordKey);
           node.dataset.kind = record.kind;
           const title = record.kind === "message" ? `${safeText(record.value?.role, "Message")} message`
             : `${record.toolName ?? "Tool"} · ${record.kind === "tool_input" ? "recorded input" : "recorded result"}`;
@@ -453,7 +480,8 @@ function appendRecordedConversation(parent, contextKey) {
           const body = element("div", "detail-section-body");
           const provenance = element("p", "no-data");
           body.append(provenance);
-          appendDisclosure(body, record.excerpt ? "Bounded preview · truncated" : "Recorded value preview", record.value);
+          appendDisclosure(body, record.excerpt ? "Bounded preview · truncated" : "Recorded value preview", record.value,
+            { key: [recordKey, "preview"] });
           if (record.detailLimit) body.append(element("p", "no-data", record.detailLimit));
           const open = element("button", "conversation-link", "Open retained record");
           open.type = "button";
@@ -678,11 +706,13 @@ function renderConversations(snapshot) {
     }
     history.append(lineage);
     if (attempt.scope) history.append(element("p", "attempt-meta", `Recorded scope · ${attempt.scope}`));
-    if (!selected.contextOnly) appendAttemptContent(history, attempt, { includeRecordedBodies: false });
+    if (!selected.contextOnly) appendAttemptContent(history, attempt, { includeRecordedBodies: false, identityKey: selected.key });
     else history.append(element("p", "no-data", "This context is retained in event records; saved attempt metadata is unavailable."));
     appendRecordedConversation(history, attempt.contextKey);
-    if (revision?.workerSummary != null) appendDisclosure(history, "Saved worker summary · not a transcript", revision.workerSummary);
-    if (revision?.verifierSummary != null) appendDisclosure(history, "Saved verifier summary · not a transcript", revision.verifierSummary);
+    if (revision?.workerSummary != null) appendDisclosure(history, "Saved worker summary · not a transcript", revision.workerSummary,
+      { key: ["revision-summary", selected.key, "worker"] });
+    if (revision?.verifierSummary != null) appendDisclosure(history, "Saved verifier summary · not a transcript", revision.verifierSummary,
+      { key: ["revision-summary", selected.key, "verifier"] });
   }
   treePanel.scrollTop = savedTreeScrollTop;
   history.scrollTop = savedHistoryScrollTop;
@@ -792,9 +822,10 @@ function appendEventMessages(parent, event, attempt) {
     : attempt?.prompt?.state === "recorded" ? attempt.prompt.messages : [];
   if (messages.length) {
     const section = element("details", "detail-section");
+    bindDetailsState(section, ["event-messages", eventIdentity(event)]);
     section.append(element("summary", "", `Saved messages and prompt · ${messages.length}`));
     const body = element("div", "detail-section-body");
-    messages.forEach((message, index) => appendMessageDisclosure(body, message, index));
+    messages.forEach((message, index) => appendMessageDisclosure(body, message, index, ["event-messages", eventIdentity(event)]));
     section.append(body);
     parent.append(section);
     return;
@@ -817,11 +848,14 @@ function appendEventMessages(parent, event, attempt) {
 function appendEventTools(parent, event, attempt) {
   const details = event.details ?? {};
   const executions = Array.isArray(details.toolExecutions) ? details.toolExecutions : attempt?.toolExecutions ?? [];
-  if (executions.length) appendDisclosure(parent, "Recorded tool calls, inputs, results", executions);
+  if (executions.length) appendDisclosure(parent, "Recorded tool calls, inputs, results", executions,
+    { key: ["event-tools", eventIdentity(event), "executions"] });
   const input = details.toolInput ?? details.input ?? details.arguments ?? details.args;
   const result = details.result ?? details.output;
-  if (input !== undefined) appendDisclosure(parent, `Recorded ${event.toolName ?? "tool"} input`, input);
-  if (result !== undefined) appendDisclosure(parent, `Recorded ${event.toolName ?? "tool"} result`, result);
+  if (input !== undefined) appendDisclosure(parent, `Recorded ${event.toolName ?? "tool"} input`, input,
+    { key: ["event-tools", eventIdentity(event), "input"] });
+  if (result !== undefined) appendDisclosure(parent, `Recorded ${event.toolName ?? "tool"} result`, result,
+    { key: ["event-tools", eventIdentity(event), "result"] });
   if (!executions.length && input === undefined && result === undefined
     && (String(event.type).includes("tool") || event.toolName || Number.isSafeInteger(details.toolCalls))) {
     const note = details.toolTelemetryComplete === false || attempt?.toolTelemetryComplete === false
@@ -857,6 +891,27 @@ function renderSelectedEvent(snapshot, visible) {
     ["Status", event.status ? prettyStatus(event.status) : null], ["Tool", event.toolName],
   ]) if (value) meta.append(element("span", "detail-chip", `${label} · ${value}`));
   panel.append(meta);
+  const pointGroup = currentTimelineModel?.lanes.flatMap(lane => lane.pointGroups ?? [])
+    .find(group => group.items.some(item => eventIdentity(item.event) === eventIdentity(event)));
+  if (pointGroup?.items.length > 1) {
+    const group = element("section", "detail-section co-timed-records");
+    group.append(element("div", "detail-section-body", `${pointGroup.items.length} saved records share this lane and exact timestamp. Select a record to inspect its retained fields.`));
+    const list = element("div", "co-timed-record-list");
+    for (const item of pointGroup.items) {
+      const record = item.event;
+      const button = element("button", "conversation-link co-timed-record");
+      button.type = "button";
+      const label = String(record.type ?? "Unknown event").replaceAll("_", " ");
+      const detail = [record.label, record.toolName, record.status ? prettyStatus(record.status) : null].filter(Boolean).join(" · ");
+      button.textContent = detail ? `${label} · ${detail}` : label;
+      button.setAttribute("aria-pressed", String(eventIdentity(record) === selectedEventKey));
+      button.setAttribute("aria-label", `${label}${detail ? `, ${detail}` : ""}, ${formatTime(record.at, true)}`);
+      button.addEventListener("click", () => selectTimelineEvent(record));
+      list.append(button);
+    }
+    group.append(list);
+    panel.append(group);
+  }
   const summary = timelineSummary(event);
   if (summary) panel.append(element("p", `detail-summary${isErrorEvent(event) ? " detail-error" : ""}`, summary));
 
@@ -874,8 +929,9 @@ function renderSelectedEvent(snapshot, visible) {
   appendEventTools(panel, event, attempt);
   const error = event.error ?? attempt?.error ?? null;
   const errorDetails = event.details?.errorDetails ?? attempt?.errorDetails ?? null;
-  if (error) appendDisclosure(panel, "Recorded error", error);
-  if (errorDetails) appendDisclosure(panel, "Recorded error details", errorDetails);
+  if (error) appendDisclosure(panel, "Recorded error", error, { key: ["event-error", eventIdentity(event)] });
+  if (errorDetails) appendDisclosure(panel, "Recorded error details", errorDetails,
+    { key: ["event-error-details", eventIdentity(event)] });
 
   if (event.providerSummary !== null && event.providerSummary !== undefined) {
     const section = element("section", "detail-section");
@@ -890,13 +946,17 @@ function renderSelectedEvent(snapshot, visible) {
     panel.append(section);
   }
 
-  if (event.details && Object.keys(event.details).length) appendDisclosure(panel, "Sanitized recorded fields", event.details);
+  if (event.details && Object.keys(event.details).length) appendDisclosure(panel, "Sanitized recorded fields", event.details,
+    { key: ["event-fields", eventIdentity(event)] });
 }
 
 function selectTimelineEvent(event) {
   selectedEventKey = eventIdentity(event);
   const view = sessionView();
-  if (view) view.selectedEventKey = selectedEventKey;
+  if (view) {
+    view.selectedEventKey = selectedEventKey;
+    rememberTimelineScroll(view, $("timeline"));
+  }
   renderTimeline(currentSnapshot);
   syncRoute();
 }
@@ -914,26 +974,28 @@ function appendAxisTick(axis, tick, model) {
   axis.append(node);
 }
 
-function appendTimelinePoint(track, item, lane) {
+function appendTimelinePoint(track, group, lane) {
+  const item = group.items[0];
   const event = item.event;
   const key = eventIdentity(event);
-  const type = String(event.type ?? "unknown").replaceAll("_", " ");
-  const flags = [item.endPending ? "end pending" : null, item.unmatchedEnd ? "start match unresolved" : null].filter(Boolean);
-  const time = formatTime(event.at, true);
-  const button = element("button", pointClass(event));
+  const type = group.items.length > 1 ? `${group.items.length} co-timed saved events` : String(event.type ?? "unknown").replaceAll("_", " ");
+  const flags = [...new Set(group.items.flatMap(entry => [entry.endPending ? "end pending" : null,
+    entry.unmatchedEnd ? "start match unresolved" : null].filter(Boolean)))];
+  const time = formatTime(new Date(group.atMs).toISOString(), true);
+  const button = element("button", `${pointClass(event)}${group.items.length > 1 ? " is-group" : ""}`);
   button.type = "button";
-  button.style.left = `${item.xPx}px`;
-  button.style.top = `${12 + item.slot * 19}px`;
-  button.setAttribute("aria-pressed", String(key === selectedEventKey));
+  button.style.left = `${group.xPx}px`;
+  button.style.top = `${12 + group.slot * 15}px`;
+  button.setAttribute("aria-pressed", String(group.items.some(entry => eventIdentity(entry.event) === selectedEventKey)));
   button.setAttribute("aria-label", `${type}, ${lane.label}, ${time}${flags.length ? `, ${flags.join(", ")}` : ""}`);
   button.title = `${type} · ${lane.label} · ${time}${flags.length ? ` · ${flags.join(" · ")}` : ""}`;
-  button.append(element("span", "timeline-point-glyph", ""));
+  button.append(element("span", "timeline-point-glyph", group.items.length > 1 ? String(group.items.length) : ""));
   button.addEventListener("click", () => selectTimelineEvent(event));
   track.append(button);
   if (flags.length) {
     const note = element("span", `timeline-point-note${item.endPending ? " is-pending" : " is-unmatched"}`, flags.join(" · "));
-    note.style.left = `${item.xPx + 9}px`;
-    note.style.top = `${5 + item.slot * 19}px`;
+    note.style.left = `${group.xPx + 9}px`;
+    note.style.top = `${5 + group.slot * 15}px`;
     track.append(note);
   }
 }
@@ -957,27 +1019,34 @@ function renderTimelineLane(lanes, lane, spans) {
   }
 
   for (const span of spans) {
-    const startPoint = lane.events.find(item => item.key === span.eventKey);
-    const slot = startPoint?.slot ?? 0;
     const bar = element("button", `timeline-duration${span.kind === "recorded" ? " is-explicit" : ""}`);
     const duration = formatTimelineDuration(span.durationMs);
     const start = formatTime(new Date(span.startMs).toISOString(), true);
     const end = formatTime(new Date(span.endMs).toISOString(), true);
     const kind = span.kind === "recorded" ? "recorded interval" : `${span.kind} duration`;
     bar.type = "button";
-    bar.style.left = `${span.startXPx}px`;
-    bar.style.top = `${16 + slot * 19}px`;
-    bar.style.width = `${Math.max(1, span.widthPx)}px`;
+    bar.style.left = `${span.hitLeftPx}px`;
+    bar.style.top = `${12 + lane.maxSlots * 15 + (span.barSlot ?? 0) * 16}px`;
+    bar.style.width = `${span.hitWidthPx}px`;
+    bar.setAttribute("aria-pressed", String(eventIdentity(span.event) === selectedEventKey));
     bar.setAttribute("aria-label", `${kind}, ${duration}, ${start} to ${end}; open start event details`);
     bar.title = `${kind} · ${duration} · ${start} to ${end}`;
-    if (span.widthPx >= 58) bar.append(element("span", "timeline-duration-label", duration));
+    const visual = element("span", "timeline-duration-visual");
+    visual.style.left = `${span.startXPx - span.hitLeftPx}px`;
+    visual.style.width = `${Math.max(1, span.widthPx)}px`;
+    bar.append(visual);
+    if (span.widthPx >= 58) {
+      const label = element("span", "timeline-duration-label", duration);
+      label.style.left = `${span.startXPx - span.hitLeftPx + 3}px`;
+      bar.append(label);
+    }
     bar.addEventListener("click", event => {
       event.stopPropagation();
       selectTimelineEvent(span.event);
     });
     track.append(bar);
   }
-  for (const item of lane.events) appendTimelinePoint(track, item, lane);
+  for (const group of lane.pointGroups ?? []) appendTimelinePoint(track, group, lane);
   lanes.append(row);
 }
 
@@ -1261,11 +1330,7 @@ new ResizeObserver(() => {
 }).observe($("timeline"));
 $("timeline").addEventListener("scroll", () => {
   const view = sessionView();
-  if (view) {
-    view.timelineScrollTop = $("timeline").scrollTop;
-    view.timelineScrollLeft = $("timeline").scrollLeft;
-    view.timelineInitialized = true;
-  }
+  rememberTimelineScroll(view, $("timeline"));
   updateJumpButton();
 });
 $("timeline-tab").addEventListener("keydown", event => {

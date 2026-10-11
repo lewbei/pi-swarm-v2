@@ -163,15 +163,19 @@ select { min-height: 28px; color: #c5d0d6; background: #17212a; border: 1px soli
 .timeline-tick.is-last .timeline-tick-label { left: -4px; transform: translateX(-100%); }
 .timeline-axis-empty { position: absolute; top: 13px; left: 12px; color: #788992; font-size: 8px; }
 .timeline-lane-row { min-height: var(--lane-height); border-bottom: 1px solid #202c35; }
-.timeline-lane-label { display: flex; align-items: flex-start; padding: 10px 8px; color: #c3d0d5; font-size: 8px; line-height: 1.35; overflow-wrap: anywhere; }
+.timeline-lane-label { display: flex; align-items: flex-start; padding: 6px 8px; color: #c3d0d5; font-size: 8px; line-height: 1.25; overflow-wrap: anywhere; }
 .timeline-track { position: relative; min-height: var(--lane-height); overflow: hidden; border-left: 1px solid #33434d; }
 .timeline-grid-line { position: absolute; z-index: 0; top: 0; bottom: 0; width: 1px; border-left: 1px dashed #1e2b34; pointer-events: none; }
-.timeline-duration { position: absolute; z-index: 1; display: block; min-width: 0; height: 7px; padding: 0; overflow: visible; border: 1px solid #6691b5; border-radius: 4px; background: #416d91; color: #e5f0f5; cursor: pointer; }
-.timeline-duration.is-explicit { border-style: dashed; border-color: #8b79a7; background: #604d7b; }
-.timeline-duration:hover, .timeline-duration:focus-visible { z-index: 3; filter: brightness(1.35); }
-.timeline-duration-label { position: relative; top: -14px; left: 3px; color: #cad9e0; font-size: 7px; white-space: nowrap; text-shadow: 0 1px #0b1117; }
+.timeline-duration { position: absolute; z-index: 1; display: block; min-width: 15px; height: 15px; padding: 0; overflow: visible; border: 0; background: transparent; cursor: pointer; }
+.timeline-duration-visual { position: absolute; top: 4px; display: block; height: 7px; border: 1px solid #6691b5; border-radius: 4px; background: #416d91; pointer-events: none; }
+.timeline-duration.is-explicit .timeline-duration-visual { border-style: dashed; border-color: #8b79a7; background: #604d7b; }
+.timeline-duration[aria-pressed="true"] .timeline-duration-visual { outline: 1px solid #fff; box-shadow: 0 0 0 2px #8ad9bd55; }
+.timeline-duration:hover, .timeline-duration:focus-visible { z-index: 3; }
+.timeline-duration:hover .timeline-duration-visual, .timeline-duration:focus-visible .timeline-duration-visual { filter: brightness(1.35); }
+.timeline-duration-label { position: absolute; top: -7px; color: #cad9e0; font-size: 7px; white-space: nowrap; text-shadow: 0 1px #0b1117; pointer-events: none; }
 .timeline-point { position: absolute; z-index: 2; display: grid; width: 15px; height: 15px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; transform: translate(-50%, -50%); }
 .timeline-point-glyph { width: 8px; height: 8px; border: 2px solid #a6d8c7; border-radius: 50%; background: #18382f; box-shadow: 0 0 0 2px #0e151c; }
+.timeline-point.is-group .timeline-point-glyph { display: grid; width: 14px; height: 14px; place-items: center; border-radius: 50%; color: #f3f6f7; font-size: 7px; font-weight: 750; line-height: 1; }
 .timeline-point.is-tool .timeline-point-glyph { border-color: #a4c7ee; background: #385b83; }
 .timeline-point.is-message .timeline-point-glyph { border-color: #d0b8ed; background: #6b5385; }
 .timeline-point.is-error .timeline-point-glyph { border-color: #ffaaa2; background: #9b4846; }
@@ -180,6 +184,8 @@ select { min-height: 28px; color: #c5d0d6; background: #17212a; border: 1px soli
 .timeline-point-note { position: absolute; z-index: 3; color: #aab6bc; font-size: 7px; white-space: nowrap; pointer-events: none; }
 .timeline-point-note.is-pending { color: var(--amber); }
 .timeline-point-note.is-unmatched { color: #9ba9b2; }
+.co-timed-record-list { display: grid; gap: 4px; padding: 0 8px 8px; }
+.co-timed-record { min-height: 28px; }
 .timeline-untimed { width: calc(var(--lane-label-width) + var(--track-width)); border-top: 1px solid #33434d; }
 .untimed-heading { display: flex; flex-wrap: wrap; gap: 5px 10px; padding: 8px 10px; color: #b4c1c8; background: #141d25; font-size: 8px; }
 .untimed-heading span { color: #8798a1; }

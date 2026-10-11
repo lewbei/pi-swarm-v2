@@ -73,6 +73,13 @@ function makeTicks(minMs, maxMs, width) {
   return ticks;
 }
 
+export function rememberTimelineScroll(view, timeline) {
+  if (!view || !timeline) return;
+  view.timelineInitialized = true;
+  view.timelineScrollTop = timeline.scrollTop;
+  view.timelineScrollLeft = timeline.scrollLeft;
+}
+
 export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth = 980, maxWidth = 12000 } = {}) {
   const decorated = (Array.isArray(events) ? events : []).map((event, sourceIndex) => {
     const lane = timelineLane(event);
@@ -174,14 +181,30 @@ export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth
   const xFor = atMs => spanMs === 0 ? width / 2 : inset + ((atMs - minMs) / spanMs) * (width - inset * 2);
 
   const unmatchedEndKeys = new Set(unmatchedEnds.map(item => item.key));
+  const minMarkerSpacingPx = 16; // 15px button target plus a 1px hit-area gap.
   for (const lane of lanesByKey.values()) {
+    const lastXBySlot = [];
+    const groupsByTime = new Map();
     for (const item of lane.events) {
       item.xPx = xFor(item.atMs);
+      let group = groupsByTime.get(item.atMs);
+      if (!group) {
+        let slot = lastXBySlot.findIndex(lastX => item.xPx - lastX >= minMarkerSpacingPx);
+        if (slot < 0) slot = lastXBySlot.length;
+        lastXBySlot[slot] = item.xPx;
+        group = { key: JSON.stringify([lane.key, item.atMs]), laneKey: lane.key, atMs: item.atMs,
+          xPx: item.xPx, slot, items: [] };
+        groupsByTime.set(item.atMs, group);
+      }
+      group.items.push(item);
+      item.slot = group.slot;
+      item.groupKey = group.key;
       item.endPending = pendingKeys.has(item.key);
       item.unmatchedEnd = unmatchedEndKeys.has(item.key);
     }
+    lane.pointGroups = [...groupsByTime.values()];
+    lane.maxSlots = lastXBySlot.length;
     for (const item of lane.untimedEvents) item.endPending = pendingKeys.has(item.key);
-    lane.heightPx = Math.max(54, 26 + lane.maxSlots * 19);
   }
   const positionedSpans = spans.map(span => ({
     ...span,
@@ -189,6 +212,30 @@ export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth
     endXPx: xFor(span.endMs),
     widthPx: xFor(span.endMs) - xFor(span.startMs),
   }));
+  for (const span of positionedSpans) {
+    span.hitWidthPx = Math.max(15, span.widthPx);
+    const center = (span.startXPx + span.endXPx) / 2;
+    span.hitLeftPx = Math.max(0, Math.min(width - span.hitWidthPx, center - span.hitWidthPx / 2));
+    span.hitRightPx = span.hitLeftPx + span.hitWidthPx;
+  }
+  const spansByLane = new Map();
+  for (const span of positionedSpans) {
+    if (!spansByLane.has(span.laneKey)) spansByLane.set(span.laneKey, []);
+    spansByLane.get(span.laneKey).push(span);
+  }
+  for (const lane of lanesByKey.values()) {
+    const lastHitRightPxBySlot = [];
+    const laneSpans = (spansByLane.get(lane.key) ?? []).sort((left, right) =>
+      left.hitLeftPx - right.hitLeftPx || left.hitRightPx - right.hitRightPx || left.eventKey.localeCompare(right.eventKey));
+    for (const span of laneSpans) {
+      let slot = lastHitRightPxBySlot.findIndex(lastHitRightPx => span.hitLeftPx >= lastHitRightPx + 1);
+      if (slot < 0) slot = lastHitRightPxBySlot.length;
+      lastHitRightPxBySlot[slot] = span.hitRightPx;
+      span.barSlot = slot;
+    }
+    lane.maxBarSlots = lastHitRightPxBySlot.length;
+    lane.heightPx = Math.max(38, 12 + lane.maxSlots * 15 + lane.maxBarSlots * 16);
+  }
   const lanes = [...lanesByKey.values()];
   return {
     lanes,

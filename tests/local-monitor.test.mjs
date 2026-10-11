@@ -7,7 +7,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { buildTimelineModel, timelineLane } from "../public/local-monitor-timeline.mjs";
+import { buildTimelineModel, rememberTimelineScroll, timelineLane } from "../public/local-monitor-timeline.mjs";
+import { bindDisclosureState } from "../public/local-monitor-conversations.mjs";
 import {
   buildSnapshot,
   createLocalMonitorServer,
@@ -327,6 +328,14 @@ test("zooming out from Fit shrinks long-run desktop and mobile tracks", () => {
   }
 });
 
+test("event selection saves the current auto-scrolled position before rerender", () => {
+  const view = { timelineInitialized: true, timelineScrollTop: 900, timelineScrollLeft: 700 };
+  rememberTimelineScroll(view, { scrollTop: 120, scrollLeft: 18 });
+  assert.equal(view.timelineScrollTop, 120);
+  assert.equal(view.timelineScrollLeft, 18);
+  assert.equal(view.timelineInitialized, true);
+});
+
 test("identical saved records without event IDs keep their separate source occurrences", () => {
   const row = { at: "2026-10-10T07:00:01Z", type: "tool_execution_start", role: "worker", toolName: "read" };
   const snapshot = buildSnapshot({ run: { runId: "run-repeated-records" }, events: [row, structuredClone(row)], journal: [structuredClone(row)] });
@@ -352,6 +361,109 @@ test("duration bars require recorded paired or explicit start and end timestamps
   assert.equal(pending.spans.length, 0);
   assert.deepEqual(pending.pending.map(item => item.key), ["started"]);
   assert.equal(pending.timedEvents[0].endPending, true);
+});
+
+test("horizontal timeline separates overlapping duration bars without shifting their time intervals", () => {
+  const model = buildTimelineModel([
+    { eventKey: "agent-start", at: "2026-10-10T07:00:00Z", type: "agent_start", treeId: "T1", role: "planner" },
+    { eventKey: "recorded-overlap", at: "2026-10-10T07:00:09Z", type: "request_attempt", treeId: "T1", role: "planner", details: {
+      startedAt: "2026-10-10T07:00:01Z", finishedAt: "2026-10-10T07:00:11Z",
+    } },
+    { eventKey: "agent-end", at: "2026-10-10T07:00:10Z", type: "agent_end", treeId: "T1", role: "planner" },
+    { eventKey: "recorded-later", at: "2026-10-10T07:00:14Z", type: "request_attempt", treeId: "T1", role: "planner", details: {
+      startedAt: "2026-10-10T07:00:12Z", finishedAt: "2026-10-10T07:00:13Z",
+    } },
+  ]);
+  const spans = [...model.spans].sort((left, right) => left.startXPx - right.startXPx);
+  assert.deepEqual(spans.map(({ startMs, endMs, durationMs }) => [startMs, endMs, durationMs]), [
+    [Date.parse("2026-10-10T07:00:00Z"), Date.parse("2026-10-10T07:00:10Z"), 10_000],
+    [Date.parse("2026-10-10T07:00:01Z"), Date.parse("2026-10-10T07:00:11Z"), 10_000],
+    [Date.parse("2026-10-10T07:00:12Z"), Date.parse("2026-10-10T07:00:13Z"), 1_000],
+  ], "vertical sublanes must preserve each recorded start, end, and duration");
+  assert.equal(spans[0].endXPx > spans[1].startXPx, true, "first two duration intervals overlap horizontally");
+  assert.notEqual(spans[0].barSlot, spans[1].barSlot, "overlapping duration buttons need separate hit rows");
+  assert.equal(spans[0].barSlot, spans[2].barSlot, "a later non-overlapping bar can reuse a row");
+  assert.equal(model.lanes[0].maxBarSlots, 2);
+});
+
+test("near-zero duration bars keep distinct hit targets without widening the recorded interval", () => {
+  const model = buildTimelineModel([
+    { eventKey: "tool-a-start", at: "2026-10-10T07:00:00.000Z", type: "tool_execution_start", role: "worker", toolCallId: "a" },
+    { eventKey: "tool-a-end", at: "2026-10-10T07:00:00.002Z", type: "tool_execution_end", role: "worker", toolCallId: "a" },
+    { eventKey: "tool-b-start", at: "2026-10-10T07:00:00.004Z", type: "tool_execution_start", role: "worker", toolCallId: "b" },
+    { eventKey: "tool-b-end", at: "2026-10-10T07:00:00.006Z", type: "tool_execution_end", role: "worker", toolCallId: "b" },
+    { eventKey: "tool-c-start", at: "2026-10-10T07:00:30.000Z", type: "tool_execution_start", role: "worker", toolCallId: "c" },
+    { eventKey: "tool-c-end", at: "2026-10-10T07:00:30.002Z", type: "tool_execution_end", role: "worker", toolCallId: "c" },
+    { eventKey: "long-run-end", at: "2026-10-10T07:01:00.000Z", type: "run_end", role: "worker" },
+  ]);
+  const spans = [...model.spans].sort((left, right) => left.startMs - right.startMs);
+  assert.equal(spans[0].durationMs, 2);
+  assert.equal(spans[0].widthPx < 1, true, "the visual interval remains at its saved time scale");
+  assert.equal(spans[0].hitWidthPx, 15, "the interactive target stays reachable");
+  assert.notEqual(spans[0].barSlot, spans[1].barSlot, "close target regions must not overlap");
+  assert.equal(spans[0].barSlot, spans[2].barSlot, "a distant interval can reuse the compact row");
+  assert.equal(model.lanes[0].maxBarSlots, 2);
+});
+
+test("horizontal timeline separates markers whose pointer targets would overlap", () => {
+  const model = buildTimelineModel([
+    { eventKey: "close-first", at: "2026-10-10T07:00:00.000Z", type: "first", treeId: "T1", branchId: "A", role: "worker" },
+    { eventKey: "close-second", at: "2026-10-10T07:00:00.001Z", type: "second", treeId: "T1", branchId: "A", role: "worker" },
+    { eventKey: "far-later", at: "2026-10-10T07:30:00.000Z", type: "later", treeId: "T1", branchId: "A", role: "worker" },
+  ]);
+  const events = model.lanes[0].events;
+  assert.equal(Math.abs(events[0].xPx - events[1].xPx) < 15, true);
+  assert.notEqual(events[0].slot, events[1].slot, "nearby event buttons need non-overlapping pointer targets");
+  assert.equal(events[0].slot, events[2].slot, "distant markers can reuse a compact lane slot");
+});
+
+test("horizontal timeline groups only exactly co-timed records within one lane and keeps raw records selectable", () => {
+  const model = buildTimelineModel([
+    { eventKey: "same-first", at: "2026-10-10T07:00:00.000Z", type: "progress", treeId: "T1", branchId: "A", role: "worker" },
+    { eventKey: "same-second", at: "2026-10-10T07:00:00.000Z", type: "tool_execution_end", treeId: "T1", branchId: "A", role: "worker" },
+    { eventKey: "nearby", at: "2026-10-10T07:00:00.001Z", type: "progress", treeId: "T1", branchId: "A", role: "worker" },
+    { eventKey: "other-branch", at: "2026-10-10T07:00:00.000Z", type: "progress", treeId: "T1", branchId: "B", role: "worker" },
+  ]);
+  const workerA = model.lanes.find(lane => lane.branchId === "A");
+  assert.equal(workerA.pointGroups.length, 2);
+  const coincident = workerA.pointGroups.find(group => group.items.length === 2);
+  assert.deepEqual(coincident.items.map(item => item.event.eventKey), ["same-first", "same-second"]);
+  assert.equal(coincident.items.every(item => item.slot === coincident.slot), true);
+  assert.equal(model.timedEvents.length, 4, "grouping must retain every source event");
+  assert.equal(model.lanes.find(lane => lane.branchId === "B").pointGroups[0].items.length, 1,
+    "events from another branch stay in their own lane");
+});
+
+test("disclosure state survives rerender, explicit collapse, and session or revision switching", () => {
+  const makeDetails = () => {
+    const details = { open: false, dataset: {}, handlers: {}, addEventListener(name, handler) { this.handlers[name] = handler; } };
+    return details;
+  };
+  const sessionA = new Map(), sessionB = new Map();
+  const workerSummary = JSON.stringify(["conversation", "T1/A/A1/worker", "worker summary"]);
+  const nestedHistory = JSON.stringify(["conversation", "T1/A/A1/worker", "recorded history", "message 12"]);
+  let disclosure = makeDetails();
+  bindDisclosureState(disclosure, sessionA, workerSummary);
+  disclosure.open = true;
+  disclosure.handlers.toggle();
+  let rerendered = makeDetails();
+  bindDisclosureState(rerendered, sessionA, workerSummary);
+  assert.equal(rerendered.open, true);
+  rerendered.open = false;
+  rerendered.handlers.toggle();
+  assert.equal(bindDisclosureState(makeDetails(), sessionA, workerSummary).open, false,
+    "an explicit collapse persists across polling rerenders");
+  const nested = makeDetails();
+  bindDisclosureState(nested, sessionA, nestedHistory);
+  nested.open = true;
+  nested.handlers.toggle();
+  assert.equal(bindDisclosureState(makeDetails(), sessionA, nestedHistory).open, true,
+    "nested saved history has its own stable state");
+  assert.equal(bindDisclosureState(makeDetails(), sessionB, workerSummary).open, false,
+    "the same branch and section in another session is isolated");
+  const otherRevision = JSON.stringify(["conversation", "T1/A/A2/worker", "worker summary"]);
+  assert.equal(bindDisclosureState(makeDetails(), sessionA, otherRevision).open, false,
+    "a different revision is isolated");
 });
 
 test("horizontal timeline keeps missing timestamps unpositioned and same-time order stable", () => {
@@ -565,6 +677,10 @@ test("server is loopback-only, read-only, local-asset only, and redacts its API 
   assert.equal(timelineModule.status, 200);
   assert.match(timelineModule.headers.get("content-type"), /javascript/);
   assert.match(await timelineModule.text(), /buildTimelineModel/);
+  const conversationModule = await fetch(`http://127.0.0.1:${port}/local-monitor-conversations.mjs`);
+  assert.equal(conversationModule.status, 200);
+  assert.match(conversationModule.headers.get("content-type"), /javascript/);
+  assert.match(await conversationModule.text(), /bindDisclosureState/);
   const response = await fetch(`http://127.0.0.1:${port}/api/snapshot`);
   assert.equal(response.status, 200);
   const body = await response.text();

@@ -1,5 +1,12 @@
 // Merge copies only when immutable record identity or an explicit saved
 // message/tool identity supports it. Ambiguous source occurrences stay distinct.
+export function bindDisclosureState(details, state, key, defaultOpen = false) {
+  details.open = state.has(key) ? state.get(key) : Boolean(defaultOpen);
+  details.dataset.disclosureKey = key;
+  details.addEventListener("toggle", () => state.set(key, details.open));
+  return details;
+}
+
 export function mergeConversationRecords(records) {
   const byId = new Map(), merged = new Map();
   for (const record of records) {
