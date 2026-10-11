@@ -8,7 +8,7 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { buildTimelineModel, rememberTimelineScroll, timelineLane } from "../public/local-monitor-timeline.mjs";
-import { bindDisclosureState } from "../public/local-monitor-conversations.mjs";
+import { attemptDisclosureIdentity, bindDisclosureState } from "../public/local-monitor-conversations.mjs";
 import {
   buildSnapshot,
   createLocalMonitorServer,
@@ -464,6 +464,24 @@ test("disclosure state survives rerender, explicit collapse, and session or revi
   const otherRevision = JSON.stringify(["conversation", "T1/A/A2/worker", "worker summary"]);
   assert.equal(bindDisclosureState(makeDetails(), sessionA, otherRevision).open, false,
     "a different revision is isolated");
+});
+
+test("duplicate attempt disclosures have independent stable identities", () => {
+  const attempt = { treeId: "T1", branchId: "A", revisionId: "A1", role: "worker", scope: "branch",
+    attempt: 1, label: "worker", startedAt: "2026-10-10T07:00:00Z" };
+  const firstKey = JSON.stringify(attemptDisclosureIdentity(attempt, 0));
+  const secondKey = JSON.stringify(attemptDisclosureIdentity(attempt, 1));
+  assert.notEqual(firstKey, secondKey, "identical attempts need an occurrence discriminator");
+
+  const session = new Map();
+  const openFirst = { open: false, dataset: {}, addEventListener(name, handler) { this.toggle = handler; } };
+  bindDisclosureState(openFirst, session, firstKey);
+  openFirst.open = true;
+  openFirst.toggle();
+  assert.equal(bindDisclosureState({ open: false, dataset: {}, addEventListener() {} }, session, secondKey).open, false,
+    "opening one duplicate attempt must not open its sibling");
+  assert.equal(bindDisclosureState({ open: false, dataset: {}, addEventListener() {} }, session, firstKey).open, true,
+    "the same occurrence retains its state after rerender");
 });
 
 test("horizontal timeline keeps missing timestamps unpositioned and same-time order stable", () => {

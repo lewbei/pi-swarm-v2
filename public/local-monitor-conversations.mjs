@@ -7,6 +7,11 @@ export function bindDisclosureState(details, state, key, defaultOpen = false) {
   return details;
 }
 
+export function attemptDisclosureIdentity(attempt, duplicateIndex = 0) {
+  return [attempt.treeId ?? null, attempt.branchId ?? null, attempt.revisionId ?? null, attempt.role ?? null,
+    attempt.scope ?? null, attempt.attempt ?? null, attempt.label ?? null, attempt.startedAt ?? null, duplicateIndex];
+}
+
 export function mergeConversationRecords(records) {
   const byId = new Map(), merged = new Map();
   for (const record of records) {

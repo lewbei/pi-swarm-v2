@@ -1,5 +1,5 @@
 import { buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll } from "./local-monitor-timeline.mjs";
-import { bindDisclosureState, mergeConversationRecords } from "./local-monitor-conversations.mjs";
+import { attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords } from "./local-monitor-conversations.mjs";
 
 const $ = (id) => document.getElementById(id);
 let currentSnapshot = null;
@@ -328,11 +328,6 @@ function renderTrees(snapshot) {
   }
 }
 
-function attemptDisclosureIdentity(attempt) {
-  return [attempt.treeId ?? null, attempt.branchId ?? null, attempt.revisionId ?? null, attempt.role ?? null,
-    attempt.scope ?? null, attempt.attempt ?? null, attempt.label ?? null, attempt.startedAt ?? null];
-}
-
 function appendAttemptContent(parent, attempt, { includeRecordedBodies = true, identityKey = attemptDisclosureIdentity(attempt) } = {}) {
   const facts = [];
   if (attempt.model) facts.push(`${attempt.provider ?? "Provider unknown"} · ${attempt.model}`);
@@ -400,6 +395,7 @@ function renderAttempts(snapshot) {
   const list = $("attempts");
   list.replaceChildren();
   const attempts = snapshot.attempts ?? [];
+  const duplicateOccurrences = new Map();
   $("attempt-count").textContent = `${attempts.length} recorded`;
   if (!attempts.length) {
     list.append(element("div", "no-data", "No role attempts recorded."));
@@ -407,7 +403,11 @@ function renderAttempts(snapshot) {
   }
   for (const attempt of attempts) {
     const details = element("details", "attempt-entry");
-    const identityKey = attemptDisclosureIdentity(attempt);
+    const identityBase = attemptDisclosureIdentity(attempt);
+    const signature = JSON.stringify(identityBase.slice(0, -1));
+    const duplicateIndex = duplicateOccurrences.get(signature) ?? 0;
+    duplicateOccurrences.set(signature, duplicateIndex + 1);
+    const identityKey = attemptDisclosureIdentity(attempt, duplicateIndex);
     bindDetailsState(details, ["attempt-entry", identityKey]);
     const summary = element("summary", "attempt-summary");
     summary.append(element("span", "", `${attempt.role} · ${attempt.treeId ?? "tree unknown"}${attempt.branchId ? ` / ${attempt.branchId}` : ""}`));

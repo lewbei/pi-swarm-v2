@@ -91,17 +91,12 @@ export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth
 
   const lanesByKey = new Map();
   const laneFor = (lane) => {
-    if (!lanesByKey.has(lane.key)) lanesByKey.set(lane.key, { ...lane, events: [], untimedEvents: [], maxSlots: 0 });
+    if (!lanesByKey.has(lane.key)) lanesByKey.set(lane.key, { ...lane, events: [], untimedEvents: [] });
     return lanesByKey.get(lane.key);
   };
-  const slots = new Map();
   for (const item of timed) {
     const lane = laneFor(item.lane);
-    const collisionKey = `${item.lane.key}\u0000${item.atMs}`;
-    const slot = slots.get(collisionKey) ?? 0;
-    slots.set(collisionKey, slot + 1);
-    lane.maxSlots = Math.max(lane.maxSlots, slot + 1);
-    lane.events.push({ ...item, xPx: null, slot, endPending: false, unmatchedEnd: false });
+    lane.events.push({ ...item, xPx: null, endPending: false, unmatchedEnd: false });
   }
   for (const item of untimed) laneFor(item.lane).untimedEvents.push(item);
 
