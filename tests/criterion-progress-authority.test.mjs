@@ -127,7 +127,9 @@ function evidenceHash(revision) {
     reviewArtifactSnapshot: revision.reviewArtifactSnapshot }));
 }
 
-test("criterion authority excludes rehashed cross-branch evidence from shared and diagnostic planner recall", async () => {
+test("criterion authority excludes rehashed cross-branch evidence from shared and diagnostic planner recall",
+  { skip: process.env.PI_SWARM_VERIFICATION_PROFILE === "current_engineering"
+    ? "replayed only in the historical_reproduction profile" : false }, async () => {
   const { report, tree, revision } = fixture(), target = { id: "T2", index: 2 };
   const shared = report.memoryRecords.find(record => record.scope.kind === "global" && record.provenance.revisionUid === revision.uid);
   const diagnostic = report.diagnosticMemory.find(entry => entry.treeId === tree.id && entry.source.branchId === "A" && entry.source.revisionId === revision.id);

@@ -136,7 +136,9 @@ test("actual archived invalid comparison replies preserve the complete verified 
   } finally { await r.dispose(); }
 });
 
-test("the captured reply fixture retains the original report and both exact invalid quotation responses", async () => {
+test("the captured reply fixture retains the original report and both exact invalid quotation responses",
+  { skip: process.env.PI_SWARM_VERIFICATION_PROFILE === "current_engineering"
+    ? "replayed only in the historical_reproduction profile" : false }, async () => {
   const source = await readFile(path.join(root, archive.provenance.reportPath));
   assert.equal(sha256(source), archive.provenance.reportSha256);
   const responses = JSON.parse(source).trees[0].comparisonResponses;

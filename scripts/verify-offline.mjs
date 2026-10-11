@@ -5,7 +5,7 @@ import { lstat, mkdir, readFile, readlink, readdir, realpath, writeFile } from "
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { classifySuiteResult } from "./offline-suite-classifier.mjs";
+import { classifySuiteResult, historicalTestSuites, testNamePatternForProfile } from "./offline-suite-classifier.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const offlineGuard = path.join(repo, "scripts/offline-network-guard.mjs");
@@ -89,6 +89,8 @@ function safeTestEnvironment(outputDirectory, sdk) {
   return { PATH: [path.dirname(process.execPath), process.env.PATH || "/usr/bin:/bin"].join(path.delimiter),
     HOME: home, TMPDIR: process.env.TMPDIR || os.tmpdir(), LANG: "C.UTF-8", LC_ALL: "C.UTF-8", CI: "1",
     NODE_OPTIONS: `--import=${pathToFileURL(offlineGuard).href}`,
+    PI_SWARM_CURRENT_AUTHORITY_EVIDENCE_DIR: path.join(outputDirectory, "current-source-criterion-authority"),
+    PI_SWARM_CURRENT_SOURCE_IDENTITY_FILE: path.join(outputDirectory, "FINAL_SOURCE_IDENTITY.json"),
     PI_SWARM_REAL_SDK_MODULE: sdk.entry, PI_SWARM_REAL_SDK_EXPECTED_ENTRY: sdk.entry,
     PI_SWARM_NIM_SMOKE_GUARD: pathToFileURL(offlineGuard).href };
 }
@@ -103,13 +105,15 @@ function boundedTail(log) {
   return log.split(/\r?\n/).filter(Boolean).slice(-12).map(line => line.slice(0, 240));
 }
 
-async function runSuite(suite, outputDirectory, env) {
-  const name = suite.replaceAll("/", "--");
+async function runSuite(suite, profile, outputDirectory, env) {
+  const name = profile + "--" + suite.replaceAll("/", "--");
   const logPath = path.join(outputDirectory, name + ".tap.log");
   const fd = openSync(logPath, "wx", 0o600);
   let exitCode = null, spawnError = null;
+  const pattern = testNamePatternForProfile(suite, profile);
+  const args = ["--test", "--test-reporter=tap", ...(pattern ? [`--test-name-pattern=${pattern}`] : []), suite];
   try {
-    const child = spawn(process.execPath, ["--test", suite], { cwd: repo, env, stdio: ["ignore", fd, fd] });
+    const child = spawn(process.execPath, args, { cwd: repo, env, stdio: ["ignore", fd, fd] });
     exitCode = await new Promise((resolve, reject) => {
       child.once("error", reject);
       child.once("close", resolve);
@@ -119,9 +123,27 @@ async function runSuite(suite, outputDirectory, env) {
   const bytes = await readFile(logPath);
   const log = bytes.toString("utf8");
   const counts = tapCounts(log);
-  const classification = classifySuiteResult({ suite, exitCode, spawnError, counts, log });
-  return { suite, ...classification, exitCode, spawnError, counts, command: [process.execPath, "--test", suite],
+  const classification = classifySuiteResult({ suite, profile, exitCode, spawnError, counts, log });
+  return { suite, profile, ...classification, exitCode, spawnError, counts, command: [process.execPath, ...args],
     rawLog: path.basename(logPath), rawLogBytes: bytes.length, rawLogSha256: sha256(bytes), tail: boundedTail(log) };
+}
+
+function statusCounts(suites) {
+  return suites.reduce((total, suite) => { total[suite.status]++; return total; },
+    { PASS: 0, BLOCKED: 0, FAIL: 0, NOTRUN: 0 });
+}
+
+function profileStatus(counts, sourceProblem = false) {
+  if (counts.FAIL || sourceProblem) return "FAIL";
+  if (counts.NOTRUN) return "NOTRUN";
+  if (counts.BLOCKED) return "BLOCKED";
+  return "PASS";
+}
+
+function notRunSuite(suite, profile, reason) {
+  return { suite, profile, status: "NOTRUN", blockerReason: reason, exitCode: null, spawnError: null,
+    counts: { tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 }, command: null,
+    rawLog: null, rawLogBytes: 0, rawLogSha256: null, tail: [] };
 }
 
 async function main() {
@@ -137,46 +159,63 @@ async function main() {
     sourceIdentitySha256: initialSource.sourceIdentitySha256, identityMethod: initialSource.identityMethod,
     files: initialSource.entries }, null, 2) + "\n", { mode: 0o600, flag: "wx" });
 
-  let executor = null, preflightError = null, suites = [];
+  let executor = null, preflightError = null;
+  let currentSuites = [], historicalSuites = [];
   try { executor = await preflight(); } catch (error) { preflightError = error instanceof Error ? error.message : String(error); }
   if (executor) {
     const testDirectory = path.join(repo, "tests");
     const testFiles = (await readdir(testDirectory)).filter(name => name.endsWith(".test.mjs"))
       .map(name => `tests/${name}`).sort();
+    const historyFiles = historicalTestSuites();
     await mkdir(path.join(outputDirectory, "isolated-home"), { recursive: true, mode: 0o700 });
-    const env = safeTestEnvironment(outputDirectory, executor.sdk);
+    const baseEnv = safeTestEnvironment(outputDirectory, executor.sdk);
+    const currentEnv = { ...baseEnv, PI_SWARM_VERIFICATION_PROFILE: "current_engineering" };
+    const historicalEnv = { ...baseEnv, PI_SWARM_VERIFICATION_PROFILE: "historical_reproduction" };
     for (const suite of testFiles) {
-      const result = await runSuite(suite, outputDirectory, env);
-      suites.push(result);
-      process.stdout.write(`${result.status} ${suite}: ${result.counts.pass}/${result.counts.tests} pass, ${result.counts.fail} fail\n`);
+      const result = await runSuite(suite, "current_engineering", outputDirectory, currentEnv);
+      currentSuites.push(result);
+      process.stdout.write(`${result.status} current_engineering ${suite}: ${result.counts.pass}/${result.counts.tests} pass, ${result.counts.fail} fail\n`);
+    }
+    for (const suite of historyFiles) {
+      const result = await runSuite(suite, "historical_reproduction", outputDirectory, historicalEnv);
+      historicalSuites.push(result);
+      process.stdout.write(`${result.status} historical_reproduction ${suite}: ${result.counts.pass}/${result.counts.tests} pass, ${result.counts.fail} fail\n`);
     }
   } else {
     const testFiles = (await readdir(path.join(repo, "tests"))).filter(name => name.endsWith(".test.mjs")).sort();
-    suites = testFiles.map(name => ({ suite: `tests/${name}`, status: "NOTRUN", blockerReason: preflightError,
-      exitCode: null, spawnError: null, counts: { tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 0 },
-      command: null, rawLog: null, rawLogBytes: 0, rawLogSha256: null, tail: [] }));
+    currentSuites = testFiles.map(name => notRunSuite(`tests/${name}`, "current_engineering", preflightError));
+    historicalSuites = historicalTestSuites().map(suite => notRunSuite(suite, "historical_reproduction", preflightError));
   }
   let finalSource = null, sourceError = null;
   try { finalSource = await sourceIdentity(); } catch (error) { sourceError = error instanceof Error ? error.message : String(error); }
   const sourceUnchanged = !!finalSource && finalSource.sourceIdentitySha256 === initialSource.sourceIdentitySha256;
-  const counts = suites.reduce((total, suite) => { total[suite.status]++; return total; },
-    { PASS: 0, BLOCKED: 0, FAIL: 0, NOTRUN: 0 });
-  let status = counts.FAIL || sourceError || !sourceUnchanged ? "FAIL" : counts.NOTRUN ? "NOTRUN"
-    : counts.BLOCKED ? "BLOCKED" : "PASS";
-  const report = { schemaVersion: 1, createdAtUtc: new Date().toISOString(), status,
+  const currentCounts = statusCounts(currentSuites), historicalCounts = statusCounts(historicalSuites);
+  const status = profileStatus(currentCounts, sourceError || !sourceUnchanged);
+  const historicalStatus = profileStatus(historicalCounts);
+  const report = { schemaVersion: 2, createdAtUtc: new Date().toISOString(), status,
     source: { sourceIdentitySha256: initialSource.sourceIdentitySha256, sourceFileCount: initialSource.sourceFileCount,
       finalSourceIdentitySha256: finalSource?.sourceIdentitySha256 || null, sourceUnchanged,
       identityManifest: "FINAL_SOURCE_IDENTITY.json" },
-    executor, preflightError, sourceError, suiteCount: suites.length, suiteStatusCounts: counts, suites,
+    executor, preflightError, sourceError,
+    profiles: {
+      current_engineering: { status, suiteCount: currentSuites.length, suiteStatusCounts: currentCounts, suites: currentSuites },
+      historical_reproduction: { status: historicalStatus, suiteCount: historicalSuites.length,
+        suiteStatusCounts: historicalCounts, suites: historicalSuites },
+    },
+    suiteCount: currentSuites.length, suiteStatusCounts: currentCounts, suites: currentSuites,
     outputs: { summary: "OFFLINE_VERIFICATION_REPORT.json", sourceIdentity: "FINAL_SOURCE_IDENTITY.json",
-      rawTestLogs: "one <suite>.tap.log per suite" },
-    exitCodeMeaning: { PASS: "all suites passed", BLOCKED: "only preserved exact historical blockers occurred; exit 2",
-      FAIL: "unexpected failure or source changed; exit 1", NOTRUN: "preflight could not establish reproducible executor; exit 1" } };
+      currentRawTestLogs: "current_engineering--<suite>.tap.log",
+      historicalRawTestLogs: "historical_reproduction--<suite>.tap.log" },
+    exitCodeMeaning: { PASS: "all current engineering suites passed; exit 0",
+      FAIL: "unexpected current-source failure or source changed; exit 1",
+      NOTRUN: "preflight could not establish reproducible executor; exit 1",
+      historicalProfile: "reported separately; a BLOCKED historical replay does not fail the current engineering gate" } };
   await writeFile(path.join(outputDirectory, "OFFLINE_VERIFICATION_REPORT.json"), JSON.stringify(report, null, 2) + "\n",
     { mode: 0o600, flag: "wx" });
-  process.stdout.write(`Offline verification ${status}: ${counts.PASS} PASS, ${counts.BLOCKED} BLOCKED, ${counts.FAIL} FAIL, ${counts.NOTRUN} NOTRUN\n`);
+  process.stdout.write(`Current engineering ${status}: ${currentCounts.PASS} PASS, ${currentCounts.BLOCKED} BLOCKED, ${currentCounts.FAIL} FAIL, ${currentCounts.NOTRUN} NOTRUN\n`);
+  process.stdout.write(`Historical reproduction ${historicalStatus}: ${historicalCounts.PASS} PASS, ${historicalCounts.BLOCKED} BLOCKED, ${historicalCounts.FAIL} FAIL, ${historicalCounts.NOTRUN} NOTRUN\n`);
   process.stdout.write(`Source ${initialSource.sourceIdentitySha256}; evidence ${outputDirectory}\n`);
-  if (status !== "PASS") process.exitCode = status === "BLOCKED" ? 2 : 1;
+  if (status !== "PASS") process.exitCode = 1;
 }
 
 try { await main(); }

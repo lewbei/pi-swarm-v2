@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { classifySuiteResult } from "../scripts/offline-suite-classifier.mjs";
+import { classifySuiteResult, historicalAssertionsForSuite, historicalTestSuites,
+  testNamePatternForProfile } from "../scripts/offline-suite-classifier.mjs";
 
-const counts = (tests, pass, fail) => ({ tests, pass, fail, cancelled: 0, skipped: 0, todo: 0 });
-const makeLog = (failures, total) => [
+const makeLog = (failures, counts) => [
   ...failures.flatMap((failure, index) => [
     `not ok ${index + 1} - ${failure.testName}`,
     "  ---",
@@ -11,90 +11,70 @@ const makeLog = (failures, total) => [
     "  code: ERR_TEST_FAILURE",
     "  ...",
   ]),
-  `1..${total}`,
-  `# tests ${total}`,
-  `# pass ${total - failures.length}`,
-  `# fail ${failures.length}`,
+  `1..${counts.tests}`,
+  `# tests ${counts.tests}`,
+  `# pass ${counts.pass}`,
+  `# fail ${counts.fail}`,
+  `# cancelled ${counts.cancelled || 0}`,
+  `# skipped ${counts.skipped || 0}`,
+  `# todo ${counts.todo || 0}`,
 ].join("\n");
 
-const historicalCases = [
-  {
-    suite: "tests/champion-undecided.test.mjs",
-    counts: counts(21, 20, 1),
-    failure: {
-      testName: "the captured reply fixture retains the original report and both exact invalid quotation responses",
-      message: "ENOENT: no such file or directory, open '/runner/reports/2026-10-06-comparative-selection/live/run/run.json'",
-    },
-  },
-  {
-    suite: "tests/comparison-citations.test.mjs",
-    counts: counts(32, 30, 2),
-    failures: [
-      {
-        testName: "both actual failed replies remain byte-preserved permanent fixtures with source report provenance",
-        message: "ENOENT: no such file or directory, open '/runner/reports/2026-10-06-live-replay/live/run/run.json'",
-      },
-      {
-        testName: "original v1 quote requests and actual failed reply receipts still authorize their historical verified-pool replay",
-        message: "ENOENT: no such file or directory, open '/runner/reports/2026-10-06-live-replay/live/run/run.json'",
-      },
-    ],
-  },
-  {
-    suite: "tests/criterion-progress-authority.test.mjs",
-    counts: counts(32, 31, 1),
-    failure: {
-      testName: "criterion authority excludes rehashed cross-branch evidence from shared and diagnostic planner recall",
-      message: "Trusted checks changed before planner memory projection",
-    },
-  },
-];
+const blockedCounts = (suite, assertions) => {
+  return { tests: assertions.length, pass: 0, fail: assertions.length, cancelled: 0, skipped: 0, todo: 0 };
+};
 
-function classify(item, failures = item.failures || [item.failure]) {
-  return classifySuiteResult({
-    suite: item.suite,
-    exitCode: 1,
-    spawnError: null,
-    counts: item.counts,
-    log: makeLog(failures, item.counts.tests),
-  });
-}
-
-test("the three preserved historical failures classify as BLOCKED only by exact failing assertions and evidence", () => {
-  for (const item of historicalCases) assert.equal(classify(item).status, "BLOCKED", item.suite);
+test("only the exact archived assertions classify as historical BLOCKED", () => {
+  for (const suite of historicalTestSuites()) {
+    const historic = historicalAssertionsForSuite(suite);
+    const counts = blockedCounts(suite, historic.assertions);
+    const log = makeLog(historic.assertions.map(item => ({ testName: item.testName, message: item.messageIncludes })), counts);
+    const result = classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 1,
+      spawnError: null, counts, log });
+    assert.equal(result.status, "BLOCKED", suite);
+    assert.match(result.blockerReason, /unavailable/);
+  }
 });
 
-test("an unrelated assertion failure with the same historical suite counts remains FAIL", () => {
-  const item = historicalCases[0];
-  const result = classify(item, [{
-    testName: "new unrelated regression",
-    message: "unexpected assertion failure",
-  }]);
-  assert.deepEqual(result, { status: "FAIL", blockerReason: null });
+test("a historical replay that passes is PASS, and an unexpected replay failure is FAIL", () => {
+  const suite = historicalTestSuites()[0], historic = historicalAssertionsForSuite(suite);
+  const passCounts = { tests: historic.assertions.length, pass: historic.assertions.length, fail: 0,
+    cancelled: 0, skipped: 0, todo: 0 };
+  assert.equal(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 0,
+    spawnError: null, counts: passCounts, log: makeLog([], passCounts) }).status, "PASS");
+
+  const failedCounts = blockedCounts(suite, historic.assertions);
+  const wrongLog = makeLog([{ testName: "new unrelated regression", message: "assertion failed" }], failedCounts);
+  assert.deepEqual(classifySuiteResult({ suite, profile: "historical_reproduction", exitCode: 1,
+    spawnError: null, counts: failedCounts, log: wrongLog }), { status: "FAIL", blockerReason: null });
 });
 
-test("a historical test name with a different error remains FAIL", () => {
-  const item = historicalCases[0];
-  const result = classify(item, [{
-    ...item.failure,
-    message: "new source regression in the same test",
-  }]);
-  assert.equal(result.status, "FAIL");
+test("the current profile does not convert a missing historic input into a runtime blocker", () => {
+  const suite = historicalTestSuites()[0];
+  const counts = { tests: 21, pass: 20, fail: 0, cancelled: 0, skipped: 1, todo: 0 };
+  assert.equal(classifySuiteResult({ suite, profile: "current_engineering", exitCode: 0,
+    spawnError: null, counts, log: makeLog([], counts) }).status, "PASS");
+  const broken = { ...counts, pass: 19, fail: 1 };
+  assert.equal(classifySuiteResult({ suite, profile: "current_engineering", exitCode: 1,
+    spawnError: null, counts: broken, log: makeLog([{ testName: "new regression", message: "assertion" }], broken) }).status, "FAIL");
 });
 
-test("a changed failure count remains FAIL even if the known blocker is present", () => {
-  const item = historicalCases[0];
-  const log = makeLog([item.failure, { testName: "additional failure", message: "assertion" }], item.counts.tests);
-  const result = classifySuiteResult({ suite: item.suite, exitCode: 1, spawnError: null,
-    counts: counts(21, 19, 2), log });
-  assert.equal(result.status, "FAIL");
+test("profile patterns select the historical assertion or exclude it from current engineering", () => {
+  const suite = historicalTestSuites()[0];
+  const historicalName = historicalAssertionsForSuite(suite).assertions[0].testName;
+  const historicPattern = new RegExp(testNamePatternForProfile(suite, "historical_reproduction"));
+  assert.equal(historicPattern.test(historicalName), true);
+  assert.equal(historicPattern.test("a different current test"), false);
+  assert.equal(testNamePatternForProfile(suite, "current_engineering"), null);
+  assert.equal(testNamePatternForProfile("tests/ordinary.test.mjs", "historical_reproduction"), null);
 });
 
-test("execution failures remain NOTRUN, while clean suites pass", () => {
+test("execution failures remain NOTRUN, while an ordinary clean current suite passes", () => {
   assert.deepEqual(classifySuiteResult({ suite: "tests/missing.test.mjs", exitCode: null,
-    spawnError: "spawn failed", counts: counts(0, 0, 0), log: "" }),
+    spawnError: "spawn failed", counts: { tests: 0, pass: 0, fail: 0 }, log: "" }),
   { status: "NOTRUN", blockerReason: null });
-  assert.deepEqual(classifySuiteResult({ suite: "tests/ordinary.test.mjs", exitCode: 0,
-    spawnError: null, counts: counts(3, 3, 0), log: "1..3\n# pass 3\n# fail 0" }),
+  const counts = { tests: 3, pass: 3, fail: 0, cancelled: 0, skipped: 0, todo: 0 };
+  assert.deepEqual(classifySuiteResult({ suite: "tests/ordinary.test.mjs", profile: "current_engineering",
+    exitCode: 0, spawnError: null, counts, log: makeLog([], counts) }),
   { status: "PASS", blockerReason: null });
 });

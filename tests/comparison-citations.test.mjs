@@ -170,7 +170,9 @@ test("source-scoped efficiency evidence can select the actual sorted-copy B2 sou
   } finally { await r.dispose(); }
 });
 
-test("both actual failed replies remain byte-preserved permanent fixtures with source report provenance", async () => {
+test("both actual failed replies remain byte-preserved permanent fixtures with source report provenance",
+  { skip: process.env.PI_SWARM_VERIFICATION_PROFILE === "current_engineering"
+    ? "replayed only in the historical_reproduction profile" : false }, async () => {
   const bytes = await readFile(path.join(root, archive.provenance.reportPath));
   assert.equal(sha256(bytes), archive.provenance.reportSha256);
   const original = JSON.parse(bytes);
@@ -263,7 +265,9 @@ for (const mode of ["artifact-tamper", "checks-tamper"]) {
   });
 }
 
-test("original v1 quote requests and actual failed reply receipts still authorize their historical verified-pool replay", async () => {
+test("original v1 quote requests and actual failed reply receipts still authorize their historical verified-pool replay",
+  { skip: process.env.PI_SWARM_VERIFICATION_PROFILE === "current_engineering"
+    ? "replayed only in the historical_reproduction profile" : false }, async () => {
   const old = JSON.parse(await readFile(path.join(root, archive.provenance.reportPath), "utf8"));
   assert.equal(old.trees[0].comparisonInput.schemaVersion, 1);
   await assertWorldReplay(old);

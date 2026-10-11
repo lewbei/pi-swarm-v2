@@ -67,6 +67,7 @@ export async function prepareDurableComparisonRun({ outputDirectory, manifest, n
   validateManifest(manifest);
   const directory = path.resolve(outputDirectory);
   await mkdir(directory, { recursive: false, mode: 0o700 });
+  await syncDirectory(path.dirname(directory));
   const frozen = { ...manifest, schemaVersion: 1, state: "PREPARED_NO_DISPATCH", createdAtUtc: now() };
   const manifestText = JSON.stringify(frozen, null, 2) + "\n";
   const manifestPath = path.join(directory, "RUN_MANIFEST.json");
