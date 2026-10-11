@@ -7,8 +7,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { buildTimelineModel, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx, timelineLane } from "../public/local-monitor-timeline.mjs";
-import { attemptDisclosureIdentity, bindDisclosureState } from "../public/local-monitor-conversations.mjs";
+import { buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx, timelineLane } from "../public/local-monitor-timeline.mjs";
+import { attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords } from "../public/local-monitor-conversations.mjs";
 import { isCurrentSnapshotResponse, ledgerPageWindow } from "../public/local-monitor-state.mjs";
 import {
   buildSnapshot,
@@ -24,6 +24,7 @@ import {
 } from "../scripts/local-monitor-server.mjs";
 
 const FIXTURE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures/local-monitor/synthetic");
+const PROJECTION_UI_FIXTURE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "fixtures/local-monitor/projection-ui");
 const MONITOR_MODULE_URL = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../scripts/local-monitor-server.mjs")).href;
 
 function createFifo(t, fifoPath) {
@@ -791,6 +792,100 @@ function historyRun(messages = [], toolExecutions = []) {
     workerAttempts: [{ number: 1, startedAt: "2026-10-10T07:00:00Z", request: { messages }, toolExecutions }],
   }] }] }] };
 }
+async function projectionUiFixtureServer(t) {
+  const [runText, eventsText] = await Promise.all([
+    readFile(path.join(PROJECTION_UI_FIXTURE, "run.json"), "utf8"),
+    readFile(path.join(PROJECTION_UI_FIXTURE, "events.jsonl"), "utf8"),
+  ]);
+  const run = JSON.parse(runText);
+  const events = eventsText.trim().split("\n").map(JSON.parse);
+  return { ...await conversationFixtureServer(t, { run, events }), events };
+}
+
+function clientUiHarness() {
+  const nodes = new Map();
+  let generated = 0;
+  const makeNode = (id, tagName = "div") => {
+    let text = "";
+    const node = {
+      id, tagName, children: [], attributes: {}, handlers: new Map(), dataset: {},
+      className: "", value: "", checked: false, disabled: false, hidden: false,
+      scrollTop: 0, scrollLeft: 0, scrollWidth: 900, clientWidth: 600,
+      style: { setProperty() {} },
+      classList: {
+        add(...names) { node.className = [...new Set([...node.className.split(/\s+/).filter(Boolean), ...names])].join(" "); },
+        remove(...names) { node.className = node.className.split(/\s+/).filter(name => name && !names.includes(name)).join(" "); },
+        contains(name) { return node.className.split(/\s+/).includes(name); },
+      },
+      append(...children) { node.children.push(...children); },
+      replaceChildren(...children) { text = ""; node.children.splice(0, node.children.length, ...children); },
+      addEventListener(name, handler) { node.handlers.set(name, handler); },
+      setAttribute(name, value) { node.attributes[name] = String(value); },
+      getAttribute(name) { return node.attributes[name] ?? null; },
+      removeAttribute(name) { delete node.attributes[name]; },
+      querySelectorAll() { return []; },
+      scrollIntoView() {}, focus() {}, remove() {},
+    };
+    Object.defineProperty(node, "textContent", {
+      get() { return text; },
+      set(value) { text = value == null ? "" : String(value); node.children.splice(0); },
+    });
+    nodes.set(id, node);
+    return node;
+  };
+  const document = {
+    getElementById(id) { return nodes.get(id) ?? makeNode(id); },
+    createElement(tagName) { return makeNode(`generated-${generated++}`, tagName); },
+    querySelector(selector) { return makeNode(selector); },
+  };
+  const location = { href: "http://127.0.0.1:4173/?sessionKey=projection-ui-fixture", pathname: "/", search: "?sessionKey=projection-ui-fixture", hash: "" };
+  const context = {
+    URL, location, document, window: { addEventListener() {} },
+    history: { replaceState() {}, pushState() {} },
+    ResizeObserver: class { observe() {} },
+    getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    setInterval() {},
+    buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll,
+    timelineDurationHitHeightPx, timelineDurationHitTopPx,
+    attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords,
+    isCurrentSnapshotResponse, ledgerPageWindow,
+  };
+  const client = readFile(new URL("../public/local-monitor.js", import.meta.url), "utf8");
+  return client.then(source => {
+    const script = source.replace(/^import [^\n]+;\n/gm, "").replace(/^void initialize\(\);\s*$/m, "") + `
+      globalThis.__renderProjectedSnapshot = (snapshot, eventKey, collapseTurns) => {
+        currentSessionKey = "projection-ui-fixture";
+        currentSnapshot = snapshot;
+        selectedEventKey = eventKey;
+        const view = sessionView();
+        view.collapseTurns = collapseTurns;
+        $("turns-toggle").checked = collapseTurns;
+        renderTimeline(snapshot);
+      };
+    `;
+    runInNewContext(script, context, { timeout: 2000 });
+    const textOf = node => [node.textContent, ...node.children.map(textOf)].filter(Boolean).join("\n");
+    const findNodes = (root, predicate, found = []) => {
+      if (predicate(root)) found.push(root);
+      for (const child of root.children) findNodes(child, predicate, found);
+      return found;
+    };
+    return {
+      nodes,
+      render(snapshot, eventKey, collapseTurns = false) { context.__renderProjectedSnapshot(snapshot, eventKey, collapseTurns); },
+      text(id) { return textOf(nodes.get(id)); },
+      tabs() { return nodes.get("inspector-tabs").children.map(node => node.textContent); },
+      clickTab(label) {
+        const button = nodes.get("inspector-tabs").children.find(node => node.textContent === label);
+        assert.ok(button, `missing ${label} inspector tab`);
+        const handler = button.handlers.get("click");
+        assert.equal(typeof handler, "function", `${label} tab has a click handler`);
+        handler();
+      },
+      find(rootId, predicate) { return findNodes(nodes.get(rootId), predicate); },
+    };
+  });
+}
 async function historyPages(url, contextKey) {
   const records = [];
   let cursor = null, pages = 0;
@@ -820,6 +915,96 @@ async function retainedDetail(url, record) {
   } while (offset !== null);
   return text;
 }
+
+test("raw saved plain-text prompts render in Preview and Raw without promoting summaries or hidden reasoning", async t => {
+  const { url } = await projectionUiFixtureServer(t);
+  const response = await fetch(`${url}/api/snapshot`);
+  assert.equal(response.status, 200);
+  const snapshot = await response.json();
+  const prompt = snapshot.events.find(event => event.type === "request_attempt");
+  assert.deepEqual(prompt.messages, [{ role: "prompt", content: "Use the recorded fixture input; do not infer missing content." }]);
+  assert.equal(timelineLane(prompt).key, "input");
+  assert.equal(prompt.providerSummary, "Provider supplied a summary only; not a prompt transcript.");
+  const serialized = JSON.stringify(snapshot.events);
+  assert.equal(serialized.includes("HIDDEN_PROMPT_REASONING"), false);
+  assert.equal(serialized.includes("fixture-prompt-secret"), false);
+  assert.equal(serialized.includes("NOT_PROJECTED"), false);
+
+  const ui = await clientUiHarness();
+  ui.render(snapshot, prompt.eventKey);
+  assert.deepEqual(ui.tabs(), ["Summary", "Preview", "Raw", "Source"]);
+  const promptRow = ui.nodes.get("event-ledger-list").children[0].children[0];
+  assert.equal(promptRow.children[0].textContent, "PROMPT");
+
+  ui.clickTab("Preview");
+  const preview = ui.text("selected-event");
+  assert.match(preview, /PROMPT/);
+  assert.match(preview, /Use the recorded fixture input; do not infer missing content\./);
+  assert.equal(preview.includes("not a prompt transcript"), false);
+  assert.equal(preview.includes("HIDDEN_PROMPT_REASONING"), false);
+
+  ui.clickTab("Raw");
+  const raw = ui.text("selected-event");
+  assert.match(raw, /"role": "prompt"/);
+  assert.match(raw, /Use the recorded fixture input; do not infer missing content\./);
+  assert.equal(raw.includes("not a prompt transcript"), false);
+  assert.equal(raw.includes("HIDDEN_PROMPT_REASONING"), false);
+
+  ui.clickTab("Summary");
+  const summary = ui.text("selected-event");
+  assert.match(summary, /Provider-supplied summary · saved field/);
+  assert.match(summary, /Provider supplied a summary only; not a prompt transcript\./);
+  assert.equal(summary.includes("Use the recorded fixture input"), false);
+});
+
+test("raw saved turn and tool schema fields reach the Turns and Schema UI through bounded projection", async t => {
+  const { url } = await projectionUiFixtureServer(t);
+  const response = await fetch(`${url}/api/snapshot`);
+  assert.equal(response.status, 200);
+  const snapshot = await response.json();
+  const [prompt, toolCall, toolDefinition, toolSchema] = snapshot.events;
+  assert.equal(prompt.type, "request_attempt");
+  assert.equal(toolCall.details.turnId, "turn-fixture-1");
+  assert.equal(toolCall.details.toolCall.id, "call-fixture-1");
+  assert.equal(toolCall.details.toolCall.arguments.query, "fixture query");
+  assert.equal(toolCall.details.toolCall.schema.description, "Fixture schema from saved tool call");
+  assert.equal(toolDefinition.details.turn.id, "turn-fixture-1");
+  assert.equal(toolDefinition.details.turn.path, undefined);
+  assert.equal(toolDefinition.details.toolDefinition.description, "Fixture tool definition schema");
+  assert.equal(toolSchema.details.toolSchema.description, "Fixture top-level tool schema");
+  assert.equal(toolCall.details.toolCall.arguments.api_key, "[REDACTED]");
+  const serialized = JSON.stringify(snapshot.events);
+  for (const hidden of ["HIDDEN_CALL_SCHEMA_REASONING", "HIDDEN_TURN_REASONING", "HIDDEN_DEFINITION_REASONING",
+    "HIDDEN_TOP_SCHEMA_REASONING", "fixture-call-secret", "fixture-definition-secret", "fixture-schema-secret",
+    "/hidden/fixture/run", "NOT_PROJECTED"]) {
+    assert.equal(serialized.includes(hidden), false, `unsafe or unapproved field leaked: ${hidden}`);
+  }
+
+  const ui = await clientUiHarness();
+  ui.render(snapshot, toolCall.eventKey, true);
+  const turns = ui.nodes.get("turns-toggle");
+  assert.equal(turns.disabled, false);
+  assert.match(turns.title, /Collapse records that share an explicit saved turn ID/);
+  const points = ui.find("timeline-lanes", node => node.className.includes("timeline-point"));
+  assert.equal(points.some(node => node.attributes["aria-label"]?.includes("3 records in explicit turn")), true);
+
+  ui.clickTab("Payload");
+  const payload = ui.text("selected-event");
+  assert.match(payload, /fixture query/);
+  assert.equal(payload.includes("fixture-call-secret"), false);
+  ui.clickTab("Schema");
+  const callSchema = ui.text("selected-event");
+  assert.match(callSchema, /Fixture schema from saved tool call/);
+  assert.equal(callSchema.includes("HIDDEN_CALL_SCHEMA_REASONING"), false);
+  assert.equal(callSchema.includes("fixture-call-secret"), false);
+
+  ui.render(snapshot, toolDefinition.eventKey, true);
+  ui.clickTab("Schema");
+  assert.match(ui.text("selected-event"), /Fixture tool definition schema/);
+  ui.render(snapshot, toolSchema.eventKey, true);
+  ui.clickTab("Schema");
+  assert.match(ui.text("selected-event"), /Fixture top-level tool schema/);
+});
 
 test("retained unkeyed event IDs survive rolling row and UTF-8 byte windows and reconnect", async t => {
   const { directory } = await conversationFixtureServer(t, { run: historyRun(), events: Array.from({ length: 530 }, (_, n) => ({

@@ -272,7 +272,7 @@ function isHiddenMessage(message) {
 function isDisplayableMessage(message) {
   if (isHiddenMessage(message)) return false;
   const role = String(message?.role ?? "").toLowerCase();
-  return !role || ["system", "user", "assistant"].includes(role);
+  return !role || ["system", "user", "assistant", "prompt"].includes(role);
 }
 
 function messageText(message) {
@@ -348,7 +348,8 @@ function toolData(event, attempt = null) {
   const result = event?.toolResult ?? details.result ?? details.output ?? details.toolResult
     ?? execution?.result ?? execution?.output;
   const schema = event?.toolSchema ?? event?.toolDefinition ?? details.toolSchema ?? details.toolDefinition
-    ?? details.schema ?? event?.toolCall?.schema ?? execution?.schema ?? execution?.toolSchema ?? execution?.toolDefinition;
+    ?? details.schema ?? event?.toolCall?.schema ?? details.toolCall?.schema
+    ?? execution?.schema ?? execution?.toolSchema ?? execution?.toolDefinition;
   return { executions, execution, input, result, schema };
 }
 
@@ -910,7 +911,7 @@ function ledgerRole(event, snapshot) {
   const attempt = findMatchingAttempt(event, snapshot);
   const message = eventMessages(event, attempt).find(item => item.role);
   const role = String(message?.role ?? event.role ?? "").toUpperCase();
-  return ["SYSTEM", "USER", "ASSISTANT"].includes(role) ? role : "SYSTEM";
+  return ["SYSTEM", "USER", "ASSISTANT", "PROMPT"].includes(role) ? role : "SYSTEM";
 }
 
 function ledgerIdentity(event) {

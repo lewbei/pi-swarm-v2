@@ -40,12 +40,12 @@ export function timelineLane(event) {
   const messageRole = (part(event?.message?.role) ?? role)?.toLowerCase();
   const hasInputMessage = Array.isArray(event?.messages) && event.messages.some(message => {
     const savedRole = part(message?.role)?.toLowerCase();
-    return savedRole === "user" || savedRole === "system";
+    return savedRole === "user" || savedRole === "system" || savedRole === "prompt";
   });
   const isTool = type.includes("tool") || part(event?.toolName) !== null
     || part(event?.toolCallId) !== null || part(event?.toolCall?.id) !== null;
   const key = isTool ? "tools"
-    : INPUT_EVENT_TYPES.has(type) || messageRole === "user" || messageRole === "system" || hasInputMessage ? "input"
+    : INPUT_EVENT_TYPES.has(type) || messageRole === "user" || messageRole === "system" || messageRole === "prompt" || hasInputMessage ? "input"
       : "model";
   const definition = TIMELINE_LANES.find(lane => lane.key === key);
   return { ...definition, identityKey, treeId, branchId, revisionId, actor, agent };
