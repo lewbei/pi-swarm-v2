@@ -1,9 +1,14 @@
-import { buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll } from "./local-monitor-timeline.mjs";
+import { buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx } from "./local-monitor-timeline.mjs";
 import { attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords } from "./local-monitor-conversations.mjs";
+import { isCurrentSnapshotResponse, ledgerPageWindow } from "./local-monitor-state.mjs";
 
 const $ = (id) => document.getElementById(id);
+const LEDGER_PAGE_SIZE = 200;
 let currentSnapshot = null;
 let selectedEventKey = null;
+let currentVisibleEvents = [];
+let currentRenderedPointGroups = [];
+let currentInspectorScrollKey = null;
 let currentSessionKey = null;
 let currentView = new URL(location.href).searchParams.get("view") === "conversations" ? "conversations" : "timeline";
 let selectedConversationKey = new URL(location.href).searchParams.get("conversation");
@@ -48,6 +53,11 @@ function formatTime(value, includeDate = false) {
     : { timeStyle: "medium", timeZone: "UTC" }).format(date) + " UTC";
 }
 
+function formatStoredTime(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return formatTime(new Date(value).toISOString(), true);
+  return formatTime(value, true);
+}
+
 function element(tag, className = "", content = null) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -61,6 +71,9 @@ function sessionView(sessionKey = currentSessionKey) {
     view: currentView, selectedEventKey: null, timelineScrollTop: 0, timelineScrollLeft: 0, timelineInitialized: false,
     conversationKey: null, conversationScrollTop: 0, conversationTreeScrollTop: 0,
     disclosures: new Map(),
+    ledgerPageStart: 0, ledgerScrollTop: 0, ledgerInitialized: false,
+    inspectorTabs: new Map(), inspectorScrollPositions: new Map(),
+    durationEnabled: false, collapseTurns: false, collapseCalls: false, timelineSearch: "",
   });
   return sessionViews.get(sessionKey);
 }
@@ -74,6 +87,16 @@ function saveSessionView() {
   if (currentView === "timeline") {
     view.timelineScrollTop = $("timeline").scrollTop;
     view.timelineScrollLeft = $("timeline").scrollLeft;
+    view.ledgerScrollTop = $("event-ledger-list").scrollTop;
+    view.ledgerPageStart = Number($("event-ledger-list").dataset.pageStart ?? view.ledgerPageStart);
+    const selectedEvent = currentVisibleEvents.find(event => eventIdentity(event) === selectedEventKey);
+    if (selectedEvent && currentInspectorScrollKey) {
+      view.inspectorScrollPositions.set(currentInspectorScrollKey, $("selected-event").scrollTop);
+    }
+    view.timelineSearch = $("timeline-search").value;
+    view.durationEnabled = $("duration-toggle").checked;
+    view.collapseTurns = $("turns-toggle").checked;
+    view.collapseCalls = $("calls-toggle").checked;
   }
   else {
     view.conversationScrollTop = $("conversation-history").scrollTop;
@@ -136,6 +159,8 @@ function renderLoadingSnapshot() {
   $("timeline-axis").replaceChildren();
   $("timeline-lanes").replaceChildren();
   $("timeline-untimed").replaceChildren();
+  $("event-ledger-list").replaceChildren();
+  $("inspector-tabs").replaceChildren();
   $("timeline-canvas").style.setProperty("--track-width", "980px");
   $("event-count").textContent = "Loading";
   $("empty-state").textContent = "Loading saved events…";
@@ -219,6 +244,146 @@ function eventIdentity(event) {
 function isErrorEvent(event) {
   return Boolean(event.error) || event.isError === true
     || /error|failed|blocked/.test(`${event.type ?? ""} ${event.status ?? ""}`.toLowerCase());
+}
+
+function stripHiddenData(value) {
+  if (Array.isArray(value)) return value.map(stripHiddenData).filter(item => item !== undefined);
+  if (!value || typeof value !== "object") return value;
+  const type = String(value.type ?? "").toLowerCase();
+  if (/^(analysis|reasoning|thought|thinking)(?:_|$)/.test(type)) return undefined;
+  const output = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (/^(reasoning|analysis|thought|thinking)(?:_|$)/i.test(key)) continue;
+    const safe = stripHiddenData(child);
+    if (safe !== undefined) output[key] = safe;
+  }
+  return output;
+}
+
+function isHiddenMessage(message) {
+  if (!message || typeof message !== "object") return false;
+  const role = String(message.role ?? "").toLowerCase();
+  const channel = [message.channel, message.meta?.channel, message.type]
+    .filter(value => typeof value === "string").join(" ").toLowerCase();
+  return /^(analysis|reasoning|thought|thinking)$/.test(role)
+    || /(^|[\s_-])(analysis|reasoning|thought|thinking)([\s_-]|$)/.test(channel);
+}
+
+function isDisplayableMessage(message) {
+  if (isHiddenMessage(message)) return false;
+  const role = String(message?.role ?? "").toLowerCase();
+  return !role || ["system", "user", "assistant"].includes(role);
+}
+
+function messageText(message) {
+  const value = message && Object.hasOwn(message, "content") ? message.content : message;
+  return readableText(value);
+}
+
+function readableText(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return value.map(readableText).filter(Boolean).join(" ");
+  if (typeof value === "object") {
+    if (isHiddenMessage(value)) return "";
+    if (typeof value.text === "string") return value.text;
+    if (Object.hasOwn(value, "content")) return readableText(value.content);
+    return contentText(stripHiddenData(value));
+  }
+  return "";
+}
+
+function eventMessages(event, attempt = null) {
+  const source = Array.isArray(event?.messages) && event.messages.length ? event.messages
+    : event?.message && typeof event.message === "object" ? [event.message]
+      : attempt?.prompt?.state === "recorded" && Array.isArray(attempt.prompt.messages) ? attempt.prompt.messages : [];
+  return source.filter(isDisplayableMessage);
+}
+
+function toolCallId(event) {
+  const details = event?.details ?? {};
+  const value = event?.toolCallId ?? details.toolCallId ?? event?.toolCall?.id ?? details.toolCall?.id;
+  return value === null || value === undefined || value === "" ? null : String(value);
+}
+
+function explicitTurnId(event) {
+  const details = event?.details ?? {};
+  const value = event?.turnId ?? details.turnId ?? event?.turn?.id ?? details.turn?.id;
+  return value === null || value === undefined || value === "" ? null : String(value);
+}
+
+function eventScopeIdentity(event) {
+  return JSON.stringify([event?.treeId ?? null, event?.branchId ?? null, event?.revisionId ?? null,
+    event?.role ?? null, event?.agent ?? null]);
+}
+
+function isToolEvent(event) {
+  return String(event?.type ?? "").toLowerCase().includes("tool")
+    || Boolean(event?.toolName) || toolCallId(event) !== null;
+}
+
+function isMessageEvent(event, messages = []) {
+  const type = String(event?.type ?? "").toLowerCase();
+  return messages.length > 0 || type.includes("message") || type.includes("prompt")
+    || event?.messageState === "recorded" || event?.messageState === "not-recorded";
+}
+
+function toolData(event, attempt = null) {
+  const details = event?.details ?? {};
+  const executions = Array.isArray(details.toolExecutions) ? details.toolExecutions
+    : Array.isArray(event?.toolExecutions) ? event.toolExecutions
+      : Array.isArray(attempt?.toolExecutions) ? attempt.toolExecutions : [];
+  const callId = toolCallId(event);
+  const candidates = executions.filter(execution => {
+    const executionCallId = execution?.toolCallId ?? execution?.callId ?? execution?.id;
+    if (callId && executionCallId != null) return String(executionCallId) === callId;
+    return Boolean(event?.toolName && execution?.toolName === event.toolName);
+  });
+  const execution = candidates.length === 1 ? candidates[0]
+    : !callId && !event?.toolName && executions.length === 1 ? executions[0] : null;
+  const input = event?.toolInput ?? details.toolInput ?? details.input ?? details.arguments ?? details.args
+    ?? event?.toolCall?.arguments ?? details.toolCall?.arguments
+    ?? execution?.toolInput ?? execution?.input ?? execution?.arguments ?? execution?.args;
+  const result = event?.toolResult ?? details.result ?? details.output ?? details.toolResult
+    ?? execution?.result ?? execution?.output;
+  const schema = event?.toolSchema ?? event?.toolDefinition ?? details.toolSchema ?? details.toolDefinition
+    ?? details.schema ?? event?.toolCall?.schema ?? execution?.schema ?? execution?.toolSchema ?? execution?.toolDefinition;
+  return { executions, execution, input, result, schema };
+}
+
+function eventPreviewText(event, snapshot) {
+  const attempt = findMatchingAttempt(event, snapshot);
+  const messages = eventMessages(event, attempt);
+  if (isToolEvent(event)) {
+    const data = toolData(event, attempt);
+    const name = event.toolName ?? data.execution?.toolName ?? "tool name unavailable";
+    const args = data.input === undefined ? "arguments unavailable" : readableText(data.input);
+    const result = data.result === undefined ? "result unavailable" : readableText(data.result);
+    return name + " · args: " + (args || "unavailable") + " · result: " + (result || "unavailable");
+  }
+  const text = messages.map(messageText).filter(Boolean).join(" · ");
+  if (text) return text;
+  const details = event.details ?? {};
+  const fallback = [
+    event.label, event.status ? prettyStatus(event.status) : null,
+    event.error ? readableText(event.error) : null,
+    details.reason, details.armId,
+  ].filter(Boolean).map(safeText);
+  return fallback.join(" · ") || "No saved text preview";
+}
+
+function eventSearchText(event, snapshot) {
+  const attempt = findMatchingAttempt(event, snapshot);
+  const tool = isToolEvent(event) ? toolData(event, attempt) : null;
+  return [
+    event.type, event.status, event.label, event.role, event.agent, event.treeId, event.branchId,
+    event.revisionId, event.toolName, timelineSummary(event), eventPreviewText(event, snapshot),
+    ...eventMessages(event, attempt).map(messageText),
+    tool?.input === undefined ? "" : readableText(tool.input),
+    tool?.result === undefined ? "" : readableText(tool.result),
+    contentText(stripHiddenData(event.details ?? {})),
+  ].filter(Boolean).join(" ").toLocaleLowerCase();
 }
 
 function renderTop(snapshot) {
@@ -722,14 +887,8 @@ function renderConversations(snapshot) {
   }
 }
 
-function eventMatches(event, filter) {
-  const type = String(event.type ?? "").toLowerCase();
-  if (filter === "all") return true;
-  if (filter === "errors") return isErrorEvent(event);
-  if (filter === "tools") return type.includes("tool") || Boolean(event.toolName);
-  if (filter === "messages") return event.messageState !== "none" || Boolean(event.promptSha256) || type.includes("message");
-  if (filter === "transport") return type.includes("nim_http") || type.includes("transport");
-  return true;
+function eventMatches(event, query, snapshot) {
+  return !query || eventSearchText(event, snapshot).includes(query);
 }
 
 function timelineSummary(event) {
@@ -744,6 +903,157 @@ function timelineSummary(event) {
   if (Number.isInteger(event.details?.chargedAttempts)) parts.push(`${event.details.chargedAttempts} charged`);
   if (Number.isInteger(event.details?.remainingAttemptBudget)) parts.push(`${event.details.remainingAttemptBudget} remain`);
   return parts.join(" · ");
+}
+
+function ledgerRole(event, snapshot) {
+  if (isToolEvent(event)) return "TOOL";
+  const attempt = findMatchingAttempt(event, snapshot);
+  const message = eventMessages(event, attempt).find(item => item.role);
+  const role = String(message?.role ?? event.role ?? "").toUpperCase();
+  return ["SYSTEM", "USER", "ASSISTANT"].includes(role) ? role : "SYSTEM";
+}
+
+function ledgerIdentity(event) {
+  const actor = event.agent && event.agent !== event.role ? event.role + " / " + event.agent : event.role ?? event.agent;
+  const scope = [event.treeId, event.branchId, event.revisionId].filter(Boolean).join("/");
+  return [actor, scope].filter(Boolean).join(" · ") || "run identity unavailable";
+}
+
+function compactPreview(value, maxLength = 190) {
+  const compact = String(value ?? "").replace(/\s+/g, " ").trim();
+  return compact.length > maxLength ? compact.slice(0, maxLength - 1) + "…" : compact;
+}
+
+function renderEventLedger(events) {
+  const list = $("event-ledger-list");
+  const view = sessionView();
+  const savedScrollTop = view?.ledgerInitialized ? view.ledgerScrollTop : list.scrollTop;
+  const previousCount = view?.ledgerEventCount ?? events.length;
+  const previousStart = view?.ledgerPageStart ?? 0;
+  const latestStart = events.length ? Math.floor((events.length - 1) / LEDGER_PAGE_SIZE) * LEDGER_PAGE_SIZE : 0;
+  if (view) {
+    if (!view.ledgerInitialized || previousStart + LEDGER_PAGE_SIZE >= previousCount) {
+      view.ledgerPageStart = latestStart;
+    }
+  }
+  const page = ledgerPageWindow(events.length, view?.ledgerPageStart ?? 0, LEDGER_PAGE_SIZE);
+  const start = page.start;
+  const end = page.end;
+  if (view) view.ledgerPageStart = start;
+  $("ledger-page").textContent = events.length
+    ? "Showing " + (start + 1) + "–" + end + " of " + events.length
+    : "No events";
+  $("ledger-earlier").disabled = !page.hasPrevious;
+  $("ledger-later").disabled = !page.hasNext;
+  list.dataset.pageStart = String(start);
+  list.replaceChildren();
+  if (!events.length) {
+    const item = element("div", "event-ledger-item");
+    item.setAttribute("role", "listitem");
+    item.append(element("p", "no-data", "No saved events match this search."));
+    list.append(item);
+  }
+  for (let index = start; index < end; index++) {
+    const event = events[index];
+    const key = eventIdentity(event);
+    const preview = compactPreview(eventPreviewText(event, currentSnapshot));
+    const item = element("div", "event-ledger-item");
+    item.setAttribute("role", "listitem");
+    const row = element("button", "event-ledger-row" + (isErrorEvent(event) ? " is-error" : ""));
+    row.type = "button";
+    row.id = "ledger-row-" + index;
+    row.setAttribute("aria-pressed", String(key === selectedEventKey));
+    row.dataset.eventKey = key;
+    row.title = [ledgerRole(event, currentSnapshot), event.type, ledgerIdentity(event), preview,
+      event.at ? formatTime(event.at, true) : "Time unavailable"].filter(Boolean).join(" · ");
+    const role = element("span", "ledger-role", ledgerRole(event, currentSnapshot));
+    role.dataset.role = role.textContent;
+    row.append(role);
+    row.append(element("span", "ledger-type", String(event.type ?? "unknown").replaceAll("_", " ")));
+    row.append(element("span", "ledger-preview", preview || "Saved text unavailable"));
+    row.append(element("span", "ledger-identity", ledgerIdentity(event)));
+    row.append(element("span", "ledger-time", event.at ? formatTime(event.at, true) : "Time unavailable"));
+    row.addEventListener("click", () => selectTimelineEvent(event, { scrollLedger: false }));
+    item.append(row);
+    list.append(item);
+  }
+  list.scrollTop = savedScrollTop;
+  if (view) {
+    view.ledgerInitialized = true;
+    view.ledgerEventCount = events.length;
+    view.ledgerPageStart = start;
+    view.ledgerScrollTop = list.scrollTop;
+  }
+}
+
+function pointGroupForTime(groups, item) {
+  let group = groups.find(candidate => candidate.atMs === item.atMs);
+  if (!group) {
+    group = { key: JSON.stringify([item.lane.key, item.atMs]), laneKey: item.lane.key,
+      atMs: item.atMs, xPx: item.xPx, items: [], collapsedKind: null, clustered: false };
+    groups.push(group);
+  }
+  group.items.push(item);
+  return group;
+}
+
+function mergePointGroups(groups, getKey, kind) {
+  const merged = [];
+  const byKey = new Map();
+  for (const group of groups) {
+    const item = group.items[0];
+    const key = getKey(item.event);
+    if (!key) {
+      merged.push(group);
+      continue;
+    }
+    const existing = byKey.get(key);
+    if (!existing) {
+      group.collapsedKind = kind;
+      byKey.set(key, group);
+      merged.push(group);
+    } else {
+      existing.items.push(...group.items);
+      existing.atMs = Math.min(existing.atMs, group.atMs);
+      existing.xPx = existing.items.reduce((first, entry) => entry.xPx < first ? entry.xPx : first, existing.xPx);
+    }
+  }
+  return merged;
+}
+
+function compactTimelineGroups(lane, collapseTurns, collapseCalls) {
+  let groups = lane.events.map(item => ({
+    key: item.groupKey, laneKey: lane.key, atMs: item.atMs, xPx: item.xPx,
+    items: [item], collapsedKind: null, clustered: false,
+  }));
+  if (collapseCalls) groups = mergePointGroups(groups, event => {
+    const id = toolCallId(event);
+    return id ? JSON.stringify([eventScopeIdentity(event), id]) : null;
+  }, "call");
+  if (collapseTurns) groups = mergePointGroups(groups, event => {
+    const id = explicitTurnId(event);
+    return id ? JSON.stringify([eventScopeIdentity(event), id]) : null;
+  }, "turn");
+  groups.sort((a, b) => a.atMs - b.atMs || a.xPx - b.xPx);
+  const byTime = [];
+  for (const group of groups) {
+    const sameTime = byTime.find(candidate => candidate.atMs === group.atMs);
+    if (sameTime) {
+      sameTime.items.push(...group.items);
+      sameTime.collapsedKind ??= group.collapsedKind;
+    } else byTime.push(group);
+  }
+  const compact = [];
+  for (const group of byTime) {
+    const prior = compact.at(-1);
+    if (prior && group.xPx - prior.xPx < 13) {
+      prior.items.push(...group.items);
+      prior.clustered = true;
+      prior.collapsedKind ??= group.collapsedKind;
+    } else compact.push(group);
+  }
+  currentRenderedPointGroups.push(...compact);
+  return compact;
 }
 
 function currentEvent(snapshot, visible) {
@@ -817,153 +1127,263 @@ function appendConversationLinks(parent, event) {
   parent.append(section);
 }
 
-function appendEventMessages(parent, event, attempt) {
-  const messages = event.messages?.length ? event.messages
-    : attempt?.prompt?.state === "recorded" ? attempt.prompt.messages : [];
-  if (messages.length) {
-    const section = element("details", "detail-section");
-    bindDetailsState(section, ["event-messages", eventIdentity(event)]);
-    section.append(element("summary", "", `Saved messages and prompt · ${messages.length}`));
-    const body = element("div", "detail-section-body");
-    messages.forEach((message, index) => appendMessageDisclosure(body, message, index, ["event-messages", eventIdentity(event)]));
-    section.append(body);
-    parent.append(section);
+function appendEventMetadata(parent, event) {
+  const meta = element("div", "detail-meta");
+  const sourceName = event.stream === "attempt-journal" ? "Attempt journal"
+    : event.stream === "run-events" ? "Run events" : "Saved source";
+  const arrival = event.arrivalAt ? ["Arrival time", formatTime(event.arrivalAt, true)]
+    : ["Arrival order", sourceName + " #" + (event.arrivalSequence ?? "?")];
+  const fields = [
+    ["Event time", event.at ? formatTime(event.at, true) : null],
+    arrival, ["Source stream", sourceName], ["Agent", event.agent], ["Role", event.role],
+    ["Tree", event.treeId], ["Branch", event.branchId], ["Revision", event.revisionId],
+    ["Status", event.status ? prettyStatus(event.status) : null], ["Tool", event.toolName],
+  ];
+  for (const [label, value] of fields) if (value) meta.append(element("span", "detail-chip", label + " · " + value));
+  parent.append(meta);
+}
+
+function appendSourceContent(parent, event) {
+  const source = element("dl", "source-fields");
+  const sourceName = event.stream === "attempt-journal" ? "Attempt journal"
+    : event.stream === "run-events" ? "Run events" : "Saved source";
+  const entries = [
+    ["Event key", event.eventKey], ["Event time", event.at ? formatTime(event.at, true) : null],
+    ["Arrival time", event.arrivalAt ? formatTime(event.arrivalAt, true) : null],
+    ["Arrival order", event.arrivalSequence], ["Stream", sourceName], ["Tree", event.treeId],
+    ["Branch", event.branchId], ["Revision", event.revisionId], ["Role", event.role], ["Agent", event.agent],
+  ];
+  for (const [label, value] of entries) {
+    const row = element("div", "source-field");
+    row.append(element("dt", "", label));
+    row.append(element("dd", "", value === null || value === undefined || value === "" ? "Unavailable" : safeText(value)));
+    source.append(row);
+  }
+  parent.append(source);
+}
+
+function appendMessagePreview(parent, event, attempt) {
+  const messages = eventMessages(event, attempt);
+  if (!messages.length) {
+    const prompt = attempt?.prompt ?? event;
+    const evidence = [
+      prompt?.promptBytes != null ? prompt.promptBytes + " bytes" : null,
+      prompt?.promptSha256 ? "SHA-256 " + prompt.promptSha256 : null,
+    ].filter(Boolean).join(" · ");
+    const note = prompt?.state === "not-recorded" || event.messageState === "not-recorded"
+      ? "Unavailable — the saved record confirms the message body was not retained" + (evidence ? " · " + evidence : "") + "."
+      : "Unavailable — no eligible saved message body is present.";
+    parent.append(element("p", "no-data", note));
     return;
   }
-  const hasPromptEvidence = event.messageState === "not-recorded" || attempt?.prompt?.state === "not-recorded";
-  if (hasPromptEvidence) {
-    const prompt = attempt?.prompt ?? event;
-    const evidence = [prompt.promptBytes != null ? `${prompt.promptBytes} bytes` : null,
-      prompt.promptSha256 ? `SHA-256 ${prompt.promptSha256}` : null].filter(Boolean).join(" · ");
-    const section = element("section", "detail-section");
-    section.append(element("div", "detail-section-body", `Message body not retained${evidence ? ` · ${evidence}` : ""}.`));
-    parent.append(section);
-  } else if (event.messageState === "recorded") {
-    parent.append(element("p", "no-data", "The saved message record contains no displayable message body."));
-  } else if (String(event.type).includes("message") || String(event.type).includes("prompt")) {
-    parent.append(element("p", "no-data", "No message body or prompt hash is saved for this event."));
+  for (const [index, message] of messages.entries()) {
+    const card = element("section", "message-preview-card");
+    card.append(element("div", "message-preview-role", safeText(message.role, "Message").toUpperCase()));
+    card.append(element("pre", "event-content message-preview-content", messageText(message) || "Saved message content unavailable."));
+    parent.append(card);
   }
 }
 
-function appendEventTools(parent, event, attempt) {
-  const details = event.details ?? {};
-  const executions = Array.isArray(details.toolExecutions) ? details.toolExecutions : attempt?.toolExecutions ?? [];
-  if (executions.length) appendDisclosure(parent, "Recorded tool calls, inputs, results", executions,
-    { key: ["event-tools", eventIdentity(event), "executions"] });
-  const input = details.toolInput ?? details.input ?? details.arguments ?? details.args;
-  const result = details.result ?? details.output;
-  if (input !== undefined) appendDisclosure(parent, `Recorded ${event.toolName ?? "tool"} input`, input,
-    { key: ["event-tools", eventIdentity(event), "input"] });
-  if (result !== undefined) appendDisclosure(parent, `Recorded ${event.toolName ?? "tool"} result`, result,
-    { key: ["event-tools", eventIdentity(event), "result"] });
-  if (!executions.length && input === undefined && result === undefined
-    && (String(event.type).includes("tool") || event.toolName || Number.isSafeInteger(details.toolCalls))) {
-    const note = details.toolTelemetryComplete === false || attempt?.toolTelemetryComplete === false
-      ? "Tool telemetry is incomplete; the saved event does not show all tool activity."
-      : "No tool input or result is saved on this event.";
+function appendToolValue(parent, title, value) {
+  parent.append(element("h4", "inspector-subtitle", title));
+  if (value === undefined || value === null) {
+    const note = title === "Arguments" ? "Unavailable — no arguments were retained."
+      : title === "Result" ? "Unavailable — no tool result was retained."
+        : "Unavailable — no tool definition or schema was retained.";
     parent.append(element("p", "no-data", note));
+    return;
+  }
+  parent.append(element("pre", "event-content", contentText(stripHiddenData(value))));
+}
+
+function appendToolTiming(parent, event, data) {
+  const identity = eventIdentity(event);
+  const span = currentTimelineModel?.spans.find(item =>
+    eventIdentity(item.event) === identity || item.endEvent && eventIdentity(item.endEvent) === identity);
+  const details = event.details ?? {};
+  const execution = data.execution;
+  const startedAt = details.startedAt ?? event.startedAt ?? execution?.startedAt
+    ?? (span ? new Date(span.startMs).toISOString() : null);
+  const finishedAt = details.finishedAt ?? event.finishedAt ?? execution?.finishedAt
+    ?? (span ? new Date(span.endMs).toISOString() : null);
+  const elapsed = details.elapsedMs ?? event.elapsedMs ?? execution?.elapsedMs ?? span?.durationMs;
+  const rows = [];
+  if (startedAt !== null && startedAt !== undefined) rows.push(["Started", formatStoredTime(startedAt)]);
+  if (finishedAt !== null && finishedAt !== undefined) rows.push(["Finished", formatStoredTime(finishedAt)]);
+  if (Number.isFinite(elapsed)) rows.push(["Elapsed", formatTimelineDuration(elapsed)]);
+  if (!rows.length) {
+    parent.append(element("p", "no-data", "Unavailable — no saved start, finish, or elapsed duration is attached to this call."));
+    return;
+  }
+  const list = element("dl", "source-fields");
+  for (const [label, value] of rows) {
+    const row = element("div", "source-field");
+    row.append(element("dt", "", label));
+    row.append(element("dd", "", value));
+    list.append(row);
+  }
+  parent.append(list);
+}
+
+function appendEventSummary(parent, event, attempt, pointGroup) {
+  parent.append(element("h4", "detail-title", String(event.type ?? "Unknown event").replaceAll("_", " ")));
+  appendEventMetadata(parent, event);
+  const summary = timelineSummary(event);
+  if (summary) parent.append(element("p", "detail-summary" + (isErrorEvent(event) ? " detail-error" : ""), summary));
+  if (attempt) {
+    const context = element("section", "detail-section");
+    context.append(element("div", "detail-section-body",
+      "Matching saved attempt · " + safeText(attempt.role, "role unavailable") + " · " + prettyStatus(attempt.status)));
+    if (attempt.label) context.append(element("div", "detail-section-body", attempt.label));
+    parent.append(context);
+  }
+  if (event.providerSummary !== null && event.providerSummary !== undefined) {
+    const section = element("section", "detail-section");
+    section.append(element("div", "summary-label", "Provider-supplied summary · saved field"));
+    section.append(element("div", "provider-summary", readableText(event.providerSummary)));
+    parent.append(section);
+  }
+  const error = event.error ?? attempt?.error ?? null;
+  const errorDetails = event.details?.errorDetails ?? attempt?.errorDetails ?? null;
+  if (error) {
+    parent.append(element("h4", "inspector-subtitle", "Recorded error"));
+    parent.append(element("pre", "event-content detail-error", contentText(stripHiddenData(error))));
+  }
+  if (errorDetails) {
+    parent.append(element("h4", "inspector-subtitle", "Recorded error details"));
+    parent.append(element("pre", "event-content detail-error", contentText(stripHiddenData(errorDetails))));
+  }
+  appendConversationLinks(parent, event);
+  if (pointGroup?.items.length > 1) {
+    const group = element("section", "detail-section co-timed-records");
+    group.append(element("div", "detail-section-body",
+      pointGroup.clustered ? "These records share a compact timeline marker. Select a row to inspect its exact saved time and identity."
+        : pointGroup.collapsedKind ? "These records share an explicit " + pointGroup.collapsedKind + " identifier. Select a row to inspect it."
+          : pointGroup.items.length + " saved records share this lane and timestamp. Select a record to inspect its retained fields."));
+    const list = element("div", "co-timed-record-list");
+    for (const item of pointGroup.items) {
+      const record = item.event;
+      const label = String(record.type ?? "Unknown event").replaceAll("_", " ");
+      const detail = [record.label, record.toolName, record.branchId, record.revisionId,
+        record.status ? prettyStatus(record.status) : null].filter(Boolean).join(" · ");
+      const button = element("button", "conversation-link co-timed-record",
+        label + (detail ? " · " + detail : "") + (record.at ? " · " + formatTime(record.at) : ""));
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(eventIdentity(record) === selectedEventKey));
+      button.addEventListener("click", () => selectTimelineEvent(record));
+      list.append(button);
+    }
+    group.append(list);
+    parent.append(group);
+  }
+}
+
+function renderInspectorTab(parent, tab, event, attempt, messages, data) {
+  if (tab === "summary") {
+    const pointGroup = currentRenderedPointGroups.find(group =>
+      group.items.some(item => eventIdentity(item.event) === eventIdentity(event)));
+    appendEventSummary(parent, event, attempt, pointGroup);
+  } else if (tab === "preview") {
+    appendMessagePreview(parent, event, attempt);
+  } else if (tab === "raw") {
+    if (messages.length) parent.append(element("pre", "event-content",
+      contentText(stripHiddenData(messages))));
+    else if (isMessageEvent(event, messages)) parent.append(element("p", "no-data",
+      "Unavailable — no eligible saved message content is retained for this event."));
+    else parent.append(element("pre", "event-content", contentText(stripHiddenData(event))));
+  } else if (tab === "source") {
+    appendSourceContent(parent, event);
+  } else if (tab === "payload") {
+    appendToolValue(parent, "Arguments", data.input);
+  } else if (tab === "result") {
+    appendToolValue(parent, "Result", data.result);
+  } else if (tab === "schema") {
+    appendToolValue(parent, "Tool definition or schema", data.schema);
+  } else if (tab === "timing") {
+    appendToolTiming(parent, event, data);
   }
 }
 
 function renderSelectedEvent(snapshot, visible) {
   const panel = $("selected-event");
+  const tabsNode = $("inspector-tabs");
+  const view = sessionView();
+  if (view && currentInspectorScrollKey) {
+    view.inspectorScrollPositions.set(currentInspectorScrollKey, panel.scrollTop);
+  }
   panel.replaceChildren();
+  tabsNode.replaceChildren();
   const event = currentEvent(snapshot, visible);
   if (!event) {
     $("detail-position").textContent = "No selection";
-    panel.append(element("p", "empty-state", "No saved event matches this filter."));
+    panel.append(element("p", "empty-state", "No saved event matches this search."));
+    currentInspectorScrollKey = null;
     return;
   }
   const all = snapshot.events ?? [];
   const index = all.findIndex(item => eventIdentity(item) === eventIdentity(event));
-  $("detail-position").textContent = `${index >= 0 ? index + 1 : "?"} / ${all.length}`;
-  panel.append(element("h4", "detail-title", String(event.type ?? "Unknown event").replaceAll("_", " ")));
-  const meta = element("div", "detail-meta");
-  const sourceName = event.stream === "attempt-journal" ? "Attempt journal" : event.stream === "run-events" ? "Run events" : "Saved source";
-  const arrival = event.arrivalAt
-    ? ["Arrival time", formatTime(event.arrivalAt, true)]
-    : ["Arrival order", `${sourceName} #${event.arrivalSequence ?? "?"}`];
-  for (const [label, value] of [
-    ["Event time", event.at ? formatTime(event.at, true) : null],
-    arrival,
-    ["Source stream", sourceName], ["Agent", event.agent], ["Role", event.role],
-    ["Tree", event.treeId], ["Branch", event.branchId], ["Revision", event.revisionId],
-    ["Status", event.status ? prettyStatus(event.status) : null], ["Tool", event.toolName],
-  ]) if (value) meta.append(element("span", "detail-chip", `${label} · ${value}`));
-  panel.append(meta);
-  const pointGroup = currentTimelineModel?.lanes.flatMap(lane => lane.pointGroups ?? [])
-    .find(group => group.items.some(item => eventIdentity(item.event) === eventIdentity(event)));
-  if (pointGroup?.items.length > 1) {
-    const group = element("section", "detail-section co-timed-records");
-    group.append(element("div", "detail-section-body", `${pointGroup.items.length} saved records share this lane and exact timestamp. Select a record to inspect its retained fields.`));
-    const list = element("div", "co-timed-record-list");
-    for (const item of pointGroup.items) {
-      const record = item.event;
-      const button = element("button", "conversation-link co-timed-record");
-      button.type = "button";
-      const label = String(record.type ?? "Unknown event").replaceAll("_", " ");
-      const detail = [record.label, record.toolName, record.status ? prettyStatus(record.status) : null].filter(Boolean).join(" · ");
-      button.textContent = detail ? `${label} · ${detail}` : label;
-      button.setAttribute("aria-pressed", String(eventIdentity(record) === selectedEventKey));
-      button.setAttribute("aria-label", `${label}${detail ? `, ${detail}` : ""}, ${formatTime(record.at, true)}`);
-      button.addEventListener("click", () => selectTimelineEvent(record));
-      list.append(button);
-    }
-    group.append(list);
-    panel.append(group);
-  }
-  const summary = timelineSummary(event);
-  if (summary) panel.append(element("p", `detail-summary${isErrorEvent(event) ? " detail-error" : ""}`, summary));
-
+  $("detail-position").textContent = (index >= 0 ? index + 1 : "?") + " / " + all.length;
   const attempt = findMatchingAttempt(event, snapshot);
-  if (attempt) {
-    const context = element("section", "detail-section");
-    context.append(element("div", "detail-section-body", `Matching saved attempt · ${attempt.role} · ${prettyStatus(attempt.status)}`));
-    if (attempt.label) context.append(element("div", "detail-section-body", attempt.label));
-    panel.append(context);
+  const messages = eventMessages(event, attempt);
+  const kind = isToolEvent(event) ? "tool" : isMessageEvent(event, messages) ? "message" : "event";
+  const tabs = kind === "tool" ? [
+    ["summary", "Summary"], ["payload", "Payload"], ["result", "Result"], ["schema", "Schema"], ["timing", "Timing"],
+  ] : kind === "message" ? [
+    ["summary", "Summary"], ["preview", "Preview"], ["raw", "Raw"], ["source", "Source"],
+  ] : [
+    ["summary", "Summary"], ["raw", "Raw"], ["source", "Source"],
+  ];
+  const key = eventIdentity(event);
+  let activeTab = view?.inspectorTabs.get(key) ?? "summary";
+  if (!tabs.some(([id]) => id === activeTab)) activeTab = "summary";
+  const scrollKey = JSON.stringify([key, activeTab]);
+  currentInspectorScrollKey = scrollKey;
+  const data = kind === "tool" ? toolData(event, attempt) : {};
+  for (const [id, label] of tabs) {
+    const button = element("button", "inspector-tab", label);
+    button.type = "button";
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", String(id === activeTab));
+    button.tabIndex = id === activeTab ? 0 : -1;
+    button.addEventListener("click", () => {
+      const activeView = sessionView();
+      if (activeView) {
+        activeView.inspectorTabs.set(key, id);
+        activeView.inspectorScrollPositions.set(currentInspectorScrollKey, panel.scrollTop);
+      }
+      renderSelectedEvent(snapshot, visible);
+    });
+    tabsNode.append(button);
   }
-
-  appendConversationLinks(panel, event);
-
-  appendEventMessages(panel, event, attempt);
-  appendEventTools(panel, event, attempt);
-  const error = event.error ?? attempt?.error ?? null;
-  const errorDetails = event.details?.errorDetails ?? attempt?.errorDetails ?? null;
-  if (error) appendDisclosure(panel, "Recorded error", error, { key: ["event-error", eventIdentity(event)] });
-  if (errorDetails) appendDisclosure(panel, "Recorded error details", errorDetails,
-    { key: ["event-error-details", eventIdentity(event)] });
-
-  if (event.providerSummary !== null && event.providerSummary !== undefined) {
-    const section = element("section", "detail-section");
-    const body = element("div", "detail-section-body");
-    body.append(element("div", "summary-label", "Provider-supplied summary · saved field"));
-    body.append(element("div", "provider-summary", contentText(event.providerSummary)));
-    section.append(body);
-    panel.append(section);
-  } else if (event.messageState !== "none" || String(event.type).includes("message")) {
-    const section = element("section", "detail-section");
-    section.append(element("div", "detail-section-body no-data", "No provider summary field is saved for this event."));
-    panel.append(section);
-  }
-
-  if (event.details && Object.keys(event.details).length) appendDisclosure(panel, "Sanitized recorded fields", event.details,
-    { key: ["event-fields", eventIdentity(event)] });
+  renderInspectorTab(panel, activeTab, event, attempt, messages, data);
+  panel.scrollTop = view?.inspectorScrollPositions.get(scrollKey) ?? 0;
 }
-
-function selectTimelineEvent(event) {
+function selectTimelineEvent(event, { scrollLedger = true } = {}) {
   selectedEventKey = eventIdentity(event);
   const view = sessionView();
   if (view) {
     view.selectedEventKey = selectedEventKey;
     rememberTimelineScroll(view, $("timeline"));
+    if (scrollLedger) {
+      const index = currentVisibleEvents.findIndex(item => eventIdentity(item) === selectedEventKey);
+      if (index >= 0) {
+        view.ledgerPageStart = Math.floor(index / LEDGER_PAGE_SIZE) * LEDGER_PAGE_SIZE;
+        view.ledgerInitialized = true;
+      }
+    }
   }
   renderTimeline(currentSnapshot);
   syncRoute();
+  if (scrollLedger) {
+    const row = [...$("event-ledger-list").querySelectorAll("[data-event-key]")]
+      .find(item => item.dataset.eventKey === selectedEventKey);
+    row?.scrollIntoView({ block: "nearest" });
+    if (view) view.ledgerScrollTop = $("event-ledger-list").scrollTop;
+  }
 }
 
 function pointClass(event) {
-  const type = String(event.type ?? "").toLowerCase();
-  return `timeline-point${isErrorEvent(event) ? " is-error" : ""}${type.includes("tool") || event.toolName ? " is-tool" : ""}${event.messageState === "recorded" || type.includes("message") ? " is-message" : ""}`;
+  return "timeline-point" + (isErrorEvent(event) ? " is-error" : "");
 }
 
 function appendAxisTick(axis, tick, model) {
@@ -977,76 +1397,76 @@ function appendAxisTick(axis, tick, model) {
 function appendTimelinePoint(track, group, lane) {
   const item = group.items[0];
   const event = item.event;
-  const key = eventIdentity(event);
-  const type = group.items.length > 1 ? `${group.items.length} co-timed saved events` : String(event.type ?? "unknown").replaceAll("_", " ");
+  const type = group.collapsedKind ? group.items.length + " records in explicit " + group.collapsedKind
+    : group.clustered ? group.items.length + " saved events in compact marker"
+      : group.items.length > 1 ? group.items.length + " co-timed saved events"
+        : String(event.type ?? "unknown").replaceAll("_", " ");
   const flags = [...new Set(group.items.flatMap(entry => [entry.endPending ? "end pending" : null,
     entry.unmatchedEnd ? "start match unresolved" : null].filter(Boolean)))];
   const time = formatTime(new Date(group.atMs).toISOString(), true);
-  const button = element("button", `${pointClass(event)}${group.items.length > 1 ? " is-group" : ""}`);
+  const className = pointClass(event) + " is-" + lane.key + (group.items.length > 1 ? " is-group" : "")
+    + (group.clustered ? " is-cluster" : "")
+    + (group.items.some(entry => isErrorEvent(entry.event)) ? " has-error" : "");
+  const button = element("button", className);
   button.type = "button";
-  button.style.left = `${group.xPx}px`;
-  button.style.top = `${12 + group.slot * 15}px`;
+  button.style.left = group.xPx + "px";
+  button.style.top = "12px";
   button.setAttribute("aria-pressed", String(group.items.some(entry => eventIdentity(entry.event) === selectedEventKey)));
-  button.setAttribute("aria-label", `${type}, ${lane.label}, ${time}${flags.length ? `, ${flags.join(", ")}` : ""}`);
-  button.title = `${type} · ${lane.label} · ${time}${flags.length ? ` · ${flags.join(" · ")}` : ""}`;
-  button.append(element("span", "timeline-point-glyph", group.items.length > 1 ? String(group.items.length) : ""));
+  button.setAttribute("aria-label", type + ", " + lane.label + ", " + time
+    + (flags.length ? ", " + flags.join(", ") : ""));
+  button.title = type + " · " + lane.label + " · " + time + (flags.length ? " · " + flags.join(" · ") : "");
+  button.append(element("span", "timeline-point-glyph"));
   button.addEventListener("click", () => selectTimelineEvent(event));
   track.append(button);
-  if (flags.length) {
-    const note = element("span", `timeline-point-note${item.endPending ? " is-pending" : " is-unmatched"}`, flags.join(" · "));
-    note.style.left = `${group.xPx + 9}px`;
-    note.style.top = `${5 + group.slot * 15}px`;
-    track.append(note);
-  }
+
 }
 
-function renderTimelineLane(lanes, lane, spans) {
-  const row = element("div", "timeline-lane-row");
+function renderTimelineLane(lanes, lane, spans, { collapseTurns, collapseCalls }) {
+  const row = element("div", "timeline-lane-row timeline-lane-" + lane.key);
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", lane.label);
-  row.style.setProperty("--lane-height", `${lane.heightPx}px`);
+  row.style.setProperty("--lane-height", lane.heightPx + "px");
+  row.style.height = lane.heightPx + "px";
   const label = element("div", "timeline-lane-label", lane.label);
   label.title = lane.label;
   row.append(label);
   const track = element("div", "timeline-track");
   row.append(track);
-  track.style.width = `${currentTimelineModel.widthPx}px`;
-  track.style.height = `${lane.heightPx}px`;
+  track.style.width = currentTimelineModel.widthPx + "px";
+  track.style.height = lane.heightPx + "px";
   for (const tick of currentTimelineModel.ticks) {
     const gridLine = element("span", "timeline-grid-line");
-    gridLine.style.left = `${tick.xPx}px`;
+    gridLine.style.left = tick.xPx + "px";
     track.append(gridLine);
   }
 
   for (const span of spans) {
-    const bar = element("button", `timeline-duration${span.kind === "recorded" ? " is-explicit" : ""}`);
+    const bar = element("button", "timeline-duration is-" + lane.key
+      + (span.kind === "recorded" ? " is-explicit" : ""));
     const duration = formatTimelineDuration(span.durationMs);
     const start = formatTime(new Date(span.startMs).toISOString(), true);
     const end = formatTime(new Date(span.endMs).toISOString(), true);
-    const kind = span.kind === "recorded" ? "recorded interval" : `${span.kind} duration`;
+    const kind = span.kind === "recorded" ? "recorded interval" : span.kind + " duration";
     bar.type = "button";
-    bar.style.left = `${span.hitLeftPx}px`;
-    bar.style.top = `${12 + lane.maxSlots * 15 + (span.barSlot ?? 0) * 16}px`;
-    bar.style.width = `${span.hitWidthPx}px`;
-    bar.setAttribute("aria-pressed", String(eventIdentity(span.event) === selectedEventKey));
-    bar.setAttribute("aria-label", `${kind}, ${duration}, ${start} to ${end}; open start event details`);
-    bar.title = `${kind} · ${duration} · ${start} to ${end}`;
+    bar.style.left = span.hitLeftPx + "px";
+    bar.style.top = timelineDurationHitTopPx(span.barSlot) + "px";
+    bar.style.height = timelineDurationHitHeightPx() + "px";
+    bar.style.width = span.hitWidthPx + "px";
+    bar.setAttribute("aria-pressed", String(eventIdentity(span.event) === selectedEventKey
+      || span.endEvent && eventIdentity(span.endEvent) === selectedEventKey));
+    bar.setAttribute("aria-label", kind + ", " + duration + ", " + start + " to " + end + "; open start event details");
+    bar.title = kind + " · " + duration + " · " + start + " to " + end;
     const visual = element("span", "timeline-duration-visual");
-    visual.style.left = `${span.startXPx - span.hitLeftPx}px`;
-    visual.style.width = `${Math.max(1, span.widthPx)}px`;
+    visual.style.left = (span.startXPx - span.hitLeftPx) + "px";
+    visual.style.width = Math.max(1, span.widthPx) + "px";
     bar.append(visual);
-    if (span.widthPx >= 58) {
-      const label = element("span", "timeline-duration-label", duration);
-      label.style.left = `${span.startXPx - span.hitLeftPx + 3}px`;
-      bar.append(label);
-    }
     bar.addEventListener("click", event => {
       event.stopPropagation();
       selectTimelineEvent(span.event);
     });
     track.append(bar);
   }
-  for (const group of lane.pointGroups ?? []) appendTimelinePoint(track, group, lane);
+  for (const group of compactTimelineGroups(lane, collapseTurns, collapseCalls)) appendTimelinePoint(track, group, lane);
   lanes.append(row);
 }
 
@@ -1074,42 +1494,77 @@ function renderUntimedEvents(container, events) {
 }
 
 function renderTimeline(snapshot) {
-  const filter = $("event-filter").value;
+  const view = sessionView();
   const allEvents = snapshot.events ?? [];
-  const visible = allEvents.filter(event => eventMatches(event, filter));
+  const search = $("timeline-search").value.trim().toLocaleLowerCase();
+  if (view) view.timelineSearch = $("timeline-search").value;
+  const visible = allEvents.filter(event => eventMatches(event, search, snapshot));
+  currentVisibleEvents = visible;
   currentEvent(snapshot, visible);
   const timeline = $("timeline");
   if (timelineFit && timeline.clientWidth > 0) {
-    const labelWidth = Number.parseFloat(getComputedStyle($("timeline-canvas")).getPropertyValue("--lane-label-width")) || 190;
+    const labelWidth = Number.parseFloat(getComputedStyle($("timeline-canvas")).getPropertyValue("--lane-label-width")) || 50;
     timelineFitWidth = Math.max(48, timeline.clientWidth - labelWidth - 2);
   }
   currentTimelineModel = buildTimelineModel(visible, { zoom: timelineZoom, fitWidth: timelineFit ? timelineFitWidth : null });
-  const view = sessionView();
   const savedScrollTop = view?.timelineInitialized ? view.timelineScrollTop : 0;
   const savedScrollLeft = view?.timelineInitialized ? view.timelineScrollLeft : 0;
+  const durationToggle = $("duration-toggle");
+  const turnsToggle = $("turns-toggle");
+  const callsToggle = $("calls-toggle");
+  const hasDuration = currentTimelineModel.spans.length > 0;
+  const hasTurns = allEvents.some(event => explicitTurnId(event) !== null);
+  const hasCalls = allEvents.some(event => toolCallId(event) !== null);
+  durationToggle.disabled = !hasDuration;
+  durationToggle.title = hasDuration ? "Show actual intervals from saved start and end times"
+    : "Unavailable — no saved start/end intervals are recorded";
+  turnsToggle.disabled = !hasTurns;
+  turnsToggle.title = hasTurns ? "Collapse records that share an explicit saved turn ID"
+    : "Unavailable — this run has no explicit turn IDs";
+  callsToggle.disabled = !hasCalls;
+  callsToggle.title = hasCalls ? "Collapse records that share an explicit saved tool call ID"
+    : "Unavailable — this run has no explicit tool call IDs";
+  if (view) {
+    if (!hasDuration) view.durationEnabled = false;
+    if (!hasTurns) view.collapseTurns = false;
+    if (!hasCalls) view.collapseCalls = false;
+  }
+  durationToggle.checked = Boolean(view?.durationEnabled && hasDuration);
+  turnsToggle.checked = Boolean(view?.collapseTurns && hasTurns);
+  callsToggle.checked = Boolean(view?.collapseCalls && hasCalls);
+
   const axis = $("timeline-axis");
   const laneList = $("timeline-lanes");
   axis.replaceChildren();
   laneList.replaceChildren();
-  $("timeline-canvas").style.setProperty("--track-width", `${currentTimelineModel.widthPx}px`);
-  axis.style.width = `${currentTimelineModel.widthPx}px`;
+  $("timeline-canvas").style.setProperty("--track-width", currentTimelineModel.widthPx + "px");
+  axis.style.width = currentTimelineModel.widthPx + "px";
   axis.setAttribute("aria-label", currentTimelineModel.minMs === null ? "No event timestamps recorded"
-    : `Event time axis, UTC, from ${formatTime(new Date(currentTimelineModel.minMs).toISOString(), true)} to ${formatTime(new Date(currentTimelineModel.maxMs).toISOString(), true)}`);
+    : "Event time axis, UTC, from " + formatTime(new Date(currentTimelineModel.minMs).toISOString(), true)
+      + " to " + formatTime(new Date(currentTimelineModel.maxMs).toISOString(), true));
   for (const tick of currentTimelineModel.ticks) appendAxisTick(axis, tick, currentTimelineModel);
-  if (currentTimelineModel.minMs === null && visible.length) axis.append(element("span", "timeline-axis-empty", "No saved event timestamps"));
+  if (currentTimelineModel.minMs === null && visible.length) axis.append(element("span", "timeline-axis-empty", "No saved timestamps"));
   const spansByLane = new Map();
-  for (const span of currentTimelineModel.spans) {
-    if (!spansByLane.has(span.laneKey)) spansByLane.set(span.laneKey, []);
-    spansByLane.get(span.laneKey).push(span);
+  if (durationToggle.checked) {
+    for (const span of currentTimelineModel.spans) {
+      if (!spansByLane.has(span.laneKey)) spansByLane.set(span.laneKey, []);
+      spansByLane.get(span.laneKey).push(span);
+    }
   }
-  for (const lane of currentTimelineModel.lanes) renderTimelineLane(laneList, lane, spansByLane.get(lane.key) ?? []);
+  currentRenderedPointGroups = [];
+  for (const lane of currentTimelineModel.lanes) {
+    renderTimelineLane(laneList, lane, spansByLane.get(lane.key) ?? [], {
+      collapseTurns: turnsToggle.checked, collapseCalls: callsToggle.checked,
+    });
+  }
   renderUntimedEvents($("timeline-untimed"), currentTimelineModel.untimedEvents);
+  renderEventLedger(visible);
 
-  $("event-count").textContent = `${visible.length} / ${allEvents.length}`;
-  $("zoom-level").textContent = timelineFit ? "Fit" : `${Math.round(timelineZoom * 100)}%`;
+  $("event-count").textContent = visible.length + " / " + allEvents.length;
+  $("zoom-level").textContent = timelineFit ? "Fit" : Math.round(timelineZoom * 100) + "%";
   $("empty-state").hidden = visible.length > 0;
   if (!visible.length) $("empty-state").textContent = allEvents.length
-    ? "No saved events match this filter."
+    ? "No saved events match this search."
     : snapshot.sources?.events === "missing" ? "No event log is saved for this run." : "No saved events were recorded for this session.";
 
   const omitted = snapshot.log?.combinedCount > allEvents.length
@@ -1202,6 +1657,10 @@ async function refreshSessions() {
       currentView = view.view;
       selectedEventKey = view.selectedEventKey;
       selectedConversationKey = view.conversationKey;
+      $("timeline-search").value = view.timelineSearch ?? "";
+      $("duration-toggle").checked = Boolean(view.durationEnabled);
+      $("turns-toggle").checked = Boolean(view.collapseTurns);
+      $("calls-toggle").checked = Boolean(view.collapseCalls);
       updateViewVisibility();
       syncRoute();
     }
@@ -1244,9 +1703,10 @@ async function refreshSnapshot(sessionKey = currentSessionKey, showToast = false
     const response = await fetch(endpoint, { cache: "no-store", headers: { accept: "application/json" } });
     if (!response.ok) throw new Error(response.status === 404 ? "The selected saved run is no longer available." : "The selected run could not be read.");
     const snapshot = await response.json();
-    if (requestId !== snapshotRequestId || sessionKey !== currentSessionKey) return false;
+    if (!isCurrentSnapshotResponse(requestId, snapshotRequestId, sessionKey, currentSessionKey)) return false;
     $("load-error")?.remove();
     render(snapshot);
+    syncRoute();
     if (showToast) {
       const toast = $("toast");
       toast.textContent = "Saved sessions and snapshot refreshed";
@@ -1256,7 +1716,7 @@ async function refreshSnapshot(sessionKey = currentSessionKey, showToast = false
     }
     return true;
   } catch (error) {
-    if (requestId !== snapshotRequestId || sessionKey !== currentSessionKey) return false;
+    if (!isCurrentSnapshotResponse(requestId, snapshotRequestId, sessionKey, currentSessionKey)) return false;
     showLoadError(error instanceof Error ? error.message : "The selected local run could not be read.");
     return false;
   }
@@ -1270,6 +1730,10 @@ async function selectSession(sessionKey) {
   currentView = view.view ?? "timeline";
   selectedEventKey = view.selectedEventKey ?? null;
   selectedConversationKey = view.conversationKey ?? null;
+  $("timeline-search").value = view.timelineSearch ?? "";
+  $("duration-toggle").checked = Boolean(view.durationEnabled);
+  $("turns-toggle").checked = Boolean(view.collapseTurns);
+  $("calls-toggle").checked = Boolean(view.collapseCalls);
   currentSnapshot = null;
   syncRoute({ push: true });
   updateViewVisibility();
@@ -1296,14 +1760,54 @@ async function initialize() {
 $('timeline-tab').addEventListener("click", () => activateView("timeline"));
 $('conversations-tab').addEventListener("click", () => activateView("conversations"));
 $("refresh").addEventListener("click", () => void refreshAll(true));
-$("event-filter").addEventListener("change", () => { if (currentSnapshot) renderTimeline(currentSnapshot); });
+$("timeline-search").addEventListener("input", () => {
+  const view = sessionView();
+  if (view) view.timelineSearch = $("timeline-search").value;
+  if (currentSnapshot) {
+    renderTimeline(currentSnapshot);
+    syncRoute();
+  }
+});
+for (const [id, field] of [
+  ["duration-toggle", "durationEnabled"], ["turns-toggle", "collapseTurns"], ["calls-toggle", "collapseCalls"],
+]) {
+  $(id).addEventListener("change", () => {
+    const view = sessionView();
+    if (view) view[field] = $(id).checked;
+    if (currentSnapshot) renderTimeline(currentSnapshot);
+  });
+}
+$("ledger-earlier").addEventListener("click", () => {
+  const view = sessionView();
+  if (!view) return;
+  view.ledgerPageStart = Math.max(0, view.ledgerPageStart - LEDGER_PAGE_SIZE);
+  view.ledgerScrollTop = 0;
+  renderEventLedger(currentVisibleEvents);
+  $("event-ledger-list").scrollTop = 0;
+});
+$("ledger-later").addEventListener("click", () => {
+  const view = sessionView();
+  if (!view) return;
+  view.ledgerPageStart += LEDGER_PAGE_SIZE;
+  view.ledgerScrollTop = 0;
+  renderEventLedger(currentVisibleEvents);
+  $("event-ledger-list").scrollTop = 0;
+});
+$("event-ledger-list").addEventListener("scroll", () => {
+  const view = sessionView();
+  if (view) view.ledgerScrollTop = $("event-ledger-list").scrollTop;
+});
+$("selected-event").addEventListener("scroll", () => {
+  const view = sessionView();
+  if (view && currentInspectorScrollKey) {
+    view.inspectorScrollPositions.set(currentInspectorScrollKey, $("selected-event").scrollTop);
+  }
+});
 $("session-search").addEventListener("input", renderSessions);
 $("jump-latest").addEventListener("click", () => {
   const latest = currentTimelineModel?.timedEvents.at(-1)?.event ?? null;
   if (!currentSnapshot || !latest) return;
-  selectedEventKey = eventIdentity(latest);
-  renderTimeline(currentSnapshot);
-  syncRoute();
+  selectTimelineEvent(latest);
   const timeline = $("timeline");
   timeline.scrollLeft = Math.max(0, timeline.scrollWidth - timeline.clientWidth);
   const view = sessionView();

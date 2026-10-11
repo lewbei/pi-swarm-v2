@@ -1055,6 +1055,7 @@ export function createLocalMonitorServer(config) {
     if (pathname === "/local-monitor.js") return sendStatic(response, "local-monitor.js", "text/javascript; charset=utf-8");
     if (pathname === "/local-monitor-timeline.mjs") return sendStatic(response, "local-monitor-timeline.mjs", "text/javascript; charset=utf-8");
     if (pathname === "/local-monitor-conversations.mjs") return sendStatic(response, "local-monitor-conversations.mjs", "text/javascript; charset=utf-8");
+    if (pathname === "/local-monitor-state.mjs") return sendStatic(response, "local-monitor-state.mjs", "text/javascript; charset=utf-8");
     if (pathname === "/api/conversation" || pathname === "/api/conversation-detail" || pathname === "/api/conversation-scopes") {
       try {
         const query = new URL(request.url ?? "/", "http://127.0.0.1").searchParams;

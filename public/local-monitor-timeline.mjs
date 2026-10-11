@@ -6,6 +6,12 @@ const START_END_TYPES = new Map([
   ["request_start", ["request", "request_end"]],
 ]);
 const END_START_TYPES = new Map([...START_END_TYPES].map(([start, [kind, end]]) => [end, [kind, start]]));
+const TIMELINE_LANES = Object.freeze([
+  Object.freeze({ key: "input", label: "Input" }),
+  Object.freeze({ key: "model", label: "Model" }),
+  Object.freeze({ key: "tools", label: "Tools" }),
+]);
+const INPUT_EVENT_TYPES = new Set(["input", "user_input", "system_prompt", "prompt", "prompt_submitted", "task_input", "request"]);
 
 function validTime(value) {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -29,14 +35,20 @@ export function timelineLane(event) {
   const role = part(event?.role);
   const agent = part(event?.agent);
   const actor = role ?? agent ?? (branchId ? "branch" : treeId ? "tree" : "run");
-  const key = JSON.stringify([treeId, branchId, revisionId, actor, agent]);
-  const actorLabel = role && agent && role !== agent ? `${role} · ${agent}` : actor;
-  const scope = [treeId, branchId, revisionId].filter(Boolean).join(" / ");
-  const label = actor === "run" ? "Run events"
-    : actor === "tree" ? `Tree ${treeId ?? "ID unavailable"} events`
-      : actor === "branch" ? `Branch ${branchId ?? "ID unavailable"}${treeId ? ` · ${treeId}` : ""}${revisionId ? ` · revision ${revisionId}` : ""}`
-        : `${actorLabel}${scope ? ` · ${scope}` : " · run"}`;
-  return { key, label, treeId, branchId, revisionId, actor, agent };
+  const identityKey = JSON.stringify([treeId, branchId, revisionId, actor, agent]);
+  const type = normalizedType(event);
+  const messageRole = (part(event?.message?.role) ?? role)?.toLowerCase();
+  const hasInputMessage = Array.isArray(event?.messages) && event.messages.some(message => {
+    const savedRole = part(message?.role)?.toLowerCase();
+    return savedRole === "user" || savedRole === "system";
+  });
+  const isTool = type.includes("tool") || part(event?.toolName) !== null
+    || part(event?.toolCallId) !== null || part(event?.toolCall?.id) !== null;
+  const key = isTool ? "tools"
+    : INPUT_EVENT_TYPES.has(type) || messageRole === "user" || messageRole === "system" || hasInputMessage ? "input"
+      : "model";
+  const definition = TIMELINE_LANES.find(lane => lane.key === key);
+  return { ...definition, identityKey, treeId, branchId, revisionId, actor, agent };
 }
 
 function correlation(event) {
@@ -73,6 +85,15 @@ function makeTicks(minMs, maxMs, width) {
   return ticks;
 }
 
+export function timelineDurationHitTopPx(barSlot) {
+  const slot = Number.isSafeInteger(barSlot) && barSlot >= 0 ? barSlot : 0;
+  return 20 + slot * 16;
+}
+
+export function timelineDurationHitHeightPx() {
+  return 15;
+}
+
 export function rememberTimelineScroll(view, timeline) {
   if (!view || !timeline) return;
   view.timelineInitialized = true;
@@ -89,11 +110,8 @@ export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth
     .sort((a, b) => a.atMs - b.atMs || a.sourceIndex - b.sourceIndex);
   const untimed = decorated.filter(item => item.atMs === null).sort((a, b) => a.sourceIndex - b.sourceIndex);
 
-  const lanesByKey = new Map();
-  const laneFor = (lane) => {
-    if (!lanesByKey.has(lane.key)) lanesByKey.set(lane.key, { ...lane, events: [], untimedEvents: [] });
-    return lanesByKey.get(lane.key);
-  };
+  const lanesByKey = new Map(TIMELINE_LANES.map(lane => [lane.key, { ...lane, events: [], untimedEvents: [] }]));
+  const laneFor = lane => lanesByKey.get(lane.key);
   for (const item of timed) {
     const lane = laneFor(item.lane);
     lane.events.push({ ...item, xPx: null, endPending: false, unmatchedEnd: false });
@@ -126,12 +144,12 @@ export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth
     const endInfo = END_START_TYPES.get(type);
     if (startInfo) {
       const [kind, endType] = startInfo;
-      const stackKey = `${item.lane.key}\u0000${kind}\u0000${endType}`;
+      const stackKey = JSON.stringify([item.lane.key, item.lane.identityKey, kind, endType]);
       if (!stacks.has(stackKey)) stacks.set(stackKey, []);
       if (!explicitlySpanned.has(item.key)) stacks.get(stackKey).push({ ...item, kind, endType });
     } else if (endInfo) {
       const [kind, startType] = endInfo;
-      const stackKey = `${item.lane.key}\u0000${kind}\u0000${type}`;
+      const stackKey = JSON.stringify([item.lane.key, item.lane.identityKey, kind, type]);
       const stack = stacks.get(stackKey) ?? [];
       const endCorrelation = correlation(item.event);
       let matchIndex = -1;
@@ -176,20 +194,21 @@ export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth
   const xFor = atMs => spanMs === 0 ? width / 2 : inset + ((atMs - minMs) / spanMs) * (width - inset * 2);
 
   const unmatchedEndKeys = new Set(unmatchedEnds.map(item => item.key));
-  const minMarkerSpacingPx = 16; // 15px button target plus a 1px hit-area gap.
+  const minMarkerSpacingPx = 12; // Compact markers aggregate nearby points during rendering.
   for (const lane of lanesByKey.values()) {
     const lastXBySlot = [];
     const groupsByTime = new Map();
     for (const item of lane.events) {
       item.xPx = xFor(item.atMs);
-      let group = groupsByTime.get(item.atMs);
+      const groupKey = String(item.atMs);
+      let group = groupsByTime.get(groupKey);
       if (!group) {
         let slot = lastXBySlot.findIndex(lastX => item.xPx - lastX >= minMarkerSpacingPx);
         if (slot < 0) slot = lastXBySlot.length;
         lastXBySlot[slot] = item.xPx;
         group = { key: JSON.stringify([lane.key, item.atMs]), laneKey: lane.key, atMs: item.atMs,
           xPx: item.xPx, slot, items: [] };
-        groupsByTime.set(item.atMs, group);
+        groupsByTime.set(groupKey, group);
       }
       group.items.push(item);
       item.slot = group.slot;
@@ -229,7 +248,9 @@ export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth
       span.barSlot = slot;
     }
     lane.maxBarSlots = lastHitRightPxBySlot.length;
-    lane.heightPx = Math.max(38, 12 + lane.maxSlots * 15 + lane.maxBarSlots * 16);
+    lane.heightPx = lane.maxBarSlots
+      ? Math.max(24, timelineDurationHitTopPx(lane.maxBarSlots - 1) + timelineDurationHitHeightPx())
+      : 24;
   }
   const lanes = [...lanesByKey.values()];
   return {
@@ -250,6 +271,7 @@ export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth
 
 export function formatTimelineTick(atMs, spanMs) {
   const date = new Date(atMs);
+  if (spanMs < 10_000) return date.toISOString().slice(11, 23);
   let options;
   if (spanMs < 3_600_000) options = { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC" };
   else if (spanMs < 86_400_000) options = { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" };

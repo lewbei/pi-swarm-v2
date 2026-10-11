@@ -7,8 +7,9 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { buildTimelineModel, rememberTimelineScroll, timelineLane } from "../public/local-monitor-timeline.mjs";
+import { buildTimelineModel, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx, timelineLane } from "../public/local-monitor-timeline.mjs";
 import { attemptDisclosureIdentity, bindDisclosureState } from "../public/local-monitor-conversations.mjs";
+import { isCurrentSnapshotResponse, ledgerPageWindow } from "../public/local-monitor-state.mjs";
 import {
   buildSnapshot,
   createLocalMonitorServer,
@@ -225,27 +226,39 @@ test("timeline sorts by saved event time, breaks ties by source order, and remov
   assert.equal(genericIds.events.length, 2, "a generic record id must not erase distinct saved events");
 });
 
-test("horizontal timeline lanes use stable tree, branch, revision, and agent identity", () => {
-  const planner = timelineLane({ treeId: "T1", role: "planner" });
-  const workerA = timelineLane({ treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" });
-  const verifierA = timelineLane({ treeId: "T1", branchId: "A", revisionId: "A1", role: "verifier" });
-  const workerB = timelineLane({ treeId: "T1", branchId: "B", revisionId: "B1", role: "worker" });
-  const branchA1 = timelineLane({ treeId: "T1", branchId: "A", revisionId: "A1" });
-  const branchA2 = timelineLane({ treeId: "T1", branchId: "A", revisionId: "A2" });
-  assert.notEqual(planner.key, workerA.key);
-  assert.notEqual(workerA.key, verifierA.key);
-  assert.notEqual(workerA.key, workerB.key);
-  assert.notEqual(branchA1.key, branchA2.key);
-  assert.notEqual(branchA1.label, branchA2.label);
-  assert.match(branchA1.label, /revision A1/);
-  assert.equal(workerA.label, "worker · T1 / A / A1");
+test("horizontal timeline always has Input, Model, and Tools lanes and classifies saved records", () => {
+  assert.equal(timelineLane({ type: "system_prompt" }).key, "input");
+  assert.equal(timelineLane({ type: "message_end", message: { role: "user" } }).key, "input");
+  assert.equal(timelineLane({ type: "message_end", messages: [{ role: "user", content: "question" }] }).key, "input");
+  assert.equal(timelineLane({ type: "message_end", messages: [{ role: "system", content: "instructions" }] }).key, "input");
+  assert.equal(timelineLane({ type: "message_end", message: { role: "assistant" } }).key, "model");
+  assert.equal(timelineLane({ type: "request_attempt" }).key, "model");
+  assert.equal(timelineLane({ type: "tool_execution_start", toolName: "read" }).key, "tools");
+
   const model = buildTimelineModel([
-    { at: "2026-10-10T07:00:00Z", type: "agent_start", treeId: "T1", role: "planner" },
-    { at: "2026-10-10T07:00:01Z", type: "agent_start", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" },
-    { at: "2026-10-10T07:00:02Z", type: "agent_start", treeId: "T1", branchId: "A", revisionId: "A1", role: "verifier" },
-    { at: "2026-10-10T07:00:03Z", type: "agent_start", treeId: "T1", branchId: "B", revisionId: "B1", role: "worker" },
+    { eventKey: "input-a", at: "2026-10-10T07:00:00Z", type: "message_end", message: { role: "user" }, treeId: "T1", branchId: "A" },
+    { eventKey: "input-b", at: "2026-10-10T07:00:00Z", type: "message_end", message: { role: "user" }, treeId: "T1", branchId: "B" },
+    { eventKey: "worker-a-start", at: "2026-10-10T07:00:01Z", type: "agent_start", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" },
+    { eventKey: "worker-b-start", at: "2026-10-10T07:00:02Z", type: "agent_start", treeId: "T1", branchId: "B", revisionId: "B1", role: "worker" },
+    { eventKey: "worker-a-end", at: "2026-10-10T07:00:03Z", type: "agent_end", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" },
+    { eventKey: "worker-b-end", at: "2026-10-10T07:00:04Z", type: "agent_end", treeId: "T1", branchId: "B", revisionId: "B1", role: "worker" },
+    { eventKey: "tool-a-start", at: "2026-10-10T07:00:05Z", type: "tool_execution_start", treeId: "T1", branchId: "A", revisionId: "A1", toolCallId: "shared-call" },
+    { eventKey: "tool-b-start", at: "2026-10-10T07:00:05Z", type: "tool_execution_start", treeId: "T1", branchId: "B", revisionId: "B1", toolCallId: "shared-call" },
+    { eventKey: "tool-b-end", at: "2026-10-10T07:00:06Z", type: "tool_execution_end", treeId: "T1", branchId: "B", revisionId: "B1", toolCallId: "shared-call" },
+    { eventKey: "tool-a-end", at: "2026-10-10T07:00:07Z", type: "tool_execution_end", treeId: "T1", branchId: "A", revisionId: "A1", toolCallId: "shared-call" },
   ]);
-  assert.deepEqual(model.lanes.map(lane => lane.label), ["planner · T1", "worker · T1 / A / A1", "verifier · T1 / A / A1", "worker · T1 / B / B1"]);
+  assert.deepEqual(model.lanes.map(({ key, label }) => [key, label]), [
+    ["input", "Input"], ["model", "Model"], ["tools", "Tools"],
+  ]);
+  assert.equal(model.lanes.length, 3);
+  const inputLane = model.lanes[0];
+  assert.equal(inputLane.pointGroups.length, 1, "co-timed inputs share a compact marker");
+  assert.deepEqual(inputLane.pointGroups[0].items.map(item => item.event.eventKey), ["input-a", "input-b"]);
+  assert.equal(inputLane.heightPx, 24, "shared lanes stay compact regardless of marker density");
+  assert.deepEqual(model.spans.map(span => [span.kind, span.event.branchId, span.durationMs]), [
+    ["agent", "A", 2000], ["agent", "B", 2000], ["tool", "B", 1000], ["tool", "A", 2000],
+  ], "duration matching remains scoped to each branch while tracks are shared");
+  assert.equal(model.spans.every(span => span.laneKey === "model" || span.laneKey === "tools"), true);
 });
 
 test("horizontal timeline positions event markers from saved timestamps", () => {
@@ -263,10 +276,8 @@ test("horizontal timeline separates named agents that share a role and branch", 
     { eventKey: "worker-one-start", at: "2026-10-10T07:00:00Z", type: "agent_start", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker", agent: "worker-1" },
     { eventKey: "worker-two-end", at: "2026-10-10T07:00:01Z", type: "agent_end", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker", agent: "worker-2" },
   ]);
-  assert.equal(model.lanes.length, 2);
-  assert.notEqual(model.lanes[0].key, model.lanes[1].key);
-  assert.match(model.lanes[0].label, /worker-1/);
-  assert.match(model.lanes[1].label, /worker-2/);
+  assert.equal(model.lanes.length, 3);
+  assert.equal(model.lanes.find(lane => lane.key === "model").events.length, 2);
   assert.equal(model.spans.length, 0, "an end from another agent must not complete a start");
 });
 
@@ -383,7 +394,24 @@ test("horizontal timeline separates overlapping duration bars without shifting t
   assert.equal(spans[0].endXPx > spans[1].startXPx, true, "first two duration intervals overlap horizontally");
   assert.notEqual(spans[0].barSlot, spans[1].barSlot, "overlapping duration buttons need separate hit rows");
   assert.equal(spans[0].barSlot, spans[2].barSlot, "a later non-overlapping bar can reuse a row");
-  assert.equal(model.lanes[0].maxBarSlots, 2);
+  assert.equal(model.lanes.find(lane => lane.key === "model").maxBarSlots, 2);
+});
+
+test("three overlapping duration bars receive distinct compact hit rows", () => {
+  const model = buildTimelineModel([0, 1, 2].map(index => ({
+    eventKey: `overlap-${index}`, at: "2026-10-10T07:00:05Z", type: "request_attempt", role: "planner",
+    details: { startedAt: "2026-10-10T07:00:00Z", finishedAt: "2026-10-10T07:00:10Z" },
+  })));
+  const lane = model.lanes.find(item => item.key === "model");
+  const spans = [...model.spans].sort((left, right) => left.barSlot - right.barSlot);
+  assert.deepEqual(spans.map(span => span.barSlot), [0, 1, 2]);
+  const hitTops = spans.map(span => timelineDurationHitTopPx(span.barSlot));
+  assert.deepEqual(hitTops, [20, 36, 52]);
+  assert.equal(timelineDurationHitHeightPx(), 15);
+  assert.equal(hitTops[0] >= 20, true, "duration hit targets begin below the event marker's 12 px hit area centered at y=12");
+  assert.equal(new Set(hitTops).size, spans.length, "overlapping bars must not reuse a clickable row");
+  assert.equal(Math.max(...hitTops.map(top => top + timelineDurationHitHeightPx())) <= lane.heightPx, true,
+    "the affected compact lane must expand enough to keep every hit target inside its track");
 });
 
 test("near-zero duration bars keep distinct hit targets without widening the recorded interval", () => {
@@ -402,7 +430,7 @@ test("near-zero duration bars keep distinct hit targets without widening the rec
   assert.equal(spans[0].hitWidthPx, 15, "the interactive target stays reachable");
   assert.notEqual(spans[0].barSlot, spans[1].barSlot, "close target regions must not overlap");
   assert.equal(spans[0].barSlot, spans[2].barSlot, "a distant interval can reuse the compact row");
-  assert.equal(model.lanes[0].maxBarSlots, 2);
+  assert.equal(model.lanes.find(lane => lane.key === "tools").maxBarSlots, 2);
 });
 
 test("horizontal timeline separates markers whose pointer targets would overlap", () => {
@@ -411,27 +439,27 @@ test("horizontal timeline separates markers whose pointer targets would overlap"
     { eventKey: "close-second", at: "2026-10-10T07:00:00.001Z", type: "second", treeId: "T1", branchId: "A", role: "worker" },
     { eventKey: "far-later", at: "2026-10-10T07:30:00.000Z", type: "later", treeId: "T1", branchId: "A", role: "worker" },
   ]);
-  const events = model.lanes[0].events;
+  const events = model.lanes.find(lane => lane.key === "model").events;
   assert.equal(Math.abs(events[0].xPx - events[1].xPx) < 15, true);
   assert.notEqual(events[0].slot, events[1].slot, "nearby event buttons need non-overlapping pointer targets");
   assert.equal(events[0].slot, events[2].slot, "distant markers can reuse a compact lane slot");
 });
 
-test("horizontal timeline groups only exactly co-timed records within one lane and keeps raw records selectable", () => {
+test("horizontal timeline groups co-timed records within the same category and retains each source identity", () => {
   const model = buildTimelineModel([
     { eventKey: "same-first", at: "2026-10-10T07:00:00.000Z", type: "progress", treeId: "T1", branchId: "A", role: "worker" },
-    { eventKey: "same-second", at: "2026-10-10T07:00:00.000Z", type: "tool_execution_end", treeId: "T1", branchId: "A", role: "worker" },
+    { eventKey: "same-second", at: "2026-10-10T07:00:00.000Z", type: "revision_end", treeId: "T1", branchId: "A", role: "worker" },
     { eventKey: "nearby", at: "2026-10-10T07:00:00.001Z", type: "progress", treeId: "T1", branchId: "A", role: "worker" },
     { eventKey: "other-branch", at: "2026-10-10T07:00:00.000Z", type: "progress", treeId: "T1", branchId: "B", role: "worker" },
   ]);
-  const workerA = model.lanes.find(lane => lane.branchId === "A");
-  assert.equal(workerA.pointGroups.length, 2);
-  const coincident = workerA.pointGroups.find(group => group.items.length === 2);
-  assert.deepEqual(coincident.items.map(item => item.event.eventKey), ["same-first", "same-second"]);
+  const modelLane = model.lanes.find(lane => lane.key === "model");
+  assert.equal(modelLane.pointGroups.length, 2);
+  const coincident = modelLane.pointGroups.find(group => group.items.length === 3);
+  assert.deepEqual(coincident.items.map(item => item.event.eventKey), ["same-first", "same-second", "other-branch"]);
   assert.equal(coincident.items.every(item => item.slot === coincident.slot), true);
   assert.equal(model.timedEvents.length, 4, "grouping must retain every source event");
-  assert.equal(model.lanes.find(lane => lane.branchId === "B").pointGroups[0].items.length, 1,
-    "events from another branch stay in their own lane");
+  assert.equal(coincident.items[0].lane.identityKey === coincident.items[2].lane.identityKey, false,
+    "branch identity remains attached to every underlying timeline record");
 });
 
 test("disclosure state survives rerender, explicit collapse, and session or revision switching", () => {
@@ -496,6 +524,27 @@ test("horizontal timeline keeps missing timestamps unpositioned and same-time or
   assert.deepEqual(model.untimedEvents.map(item => item.event.type), ["unknown-first", "unknown-second"]);
   assert.equal(model.untimedEvents.every(item => item.atMs === null), true);
   assert.equal(model.spans.length, 0);
+});
+
+test("ledger paging uses chronological windows and clamps stale page offsets", () => {
+  assert.deepEqual(ledgerPageWindow(450, 0, 200), {
+    start: 0, end: 200, total: 450, pageNumber: 1, pageCount: 3, hasPrevious: false, hasNext: true,
+  });
+  assert.deepEqual(ledgerPageWindow(450, 237, 200), {
+    start: 200, end: 400, total: 450, pageNumber: 2, pageCount: 3, hasPrevious: true, hasNext: true,
+  });
+  assert.deepEqual(ledgerPageWindow(450, 800, 200), {
+    start: 400, end: 450, total: 450, pageNumber: 3, pageCount: 3, hasPrevious: true, hasNext: false,
+  });
+  assert.deepEqual(ledgerPageWindow(0, 200, 200), {
+    start: 0, end: 0, total: 0, pageNumber: 0, pageCount: 0, hasPrevious: false, hasNext: false,
+  });
+});
+
+test("snapshot response guard rejects stale requests and responses for a previous session", () => {
+  assert.equal(isCurrentSnapshotResponse(9, 9, "session-a", "session-a"), true);
+  assert.equal(isCurrentSnapshotResponse(8, 9, "session-a", "session-a"), false);
+  assert.equal(isCurrentSnapshotResponse(9, 9, "session-a", "session-b"), false);
 });
 
 test("session index lists persisted run records, prefers the configured run for duplicate IDs, and hides local paths", async t => {
@@ -699,6 +748,10 @@ test("server is loopback-only, read-only, local-asset only, and redacts its API 
   assert.equal(conversationModule.status, 200);
   assert.match(conversationModule.headers.get("content-type"), /javascript/);
   assert.match(await conversationModule.text(), /bindDisclosureState/);
+  const stateModule = await fetch(`http://127.0.0.1:${port}/local-monitor-state.mjs`);
+  assert.equal(stateModule.status, 200);
+  assert.match(stateModule.headers.get("content-type"), /javascript/);
+  assert.match(await stateModule.text(), /isCurrentSnapshotResponse/);
   const response = await fetch(`http://127.0.0.1:${port}/api/snapshot`);
   assert.equal(response.status, 200);
   const body = await response.text();
@@ -1028,7 +1081,7 @@ test("startup polling preserves a saved-session URL while its index is still pen
   for (const key of Object.keys(location)) Object.defineProperty(location, key, { get: () => browserUrl[key] });
   const node = { addEventListener() {}, remove() {}, append() {}, replaceChildren() {}, scrollTop: 0 };
   const context = {
-    URL, location, observedRuns,
+    URL, location, observedRuns, isCurrentSnapshotResponse, ledgerPageWindow,
     history: {
       replaceState(_state, _title, url) { browserUrl = new URL(url, browserUrl); },
       pushState(_state, _title, url) { browserUrl = new URL(url, browserUrl); },
@@ -1076,4 +1129,67 @@ test("startup polling preserves a saved-session URL while its index is still pen
   assert.equal(browserUrl.searchParams.get("sessionKey"), selectedSessionKey);
   assert.equal(browserUrl.searchParams.get("view"), "conversations");
   assert.equal(requests.at(-1), `/api/snapshot?sessionKey=${selectedSessionKey}`);
+});
+
+
+test("timeline search keeps the URL event synchronized when the visible selection changes", async () => {
+  const sessionKey = "session-search-route";
+  let browserUrl = new URL(`http://127.0.0.1:4173/?sessionKey=${sessionKey}&event=event-old`);
+  const nodes = new Map();
+  const makeNode = id => {
+    const handlers = new Map();
+    const node = {
+      handlers, value: "", scrollTop: 0, scrollLeft: 0, dataset: {},
+      addEventListener(type, handler) { handlers.set(type, handler); },
+      remove() {}, append() {}, replaceChildren() {},
+      style: { setProperty() {} }, classList: { add() {}, remove() {} },
+    };
+    nodes.set(id, node);
+    return node;
+  };
+  const getNode = id => nodes.get(id) ?? makeNode(id);
+  const location = Object.fromEntries(["href", "pathname", "search", "hash"].map(key => [key, null]));
+  for (const key of Object.keys(location)) Object.defineProperty(location, key, { get: () => browserUrl[key] });
+  const context = {
+    URL, location, isCurrentSnapshotResponse, ledgerPageWindow, nextSelection: "event-next",
+    history: {
+      replaceState(_state, _title, url) { browserUrl = new URL(url, browserUrl); },
+      pushState(_state, _title, url) { browserUrl = new URL(url, browserUrl); },
+    },
+    document: { getElementById: getNode, createElement: () => makeNode(`generated-${nodes.size}`) },
+    window: { addEventListener() {} },
+    ResizeObserver: class { observe() {} },
+    setInterval() {},
+    async fetch(endpoint) {
+      if (endpoint === "/api/sessions") return { ok: true, json: async () => ({
+        state: "available", activeSessionKey: sessionKey, sessions: [{ sessionKey }],
+      }) };
+      return { ok: true, json: async () => ({ run: { id: "run-search-route" }, events: [] }) };
+    },
+  };
+  const client = await readFile(new URL("../public/local-monitor.js", import.meta.url), "utf8");
+  runInNewContext(client.replace(/^import [^\n]+;\n/gm, "") + `
+    function renderSessions() {}
+    function renderLoadingSnapshot() {}
+    function updateViewVisibility() {}
+    function render(snapshot) {
+      currentSnapshot = snapshot;
+      renderTimeline(snapshot);
+    }
+    renderTimeline = () => {
+      selectedEventKey = nextSelection;
+      const view = sessionView();
+      if (view) view.selectedEventKey = selectedEventKey;
+    };
+  `, context, { timeout: 1000 });
+  await new Promise(resolve => setImmediate(resolve));
+  const input = nodes.get("timeline-search");
+  input.value = "event-next";
+  input.handlers.get("input")();
+  assert.equal(browserUrl.searchParams.get("event"), "event-next",
+    "filtering must keep the route aligned with the selection shown by the inspector");
+  context.nextSelection = "event-after-poll";
+  await context.refreshSnapshot(sessionKey);
+  assert.equal(browserUrl.searchParams.get("event"), "event-after-poll",
+    "a refreshed snapshot that changes the visible selection must update the URL too");
 });

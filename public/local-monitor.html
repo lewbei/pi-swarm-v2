@@ -89,47 +89,58 @@
               <section class="panel timeline-panel" aria-labelledby="timeline-title">
                 <div class="panel-heading timeline-heading">
                   <div><p class="eyebrow">DURABLE RECORD</p><h3 id="timeline-title">Event timeline</h3></div>
-                  <div class="timeline-controls">
-                    <label class="filter-label" for="event-filter">Filter</label>
-                    <select id="event-filter" aria-label="Filter timeline events">
-                      <option value="all">All</option>
-                      <option value="errors">Errors</option>
-                      <option value="tools">Tools</option>
-                      <option value="messages">Messages</option>
-                      <option value="transport">Transport</option>
-                    </select>
+                  <div class="timeline-controls" aria-label="Timeline controls">
+                    <label class="timeline-toggle" title="Show only intervals measured from saved start and end times"><input id="duration-toggle" type="checkbox">Duration</label>
+                    <label class="timeline-toggle" title="Collapse records that share an explicit saved turn ID"><input id="turns-toggle" type="checkbox">Turns</label>
+                    <label class="timeline-toggle" title="Collapse records that share an explicit saved tool call ID"><input id="calls-toggle" type="checkbox">Calls</label>
+                    <label class="timeline-search-label" for="timeline-search">Search</label>
+                    <input id="timeline-search" class="timeline-search" type="search" placeholder="Saved event text" autocomplete="off">
                     <span id="event-count" class="count-pill">—</span>
                     <button id="jump-latest" class="quiet-button jump-button" type="button" aria-label="Jump to latest event">Latest</button>
-                    <button id="fit-run" class="quiet-button jump-button" type="button" aria-label="Fit full run in timeline">Fit run</button>
+                    <button id="fit-run" class="quiet-button jump-button" type="button" aria-label="Fit full run in timeline">Fit</button>
                     <button id="zoom-out" class="quiet-button zoom-button" type="button" aria-label="Zoom timeline out">−</button>
                     <span id="zoom-level" class="zoom-level" aria-live="polite">100%</span>
                     <button id="zoom-in" class="quiet-button zoom-button" type="button" aria-label="Zoom timeline in">+</button>
                   </div>
                 </div>
-                <p class="timeline-note">Horizontal position uses saved event time (UTC). Bars require recorded start and end times; untimed events stay unpositioned.</p>
                 <div id="message-notice" class="message-notice" role="status" hidden></div>
                 <div id="timeline" class="timeline-scroll" role="region" tabindex="0" aria-label="Scrollable horizontal event timeline">
                   <div id="timeline-canvas" class="timeline-canvas">
                     <div class="timeline-axis-row">
-                      <div class="timeline-lane-label timeline-lane-heading">Agent / branch</div>
+                      <div class="timeline-lane-label timeline-lane-heading">UTC</div>
                       <div id="timeline-axis" class="timeline-axis" aria-label="Event time axis"></div>
                     </div>
                     <div id="timeline-lanes" class="timeline-lanes"></div>
                     <div id="timeline-untimed" class="timeline-untimed"></div>
                   </div>
                 </div>
-                <div id="empty-state" class="empty-state" hidden>No saved events match this filter.</div>
+                <div id="empty-state" class="empty-state" hidden>No saved events match this search.</div>
               </section>
 
-              <section class="panel detail-panel" aria-labelledby="detail-panel-title" aria-live="polite">
-                <div class="panel-heading detail-heading">
-                  <div><p class="eyebrow">SELECTED RECORD</p><h3 id="detail-panel-title">Event details</h3></div>
-                  <span id="detail-position" class="count-pill">No selection</span>
-                </div>
-                <div id="selected-event" class="selected-event">
-                  <p class="empty-state">Select a saved event to inspect its recorded fields.</p>
-                </div>
-              </section>
+              <div class="event-inspection-layout">
+                <section class="panel event-ledger-panel" aria-labelledby="event-ledger-title">
+                  <div class="panel-heading ledger-heading">
+                    <div><p class="eyebrow">CHRONOLOGICAL RECORD</p><h3 id="event-ledger-title">Activity</h3></div>
+                    <div class="ledger-pagination" aria-label="Event ledger pages">
+                      <button id="ledger-earlier" class="quiet-button ledger-page-button" type="button">Earlier</button>
+                      <span id="ledger-page" class="ledger-page" aria-live="polite">—</span>
+                      <button id="ledger-later" class="quiet-button ledger-page-button" type="button">Later</button>
+                    </div>
+                  </div>
+                  <div id="event-ledger-list" class="event-ledger-list" role="list" tabindex="0" aria-label="Chronological saved events"></div>
+                </section>
+
+                <section class="panel detail-panel" aria-labelledby="detail-panel-title" aria-live="polite">
+                  <div class="panel-heading detail-heading">
+                    <div><p class="eyebrow">SELECTED RECORD</p><h3 id="detail-panel-title">Event details</h3></div>
+                    <span id="detail-position" class="count-pill">No selection</span>
+                  </div>
+                  <div id="inspector-tabs" class="inspector-tabs" role="tablist" aria-label="Selected event details"></div>
+                  <div id="selected-event" class="selected-event" tabindex="0">
+                    <p class="empty-state">Select a saved event to inspect its recorded fields.</p>
+                  </div>
+                </section>
+              </div>
             </section>
 
             <section id="conversations-view" class="inspection-view conversation-layout" role="tabpanel" aria-labelledby="conversations-tab" hidden>
