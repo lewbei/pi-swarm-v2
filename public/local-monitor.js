@@ -1954,48 +1954,64 @@ function renderBranchesView(snapshot) {
   }
 }
 
+function syncReplayControlsDom(state, isPlaying) {
+  const total = state?.totalSteps ?? replaySteps.length;
+  const maxIdx = Math.max(0, total - 1);
+  const sc = $("replay-scrubber");
+  if (sc) {
+    sc.max = maxIdx;
+    sc.value = state ? state.currentStep : maxIdx;
+  }
+  const lbl = $("replay-step-label");
+  if (lbl) {
+    if (!total) {
+      lbl.textContent = "Live";
+    } else if (!state || (state.isAtLiveTail && !isPlaying)) {
+      lbl.textContent = `Live (${total}/${total})`;
+    } else {
+      lbl.textContent = `Step ${state.currentStep + 1}/${total}`;
+    }
+  }
+  const liveBtn = $("replay-live-btn");
+  if (liveBtn) {
+    if (!state || (state.isAtLiveTail && !isPlaying)) liveBtn.classList.add("is-live");
+    else liveBtn.classList.remove("is-live");
+  }
+  const playBtn = $("replay-play-pause");
+  if (playBtn) {
+    playBtn.textContent = isPlaying ? "⏸ Pause" : "▶ Play";
+  }
+}
+
 function setupReplayController(snapshot) {
+  replaySteps = indexTimelineSteps(snapshot);
+  const maxIdx = Math.max(0, replaySteps.length - 1);
+  if (replayController && typeof replayController.setSteps === "function") {
+    replayController.setSteps(replaySteps);
+    const isPlaying = replayController.isPlaying();
+    const activeStep = replayController.getCurrentStep();
+    const isHistorical = isPlaying || (currentReplayState !== null && !currentReplayState.isAtLiveTail);
+    currentReplayState = reconstructStateAtStep(replaySteps, isHistorical ? activeStep : maxIdx);
+    syncReplayControlsDom(currentReplayState, isPlaying);
+    return;
+  }
   if (replayController) {
     replayController.destroy();
   }
-  replaySteps = indexTimelineSteps(snapshot);
-  const scrubber = $("replay-scrubber");
-  const stepLabel = $("replay-step-label");
-  if (scrubber) {
-    scrubber.max = Math.max(0, replaySteps.length - 1);
-    scrubber.value = scrubber.max;
-  }
-  if (stepLabel) {
-    stepLabel.textContent = replaySteps.length ? `Live (${replaySteps.length}/${replaySteps.length})` : "Live";
-  }
-  $("replay-live-btn")?.classList.add("is-live");
+  currentReplayState = reconstructStateAtStep(replaySteps, maxIdx);
   replayController = createReplayController({
     steps: replaySteps,
+    initialIndex: maxIdx,
     onStepChange: (state) => {
       currentReplayState = state;
-      const sc = $("replay-scrubber");
-      if (sc) sc.value = state.currentStep;
-      const lbl = $("replay-step-label");
-      if (lbl) {
-        lbl.textContent = state.isAtLiveTail
-          ? `Live (${state.totalSteps}/${state.totalSteps})`
-          : `Step ${state.currentStep + 1}/${state.totalSteps}`;
-      }
-      const liveBtn = $("replay-live-btn");
-      if (liveBtn) {
-        if (state.isAtLiveTail) liveBtn.classList.add("is-live");
-        else liveBtn.classList.remove("is-live");
-      }
-      const playBtn = $("replay-play-pause");
-      if (playBtn) {
-        playBtn.textContent = replayController?.isPlaying() ? "⏸ Pause" : "▶ Play";
-      }
+      syncReplayControlsDom(state, Boolean(replayController?.isPlaying()));
       if (state.currentStepRecord?.rawEvent) {
         selectTimelineEvent(state.currentStepRecord.rawEvent, { scrollLedger: true });
       }
     },
     playbackSpeedMs: 700,
   });
+  syncReplayControlsDom(currentReplayState, false);
 }
 
 function render(snapshot) {
@@ -2168,6 +2184,11 @@ async function selectSession(sessionKey) {
   $("duration-toggle").checked = Boolean(view.durationEnabled);
   $("turns-toggle").checked = Boolean(view.collapseTurns);
   $("calls-toggle").checked = Boolean(view.collapseCalls);
+  if (replayController) {
+    replayController.destroy();
+    replayController = null;
+    currentReplayState = null;
+  }
   currentSnapshot = null;
   syncRoute({ push: true });
   updateViewVisibility();
@@ -2330,6 +2351,11 @@ window.addEventListener("popstate", () => {
   updateViewVisibility();
   renderSessions();
   if (changedSession) {
+    if (replayController) {
+      replayController.destroy();
+      replayController = null;
+      currentReplayState = null;
+    }
     currentSnapshot = null;
     renderLoadingSnapshot();
     void refreshSnapshot(currentSessionKey);
@@ -2355,7 +2381,12 @@ $("replay-step-back")?.addEventListener("click", () => {
 });
 $("replay-step-forward")?.addEventListener("click", () => {
   if (!replayController && currentSnapshot) setupReplayController(currentSnapshot);
-  replayController?.stepForward();
+  if (!replayController) return;
+  if (currentReplayState?.isAtLiveTail || replayController.getCurrentStep() >= replayController.getTotalSteps() - 1) {
+    replayController.jumpToStart();
+  } else {
+    replayController.stepForward();
+  }
   if ($("replay-play-pause")) $("replay-play-pause").textContent = "▶ Play";
 });
 $("replay-scrubber")?.addEventListener("input", (e) => {

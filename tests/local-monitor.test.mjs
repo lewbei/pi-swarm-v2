@@ -2391,3 +2391,149 @@ test("full render(snapshot) renders task/plan banner, verified counts, and live 
   assert.equal(getNode("branches-container").children[0].className, "task-plan-banner");
 });
 
+test("regression: replay playback and step-forward survive 2.5s snapshot polling past step 2 without resetting to Live", async () => {
+  const nodes = new Map();
+  let generated = 0;
+  let activeIntervals = new Map();
+  let nextTimerId = 1;
+
+  const makeNode = (id, tag = "div") => {
+    const listeners = new Map();
+    const classSet = new Set();
+    const node = {
+      id, tag, className: "", textContent: "", innerHTML: "", hidden: false, value: "", max: "0",
+      children: [], dataset: {}, style: { setProperty() {} }, scrollLeft: 0, scrollTop: 0, clientWidth: 800,
+      classList: {
+        add(...cls) { cls.forEach(c => classSet.add(c)); },
+        remove(...cls) { cls.forEach(c => classSet.delete(c)); },
+        toggle(c) { if (classSet.has(c)) classSet.delete(c); else classSet.add(c); },
+        contains(c) { return classSet.has(c); },
+      },
+      setAttribute() {}, getAttribute() { return null; },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      click() {
+        for (const fn of listeners.get("click") ?? []) fn({ target: this, stopPropagation() {}, preventDefault() {} });
+      },
+      append(...items) { this.children.push(...items); },
+      appendChild(child) { this.children.push(child); return child; },
+      prepend(...items) { this.children.unshift(...items); },
+      replaceChildren(...items) { this.children = [...items]; },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+    };
+    nodes.set(id, node);
+    return node;
+  };
+  const getNode = id => nodes.get(id) ?? makeNode(id);
+  const browserUrl = new URL("http://127.0.0.1:4173/");
+  const context = {
+    URL, URLSearchParams, location: browserUrl,
+    buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx,
+    isCurrentSnapshotResponse, ledgerPageWindow,
+    attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords,
+    filterConversationRecords, matchesConversationFilter, shouldAutoFollow,
+    createReplayController, indexTimelineSteps, reconstructStateAtStep,
+    exportSessionJson, generateStaticHtmlBundle, triggerDownload,
+    buildBranchComparisonModel, formatVerdictSummary, renderBranchCards, renderBranchCardsToElement,
+    history: { replaceState() {}, pushState() {} },
+    document: { getElementById: getNode, createElement: tag => makeNode(`gen-${generated++}`, tag) },
+    window: { addEventListener() {} },
+    ResizeObserver: class { observe() {} },
+    getComputedStyle: () => ({ getPropertyValue: () => "50" }),
+    setInterval(fn, ms) {
+      const id = nextTimerId++;
+      activeIntervals.set(id, { fn, ms });
+      return id;
+    },
+    clearInterval(id) {
+      activeIntervals.delete(id);
+    },
+    setTimeout() {}, clearTimeout() {},
+    async fetch() { return { ok: true, json: async () => ({}) }; },
+  };
+  const replayModule = await readFile(new URL("../public/local-monitor-replay.mjs", import.meta.url), "utf8");
+  const client = await readFile(new URL("../public/local-monitor.js", import.meta.url), "utf8");
+  runInNewContext(
+    replayModule.replace(/^export /gm, "") + "\n" +
+    client.replace(/^import [^\n]+;\n/gm, "").replace(/^void initialize\(\);\s*$/m, "") + `
+    globalThis.__testRender = snapshot => render(snapshot);
+  `, context, { timeout: 1000 });
+
+  const snapshot = {
+    sourceLabel: "HumanEval_0",
+    loadedAt: "2026-10-14T10:00:00Z",
+    stream: { mode: "live-tail", freshness: "live", reason: "Active" },
+    budget: { charged: null, total: null, reason: "None" },
+    cancellation: { state: "not-observed", reason: "None" },
+    attempts: [],
+    conversations: [],
+    events: [
+      { eventKey: "ev-1", type: "tree_start", at: "2026-10-14T09:40:01.000Z", role: "planner", summary: "Step 1" },
+      { eventKey: "ev-2", type: "agent_start", at: "2026-10-14T09:40:02.000Z", role: "planner", summary: "Step 2" },
+      { eventKey: "ev-3", type: "turn_start", at: "2026-10-14T09:40:03.000Z", role: "worker", branchId: "A", summary: "Step 3" },
+      { eventKey: "ev-4", type: "tool_call", at: "2026-10-14T09:40:04.000Z", role: "worker", branchId: "A", summary: "Step 4" },
+      { eventKey: "ev-5", type: "verdict_pass", at: "2026-10-14T09:40:05.000Z", role: "verifier", branchId: "A", summary: "Step 5" },
+    ],
+    run: { runId: "run-he0", status: "SOLVED", trees: [] },
+  };
+
+  // Initial render starts at Live (5/5)
+  context.__testRender(snapshot);
+  assert.equal(getNode("replay-step-label").textContent, "Live (5/5)");
+  assert.equal(String(getNode("replay-scrubber").value), "4");
+
+  // 1. Clicking Play starts at Step 1/5, advances to Step 2/5, survives a polled render(snapshot), and continues to Step 3/5 and Step 4/5
+  getNode("replay-play-pause").click();
+  assert.equal(getNode("replay-step-label").textContent, "Step 1/5");
+  assert.equal(getNode("replay-play-pause").textContent, "⏸ Pause");
+  assert.equal(getNode("detail-position").textContent, "1 / 5");
+
+  const tickReplay = () => {
+    for (const timer of [...activeIntervals.values()]) {
+      if (timer.ms === 700) timer.fn();
+    }
+  };
+
+  // Tick 1 -> Step 2/5
+  tickReplay();
+  assert.equal(getNode("replay-step-label").textContent, "Step 2/5");
+  assert.equal(getNode("detail-position").textContent, "2 / 5");
+
+  // Simulate 2.5s background poll calling render(snapshot) right after Step 2!
+  context.__testRender({ ...snapshot, loadedAt: "2026-10-14T10:00:02.500Z" });
+  assert.equal(getNode("replay-step-label").textContent, "Step 2/5", "Polling must not reset active replay to Live after step 2");
+  assert.equal(getNode("replay-play-pause").textContent, "⏸ Pause");
+
+  // Tick 2 -> Step 3/5 (must still advance after poll!)
+  tickReplay();
+  assert.equal(getNode("replay-step-label").textContent, "Step 3/5", "Replay timer must continue advancing past step 2 after poll");
+  assert.equal(getNode("detail-position").textContent, "3 / 5");
+
+  // Tick 3 -> Step 4/5
+  tickReplay();
+  assert.equal(getNode("replay-step-label").textContent, "Step 4/5");
+  assert.equal(getNode("detail-position").textContent, "4 / 5");
+
+  // Jump back to Live, then verify Step Forward starts at Step 1/5 (not skipping to Step 2/5) and survives polling
+  getNode("replay-live-btn").click();
+  assert.equal(getNode("replay-step-label").textContent, "Live (5/5)");
+
+  getNode("replay-step-forward").click();
+  assert.equal(getNode("replay-step-label").textContent, "Step 1/5", "First step-forward from Live must start at Step 1/5, not Step 2/5");
+  getNode("replay-step-forward").click();
+  assert.equal(getNode("replay-step-label").textContent, "Step 2/5");
+
+  // Poll while paused at Step 2/5 must preserve Step 2/5
+  context.__testRender({ ...snapshot, loadedAt: "2026-10-14T10:00:05.000Z" });
+  assert.equal(getNode("replay-step-label").textContent, "Step 2/5");
+
+  getNode("replay-step-forward").click();
+  assert.equal(getNode("replay-step-label").textContent, "Step 3/5");
+  getNode("replay-step-back").click();
+  assert.equal(getNode("replay-step-label").textContent, "Step 2/5");
+});
+
+

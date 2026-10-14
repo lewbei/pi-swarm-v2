@@ -73,8 +73,8 @@ export function indexTimelineSteps(snapshot) {
     }
   }
 
-  // 2. Ingest attempts from trees / branches / attempts if present
-  if (Array.isArray(snapshot.trees)) {
+  // 2. Ingest attempts from trees / branches / attempts if events were empty
+  if (rawSteps.length === 0 && Array.isArray(snapshot.trees)) {
     for (const tree of snapshot.trees) {
       if (Array.isArray(tree.branches)) {
         for (const branch of tree.branches) {
@@ -292,10 +292,11 @@ export function reconstructStateAtStep(indexedSteps, stepIndex) {
  * @param {Array} options.steps - Indexed timeline steps
  * @param {function} options.onStepChange - Callback invoked when step changes: (state) => void
  * @param {number} [options.playbackSpeedMs=800] - Interval between automatic step advances
+ * @param {number} [options.initialIndex=0] - Initial step index
  * @returns {object} Controller API
  */
-export function createReplayController({ steps = [], onStepChange, playbackSpeedMs = 800 } = {}) {
-  let currentIndex = 0;
+export function createReplayController({ steps = [], onStepChange, playbackSpeedMs = 800, initialIndex = 0 } = {}) {
+  let currentIndex = Math.max(0, Math.min(Math.floor(Number(initialIndex) || 0), Math.max(0, steps.length - 1)));
   let playing = false;
   let timerId = null;
 
@@ -364,6 +365,20 @@ export function createReplayController({ steps = [], onStepChange, playbackSpeed
     goToStep(0);
   }
 
+  function setSteps(nextSteps = []) {
+    if (!Array.isArray(nextSteps)) return;
+    const wasAtLiveTail = steps.length === 0 || currentIndex >= steps.length - 1;
+    steps = nextSteps;
+    const maxIdx = Math.max(0, steps.length - 1);
+    if (playing) {
+      currentIndex = Math.max(0, Math.min(currentIndex, maxIdx));
+    } else if (wasAtLiveTail) {
+      currentIndex = maxIdx;
+    } else {
+      currentIndex = Math.max(0, Math.min(currentIndex, maxIdx));
+    }
+  }
+
   function destroy() {
     pause();
   }
@@ -376,6 +391,7 @@ export function createReplayController({ steps = [], onStepChange, playbackSpeed
     goToStep,
     jumpToLive,
     jumpToStart,
+    setSteps,
     destroy,
     isPlaying: () => playing,
     getCurrentStep: () => currentIndex,
