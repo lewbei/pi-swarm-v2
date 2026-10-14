@@ -2536,4 +2536,211 @@ test("regression: replay playback and step-forward survive 2.5s snapshot polling
   assert.equal(getNode("replay-step-label").textContent, "Step 2/5");
 });
 
+test("regression: Timeline Event Details and Conversations display both Agent Prompt and Agent Output for Planner, Worker, Verifier, and Candidate Comparison", async () => {
+  const nodes = new Map();
+  let generated = 0;
+  const makeNode = (id, tag = "div") => {
+    const listeners = new Map();
+    const classSet = new Set();
+    const node = {
+      id, tag, className: "", textContent: "", innerHTML: "", hidden: false, open: false, value: "", max: "0",
+      children: [], dataset: {}, style: { setProperty() {} }, scrollLeft: 0, scrollTop: 0, clientWidth: 800,
+      classList: {
+        add(...cls) { cls.forEach(c => classSet.add(c)); },
+        remove(...cls) { cls.forEach(c => classSet.delete(c)); },
+        toggle(c) { if (classSet.has(c)) classSet.delete(c); else classSet.add(c); },
+        contains(c) { return classSet.has(c); },
+      },
+      setAttribute() {}, getAttribute() { return null; },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      click() {
+        for (const fn of listeners.get("click") ?? []) fn({ target: this, stopPropagation() {}, preventDefault() {} });
+      },
+      append(...items) { this.children.push(...items); },
+      appendChild(child) { this.children.push(child); return child; },
+      prepend(...items) { this.children.unshift(...items); },
+      replaceChildren(...items) { this.children = [...items]; },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+    };
+    nodes.set(id, node);
+    return node;
+  };
+  const getNode = id => nodes.get(id) ?? makeNode(id);
+  const textOf = node => [node?.textContent, ...(node?.children ?? []).map(textOf)].filter(Boolean).join("\n");
 
+  const browserUrl = new URL("http://127.0.0.1:4173/");
+  const context = {
+    URL, URLSearchParams, location: browserUrl,
+    buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx,
+    isCurrentSnapshotResponse, ledgerPageWindow,
+    attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords,
+    filterConversationRecords, matchesConversationFilter, shouldAutoFollow,
+    createReplayController, indexTimelineSteps, reconstructStateAtStep,
+    exportSessionJson, generateStaticHtmlBundle, triggerDownload,
+    buildBranchComparisonModel, formatVerdictSummary, renderBranchCards, renderBranchCardsToElement,
+    history: { replaceState() {}, pushState() {} },
+    document: { getElementById: getNode, createElement: tag => makeNode(`gen-${generated++}`, tag) },
+    window: { addEventListener() {} },
+    ResizeObserver: class { observe() {} },
+    getComputedStyle: () => ({ getPropertyValue: () => "50" }),
+    setInterval() { return 1; }, clearInterval() {}, setTimeout() {}, clearTimeout() {},
+    async fetch() {
+      return {
+        ok: true,
+        json: async () => ({
+          records: [],
+          sources: [{ stream: "run-events", state: "available" }],
+          nextCursor: null,
+        }),
+      };
+    },
+  };
+
+  const client = await readFile(new URL("../public/local-monitor.js", import.meta.url), "utf8");
+  runInNewContext(
+    client.replace(/^import [^\n]+;\n/gm, "").replace(/^void initialize\(\);\s*$/m, "") + `
+    globalThis.__selectEventAndRender = (snapshot, eventKey, detailTabName = "summary") => {
+      currentSnapshot = snapshot;
+      selectedEventKey = eventKey;
+      selectedDetailTab = detailTabName;
+      render(snapshot);
+    };
+    globalThis.__selectConversationAndRender = (snapshot, roleName) => {
+      currentSnapshot = snapshot;
+      currentView = "conversations";
+      const match = (snapshot.attempts ?? []).find(a => a.role === roleName);
+      if (match) {
+        selectedConversationKey = conversationIdentity(match, 0);
+        if (sessionView()) sessionView().conversationKey = selectedConversationKey;
+      }
+      render(snapshot);
+      renderConversations(snapshot);
+    };
+  `, context, { timeout: 1000 });
+
+  const snapshot = {
+    sourceLabel: "HumanEval_0",
+    loadedAt: "2026-10-14T10:00:00Z",
+    stream: { mode: "live-tail", freshness: "live", reason: "Active" },
+    budget: { charged: null, total: null, reason: "None" },
+    cancellation: { state: "not-observed", reason: "None" },
+    attempts: [
+      { role: "planner", status: "COMPLETED", treeId: "T1", label: "planner-T1", contextKey: "ctx-planner" },
+      { role: "worker", status: "COMPLETED", treeId: "T1", branchId: "A", revisionId: "A1", label: "worker-T1-A-r1", contextKey: "ctx-worker-a1" },
+      { role: "verifier", status: "COMPLETED", treeId: "T1", branchId: "A", revisionId: "A1", label: "verifier-T1-A-r1", contextKey: "ctx-verifier-a1" },
+    ],
+    conversations: [],
+    events: [
+      { eventKey: "ev-plan", type: "nim_http_response", at: "2026-10-14T09:40:01.000Z", label: "planner-T1", summary: "Planner HTTP 200" },
+      { eventKey: "ev-work", type: "turn_end", at: "2026-10-14T09:40:02.000Z", label: "worker-T1-A-r1", summary: "Worker finished turn" },
+      { eventKey: "ev-ver", type: "request_attempt", at: "2026-10-14T09:40:03.000Z", label: "verifier-T1-A-r1", summary: "Verifier attempt" },
+      { eventKey: "ev-cmp", type: "request_attempt", at: "2026-10-14T09:40:04.000Z", role: "candidate_comparison", label: "compare-T1-r1", summary: "Compare candidates" },
+    ],
+    run: {
+      runId: "run-he0",
+      status: "SOLVED",
+      task: "Check if in given list of numbers, are any two numbers closer to each other than given threshold.",
+      trees: [
+        {
+          treeId: "T1",
+          plan: {
+            summary: "Sort or compare pairs to detect elements within threshold.",
+            branchStrategies: {
+              A: "Brute-force O(n^2) nested loops over all index pairs.",
+              B: "Sort numbers in O(n log n) and compare adjacent elements.",
+              C: "Use itertools.combinations to inspect pairs.",
+              D: "Functional any() with enumerate and slicing.",
+            },
+          },
+          plannerResponse: "SUMMARY: Sort or compare pairs.\nBRANCH_A: Brute-force O(n^2) nested loops.",
+          comparisonResponses: [{ round: 1, response: "WINNER: A\nREASON: Clean O(n^2) implementation passing all 1006 assertions." }],
+          selection: { branchId: "A", revisionId: "A1", summary: "Selected Branch A (Revision A1)" },
+          branches: [
+            {
+              branchId: "A",
+              status: "SOLVED",
+              strategy: "Brute-force O(n^2) nested loops over all index pairs.",
+              revisions: [
+                {
+                  revisionId: "A1",
+                  status: "ACCEPTED",
+                  workerSummary: "Implemented has_close_elements using nested loops in solution.py.",
+                  verifierSummary: "DECISION: ACCEPT\nBLOCKERS: none\nEVIDENCE: Passed 7 base + 999 plus assertions.",
+                  verdict: { decision: "ACCEPT", blockers: [], evidence: "Passed 7 base + 999 plus assertions." },
+                  checks: { status: "PASS", summary: "PASS: 1006 assertions", items: [{ id: "humaneval_plus", name: "humaneval_plus (999/999)", status: "PASS" }] },
+                  artifactFiles: [{ name: "solution.py", content: "def has_close_elements(numbers, threshold):\n    return False\n", bytes: 61, lineCount: 2 }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  };
+
+  // 1. Timeline Event Details: Planner event (Summary & Preview tabs)
+  context.__selectEventAndRender(snapshot, "ev-plan", "summary");
+  const plannerSummaryText = textOf(getNode("selected-event"));
+  assert.match(plannerSummaryText, /Agent Prompt · Benchmark \/ Task Input/);
+  assert.match(plannerSummaryText, /Check if in given list of numbers/);
+  assert.match(plannerSummaryText, /Agent Output · Shared Plan Summary/);
+  assert.match(plannerSummaryText, /Agent Output · 4-Branch Strategy Assignments/);
+  assert.match(plannerSummaryText, /Brute-force O\(n\^2\) nested loops/);
+  assert.match(plannerSummaryText, /Agent Output · Raw Planner LLM Response/);
+
+  context.__selectEventAndRender(snapshot, "ev-plan", "preview");
+  const plannerPreviewText = textOf(getNode("selected-event"));
+  assert.match(plannerPreviewText, /Agent Prompt · Benchmark \/ Task Input/);
+  assert.match(plannerPreviewText, /Agent Output · 4-Branch Strategy Assignments/);
+
+  // 2. Timeline Event Details: Worker event (Summary & Preview tabs)
+  context.__selectEventAndRender(snapshot, "ev-work", "summary");
+  const workerSummaryText = textOf(getNode("selected-event"));
+  assert.match(workerSummaryText, /Agent Prompt · Input to Worker/);
+  assert.match(workerSummaryText, /Brute-force O\(n\^2\) nested loops/);
+  assert.match(workerSummaryText, /Agent Output · Worker Response Summary/);
+  assert.match(workerSummaryText, /Implemented has_close_elements using nested loops/);
+  assert.match(workerSummaryText, /Agent Output · Generated Workspace Artifacts/);
+  assert.match(workerSummaryText, /def has_close_elements\(numbers, threshold\):/);
+
+  // 3. Timeline Event Details: Verifier event
+  context.__selectEventAndRender(snapshot, "ev-ver", "summary");
+  const verifierSummaryText = textOf(getNode("selected-event"));
+  assert.match(verifierSummaryText, /Agent Prompt · Input to Verifier/);
+  assert.match(verifierSummaryText, /Worker Summary Under Review: Implemented has_close_elements/);
+  assert.match(verifierSummaryText, /Agent Output · Verdict: ACCEPT/);
+  assert.match(verifierSummaryText, /Agent Output · Full Verifier Response/);
+  assert.match(verifierSummaryText, /DECISION: ACCEPT/);
+
+  // 4. Timeline Event Details: Candidate Comparison event
+  context.__selectEventAndRender(snapshot, "ev-cmp", "summary");
+  const cmpSummaryText = textOf(getNode("selected-event"));
+  assert.match(cmpSummaryText, /Agent Prompt · Task & Verified Candidates Under Comparison/);
+  assert.match(cmpSummaryText, /Agent Output · Selected Champion/);
+  assert.match(cmpSummaryText, /Agent Output · Raw Candidate Comparison Response/);
+  assert.match(cmpSummaryText, /WINNER: A/);
+
+  // 5. Conversations view: Planner, Worker, and Verifier contexts render Agent Prompt & Agent Output
+  context.__selectConversationAndRender(snapshot, "planner");
+  await new Promise(resolve => setImmediate(resolve));
+  const convPlannerText = textOf(getNode("conversation-history"));
+  assert.match(convPlannerText, /Agent Prompt · Benchmark \/ Task Input/);
+  assert.match(convPlannerText, /Agent Output · 4-Branch Strategy Assignments/);
+
+  context.__selectConversationAndRender(snapshot, "worker");
+  await new Promise(resolve => setImmediate(resolve));
+  const convWorkerText = textOf(getNode("conversation-history"));
+  assert.match(convWorkerText, /Agent Prompt · Input to Worker/);
+  assert.match(convWorkerText, /Agent Output · Worker Response Summary/);
+  assert.match(convWorkerText, /def has_close_elements\(numbers, threshold\):/);
+
+  context.__selectConversationAndRender(snapshot, "verifier");
+  await new Promise(resolve => setImmediate(resolve));
+  const convVerifierText = textOf(getNode("conversation-history"));
+  assert.match(convVerifierText, /Agent Prompt · Input to Verifier/);
+  assert.match(convVerifierText, /Agent Output · Full Verifier Response/);
+});

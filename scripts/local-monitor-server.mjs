@@ -732,11 +732,21 @@ function projectBranches(run) {
     const rawAssignments = Array.isArray(tree.plan?.assignments) ? tree.plan.assignments : [];
     const plan = tree.plan ? {
       summary: sanitizeForDisplay(tree.plan.summary ?? null),
-      assignments: rawAssignments.map(a => ({
-        branchId: sanitizeForDisplay(a.branchId ?? null),
+      assignments: rawAssignments.map((a, idx) => ({
+        branchId: sanitizeForDisplay(a.branchId ?? a.id ?? a.branch ?? ["A", "B", "C", "D"][idx] ?? null),
         title: sanitizeForDisplay(a.title ?? null),
         strategy: sanitizeForDisplay(a.strategy ?? null),
       })),
+    } : null;
+
+    const comparisonResponses = Array.isArray(tree.comparisonResponses)
+      ? tree.comparisonResponses.map(r => safeProjection(r ?? null)).filter(Boolean)
+      : [];
+    const selection = tree.selection ? {
+      method: sanitizeForDisplay(tree.selection.method ?? null),
+      branchId: sanitizeForDisplay(tree.selection.branchId ?? null),
+      revisionId: sanitizeForDisplay(tree.selection.revisionId ?? null),
+      summary: safeProjection(tree.selection.summary ?? null),
     } : null;
 
     return {
@@ -746,10 +756,15 @@ function projectBranches(run) {
       finishedAt: timestampOf({ startedAt: tree.finishedAt }),
       plannerAttempts: Array.isArray(tree.plannerAttempts) ? tree.plannerAttempts.length : null,
       plan,
+      plannerResponse: safeProjection(tree.plannerResponse ?? null),
+      comparisonResponses,
+      selection,
       branches: (Array.isArray(tree.branches) ? tree.branches : []).map(branch => {
         const branchId = sanitizeForDisplay(branch.id ?? branch.branchId ?? null);
         const isChampionBranch = Boolean(championBranchId && branchId === championBranchId);
-        const matchedAssignment = rawAssignments.find(a => String(a.branchId ?? "") === String(branchId ?? "")) ?? branch.assignment ?? null;
+        const matchedAssignment = rawAssignments.find((a, idx) =>
+          String(a.branchId ?? a.id ?? a.branch ?? ["A", "B", "C", "D"][idx] ?? "") === String(branchId ?? "")
+        ) ?? branch.assignment ?? null;
         return {
           branchId,
           status: sanitizeForDisplay(branch.status ?? "unknown"),
@@ -851,6 +866,7 @@ function projectBranches(run) {
                 status: sanitizeForDisplay(rawChecks?.status ?? rawChecks?.outcome ?? revision.checkStatus ?? "unknown"),
                 summary: parsedStdout.summary,
                 items: checkItems,
+                stdout: sanitizeForDisplay(rawChecks?.stdout ?? null),
               },
               diff: {
                 changed: Boolean(revision.diff?.changed || generatedArtifacts.length > 0),

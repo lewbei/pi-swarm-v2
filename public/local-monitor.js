@@ -636,6 +636,7 @@ function renderAttempts(snapshot) {
     summary.append(element("span", `inline-state ${statusClass(attempt.status)}`, prettyStatus(attempt.status)));
     details.append(summary);
     appendAttemptContent(details, attempt, { identityKey });
+    appendRoleOutputCard(details, snapshot, attempt, matchingRevision(snapshot, attempt));
     list.append(details);
   }
 }
@@ -859,76 +860,183 @@ function matchingTreeAndBranch(snapshot, attempt) {
   return { tree, branch };
 }
 
+function parseScopeFromLabel(label) {
+  const text = String(label ?? "").trim();
+  if (!text) return {};
+  const m = text.match(/^(T\d+)(?:\/([A-Za-z0-9_-]+)(?:\/([A-Za-z0-9_-]+))?)?\s+(.+)$/i);
+  if (m) {
+    const [, treeId, branchId, revisionId, rolePart] = m;
+    const roleLower = rolePart.toLowerCase();
+    const role = roleLower.includes("planner") ? "planner"
+      : roleLower.includes("worker") ? "worker"
+      : roleLower.includes("verifier") ? "verifier"
+      : (roleLower.includes("comparison") || roleLower.includes("compare")) ? "comparison"
+      : null;
+    return { treeId, branchId: branchId ?? null, revisionId: revisionId ?? null, role };
+  }
+  const lower = text.toLowerCase();
+  const role = lower.includes("planner") ? "planner"
+    : lower.includes("worker") ? "worker"
+    : lower.includes("verifier") ? "verifier"
+    : (lower.includes("comparison") || lower.includes("compare")) ? "comparison"
+    : null;
+  const treeMatch = text.match(/\b(T\d+)\b/i);
+  return { treeId: treeMatch ? treeMatch[1] : null, branchId: null, revisionId: null, role };
+}
+
+function resolveEventAgentContext(event, snapshot, matchedAttempt = null) {
+  if (!event || !snapshot) return { attempt: null, revision: null };
+  if (matchedAttempt) {
+    return { attempt: matchedAttempt, revision: matchingRevision(snapshot, matchedAttempt) };
+  }
+  const parsed = parseScopeFromLabel(event.label);
+  const treeId = event.treeId ?? parsed.treeId ?? snapshot.run?.trees?.[0]?.treeId ?? null;
+  const branchId = event.branchId ?? parsed.branchId ?? null;
+  const revisionId = event.revisionId ?? parsed.revisionId ?? null;
+  const role = event.role ?? parsed.role ?? null;
+  const candidates = (snapshot.attempts ?? []).filter(a => {
+    if (treeId && a.treeId && a.treeId !== treeId) return false;
+    if (branchId && a.branchId !== branchId) return false;
+    if (revisionId && a.revisionId !== revisionId) return false;
+    if (role && a.role !== role) return false;
+    return Boolean(treeId || branchId || revisionId || role);
+  });
+  const syntheticAttempt = candidates[0] ?? {
+    treeId,
+    branchId,
+    revisionId,
+    role,
+    label: event.label ?? null,
+    status: event.status ?? null,
+  };
+  let revision = matchingRevision(snapshot, syntheticAttempt);
+  if (!revision && treeId && branchId) {
+    const tree = (snapshot.run?.trees ?? []).find(t => (t.treeId ?? t.id) === treeId) ?? snapshot.run?.trees?.[0];
+    const branch = (tree?.branches ?? []).find(b => (b.branchId ?? b.id) === branchId);
+    revision = branch?.revisions?.at(-1) ?? null;
+  }
+  return { attempt: syntheticAttempt, revision };
+}
+
+function extractStrategyEntries(plan) {
+  if (!plan) return [];
+  if (Array.isArray(plan.assignments) && plan.assignments.length > 0) {
+    return plan.assignments.map((a, idx) => ({
+      branchId: String(a.branchId ?? a.id ?? ["A", "B", "C", "D"][idx] ?? "?"),
+      title: a.title ? String(a.title) : null,
+      strategy: String(a.strategy ?? ""),
+    }));
+  }
+  const strategies = plan.branchStrategies;
+  if (strategies && typeof strategies === "object" && Object.keys(strategies).length > 0) {
+    return Object.entries(strategies).map(([bKey, strategyText]) => ({
+      branchId: String(bKey),
+      title: null,
+      strategy: String(strategyText ?? ""),
+    }));
+  }
+  return [];
+}
+
 function appendRoleOutputCard(parent, snapshot, attempt, revision) {
+  if (!snapshot) return;
   const { tree, branch } = matchingTreeAndBranch(snapshot, attempt);
   const role = String(attempt?.role ?? "").toLowerCase();
-  if (role === "planner" && (tree?.plan || snapshot?.run?.task)) {
+  const taskPrompt = snapshot?.run?.task ? String(snapshot.run.task) : null;
+  const strategyEntries = extractStrategyEntries(tree?.plan);
+  const hasPlannerData = Boolean(taskPrompt || tree?.plan?.summary || strategyEntries.length > 0 || tree?.plannerResponse);
+
+  if (role === "planner" && hasPlannerData) {
     const card = element("section", "role-output-card");
-    card.append(element("div", "role-output-header", "Planner Output · Shared Strategy & Branch Assignments"));
-    if (snapshot?.run?.task) {
+    card.append(element("div", "role-output-header", "Planner Agent · Prompt & Output"));
+    if (taskPrompt) {
       const taskBox = element("div", "role-output-section");
-      taskBox.append(element("div", "role-output-label", "Benchmark / Task Prompt"));
-      taskBox.append(element("pre", "role-output-pre", String(snapshot.run.task)));
+      taskBox.append(element("div", "role-output-label", "Agent Prompt · Benchmark / Task Input"));
+      taskBox.append(element("pre", "role-output-pre", taskPrompt));
       card.append(taskBox);
     }
     if (tree?.plan?.summary) {
       const planBox = element("div", "role-output-section");
-      planBox.append(element("div", "role-output-label", "Shared Plan Summary"));
+      planBox.append(element("div", "role-output-label", "Agent Output · Shared Plan Summary"));
       planBox.append(element("p", "role-output-text", String(tree.plan.summary)));
       card.append(planBox);
     }
-    const strategies = tree?.plan?.branchStrategies;
-    if (strategies && typeof strategies === "object" && Object.keys(strategies).length > 0) {
+    if (strategyEntries.length > 0) {
+      const assignBox = element("div", "role-output-section");
+      assignBox.append(element("div", "role-output-label", `Agent Output · 4-Branch Strategy Assignments (${strategyEntries.length})`));
       const grid = element("div", "role-strategy-grid");
-      for (const [bKey, strategyText] of Object.entries(strategies)) {
+      for (const entry of strategyEntries) {
         const item = element("div", "role-strategy-item");
-        item.append(element("span", "role-output-label", `Branch ${bKey}`));
-        item.append(element("p", "role-output-text", String(strategyText)));
+        const heading = entry.title ? `Branch ${entry.branchId} — ${entry.title}` : `Branch ${entry.branchId}`;
+        item.append(element("span", "role-output-label", heading));
+        item.append(element("p", "role-output-text", entry.strategy));
         grid.append(item);
       }
-      card.append(grid);
+      assignBox.append(grid);
+      card.append(assignBox);
+    }
+    if (tree?.plannerResponse) {
+      const rawBox = element("div", "role-output-section");
+      const det = element("details", "branch-artifact-file");
+      det.open = !tree?.plan?.summary && strategyEntries.length === 0;
+      det.append(element("summary", "branch-artifact-filename", "Agent Output · Raw Planner LLM Response"));
+      det.append(element("pre", "role-output-pre", String(tree.plannerResponse)));
+      rawBox.append(det);
+      card.append(rawBox);
     }
     parent.append(card);
     return;
   }
 
-  if (role === "worker" && (branch?.strategy || revision?.workerSummary || revision?.artifactFiles)) {
+  const rawFiles = revision?.artifactFiles;
+  const files = Array.isArray(rawFiles)
+    ? rawFiles
+        .filter(f => f && (f.name || f.path) && (f.name || f.path) !== "task.md")
+        .map(f => ({
+          name: String(f.name || f.path),
+          content: typeof f.content === "string" ? f.content : JSON.stringify(f, null, 2),
+          meta: f.lineCount != null ? ` (${f.lineCount} lines)` : "",
+        }))
+    : (rawFiles && typeof rawFiles === "object"
+        ? Object.entries(rawFiles)
+            .filter(([k]) => k !== "task.md")
+            .map(([k, v]) => ({
+              name: k,
+              content: typeof v === "string" ? v : (v?.content ?? JSON.stringify(v, null, 2)),
+              meta: "",
+            }))
+        : []);
+  const hasWorkerData = Boolean(branch?.strategy || revision?.workerSummary || files.length > 0);
+
+  if (role === "worker" && hasWorkerData) {
     const card = element("section", "role-output-card");
-    card.append(element("div", "role-output-header",
-      `Worker Output · Branch ${attempt?.branchId ?? "?"} (${attempt?.revisionId ?? "Revision"})`));
-    if (branch?.strategy) {
-      const stratBox = element("div", "role-output-section");
-      stratBox.append(element("div", "role-output-label", "Assigned Branch Strategy"));
-      stratBox.append(element("p", "role-output-text", String(branch.strategy)));
-      card.append(stratBox);
+    const bId = branch?.branchId ?? attempt?.branchId ?? "?";
+    const rId = revision?.revisionId ?? attempt?.revisionId ?? "Revision";
+    card.append(element("div", "role-output-header", `Worker Agent · Prompt & Output · Branch ${bId} (${rId})`));
+    if (taskPrompt || tree?.plan?.summary || branch?.strategy) {
+      const promptBox = element("div", "role-output-section");
+      const titleSuffix = branch?.assignmentTitle ? ` — ${branch.assignmentTitle}` : "";
+      promptBox.append(element("div", "role-output-label", `Agent Prompt · Input to Worker (Branch ${bId}${titleSuffix})`));
+      if (branch?.strategy) {
+        promptBox.append(element("p", "role-output-text", `Assigned Branch Strategy: ${branch.strategy}`));
+      }
+      if (tree?.plan?.summary) {
+        promptBox.append(element("p", "role-output-text", `Shared Plan: ${tree.plan.summary}`));
+      }
+      if (taskPrompt) {
+        promptBox.append(element("pre", "role-output-pre", taskPrompt));
+      }
+      card.append(promptBox);
     }
     if (revision?.workerSummary) {
       const sumBox = element("div", "role-output-section");
-      sumBox.append(element("div", "role-output-label", "Worker Summary"));
-      sumBox.append(element("p", "role-output-text", String(revision.workerSummary)));
+      sumBox.append(element("div", "role-output-label", "Agent Output · Worker Response Summary"));
+      sumBox.append(element("pre", "role-output-pre", String(revision.workerSummary)));
       card.append(sumBox);
     }
-    const rawFiles = revision?.artifactFiles;
-    const files = Array.isArray(rawFiles)
-      ? rawFiles
-          .filter(f => f && (f.name || f.path) && (f.name || f.path) !== "task.md")
-          .map(f => ({
-            name: String(f.name || f.path),
-            content: typeof f.content === "string" ? f.content : JSON.stringify(f, null, 2),
-            meta: f.lineCount != null ? ` (${f.lineCount} lines)` : "",
-          }))
-      : (rawFiles && typeof rawFiles === "object"
-          ? Object.entries(rawFiles)
-              .filter(([k]) => k !== "task.md")
-              .map(([k, v]) => ({
-                name: k,
-                content: typeof v === "string" ? v : (v?.content ?? JSON.stringify(v, null, 2)),
-                meta: "",
-              }))
-          : []);
     if (files.length > 0) {
       const filesBox = element("div", "role-output-section");
-      filesBox.append(element("div", "role-output-label", `Generated Artifacts (${files.length})`));
+      filesBox.append(element("div", "role-output-label", `Agent Output · Generated Workspace Artifacts (${files.length})`));
       for (const file of files) {
         const det = element("details", "branch-artifact-file");
         det.open = true;
@@ -945,24 +1053,51 @@ function appendRoleOutputCard(parent, snapshot, attempt, revision) {
   const checkItems = Array.isArray(revision?.checks?.items)
     ? revision.checks.items
     : (Array.isArray(revision?.checks) ? revision.checks : []);
-  if (role === "verifier" && (revision?.verdict || revision?.verifierSummary || checkItems.length || revision?.checks?.summary)) {
+  const decisionVal = revision?.verdict?.decision ?? revision?.verdict?.status ?? null;
+  const hasRealVerdict = Boolean(decisionVal && decisionVal !== "UNKNOWN" && decisionVal !== "NOT_RUN");
+  const hasVerifierData = Boolean(
+    hasRealVerdict || revision?.verdict?.evidence || revision?.verdict?.reason
+    || revision?.verifierSummary || checkItems.length > 0 || revision?.checks?.summary
+  );
+
+  if (role === "verifier" && hasVerifierData) {
     const card = element("section", "role-output-card role-verifier");
-    card.append(element("div", "role-output-header",
-      `Verifier Evaluation · Branch ${attempt?.branchId ?? "?"} (${attempt?.revisionId ?? "Revision"})`));
-    if (revision?.verdict || revision?.score != null || revision?.acceptanceStatus) {
+    const bId = branch?.branchId ?? attempt?.branchId ?? "?";
+    const rId = revision?.revisionId ?? attempt?.revisionId ?? "Revision";
+    card.append(element("div", "role-output-header", `Verifier Agent · Prompt & Output · Branch ${bId} (${rId})`));
+    if (taskPrompt || branch?.strategy || revision?.workerSummary) {
+      const promptBox = element("div", "role-output-section");
+      promptBox.append(element("div", "role-output-label", `Agent Prompt · Input to Verifier (Candidate Revision ${rId})`));
+      if (branch?.strategy) {
+        promptBox.append(element("p", "role-output-text", `Branch Strategy: ${branch.strategy}`));
+      }
+      if (revision?.workerSummary) {
+        promptBox.append(element("p", "role-output-text", `Worker Summary Under Review: ${revision.workerSummary}`));
+      }
+      if (taskPrompt) {
+        promptBox.append(element("pre", "role-output-pre", taskPrompt));
+      }
+      card.append(promptBox);
+    }
+    if (hasRealVerdict || revision?.score != null || revision?.acceptanceStatus || revision?.verdict?.evidence || revision?.verdict?.reason) {
       const verdictBox = element("div", "role-output-section");
-      const statusText = revision?.verdict?.status ?? revision?.acceptanceStatus ?? (revision?.passed ? "PASS" : "EVALUATED");
+      const statusText = decisionVal ?? revision?.acceptanceStatus ?? (revision?.passed ? "PASS" : "EVALUATED");
       const scoreText = revision?.score != null ? ` · Score: ${revision.score}` : "";
       const summaryCheck = revision?.checks?.summary ? ` · Checks: ${revision.checks.summary}` : "";
-      const reasonText = revision?.verdict?.reason ? String(revision.verdict.reason) : "";
-      verdictBox.append(element("div", "role-output-label", `Verdict: ${statusText}${scoreText}${summaryCheck}`));
+      const blockers = Array.isArray(revision?.verdict?.blockers) && revision.verdict.blockers.length > 0
+        ? ` · Blockers: ${revision.verdict.blockers.join(", ")}`
+        : "";
+      const reasonText = revision?.verdict?.evidence || revision?.verdict?.reason
+        ? String(revision.verdict.evidence || revision.verdict.reason)
+        : "";
+      verdictBox.append(element("div", "role-output-label", `Agent Output · Verdict: ${statusText}${scoreText}${summaryCheck}${blockers}`));
       if (reasonText) verdictBox.append(element("p", "role-output-text", reasonText));
       card.append(verdictBox);
     }
     if (revision?.verifierSummary) {
       const sumBox = element("div", "role-output-section");
-      sumBox.append(element("div", "role-output-label", "Verifier Summary"));
-      sumBox.append(element("p", "role-output-text", String(revision.verifierSummary)));
+      sumBox.append(element("div", "role-output-label", "Agent Output · Full Verifier Response"));
+      sumBox.append(element("pre", "role-output-pre", String(revision.verifierSummary)));
       card.append(sumBox);
     }
     if (checkItems.length > 0) {
@@ -977,6 +1112,48 @@ function appendRoleOutputCard(parent, snapshot, attempt, revision) {
       card.append(checksBox);
     }
     parent.append(card);
+    return;
+  }
+
+  if ((role === "comparison" || role.includes("comparison")) && (tree?.selection || tree?.comparisonResponses?.length || taskPrompt)) {
+    const card = element("section", "role-output-card");
+    card.append(element("div", "role-output-header", `Candidate Comparison Agent · Prompt & Output (${tree?.treeId ?? "T1"})`));
+    if (taskPrompt) {
+      const promptBox = element("div", "role-output-section");
+      promptBox.append(element("div", "role-output-label", "Agent Prompt · Task & Verified Candidates Under Comparison"));
+      promptBox.append(element("pre", "role-output-pre", taskPrompt));
+      card.append(promptBox);
+    }
+    if (tree?.selection) {
+      const selBox = element("div", "role-output-section");
+      selBox.append(element("div", "role-output-label",
+        `Agent Output · Selected Champion: Branch ${tree.selection.branchId ?? "?"} (${tree.selection.revisionId ?? "?"})`));
+      if (tree.selection.summary) selBox.append(element("p", "role-output-text", String(tree.selection.summary)));
+      card.append(selBox);
+    }
+    if (Array.isArray(tree?.comparisonResponses) && tree.comparisonResponses.length > 0) {
+      const compBox = element("div", "role-output-section");
+      compBox.append(element("div", "role-output-label", "Agent Output · Raw Candidate Comparison Response"));
+      const formattedResponses = tree.comparisonResponses.map(c =>
+        typeof c === "string" ? c : (c?.response ?? JSON.stringify(c, null, 2))
+      );
+      compBox.append(element("pre", "role-output-pre", formattedResponses.join("\n\n---\n\n")));
+      card.append(compBox);
+    }
+    parent.append(card);
+    return;
+  }
+
+  if (!role) {
+    if (hasWorkerData) {
+      appendRoleOutputCard(parent, snapshot, { ...attempt, role: "worker" }, revision);
+    }
+    if (hasVerifierData) {
+      appendRoleOutputCard(parent, snapshot, { ...attempt, role: "verifier" }, revision);
+    }
+    if (!hasWorkerData && !hasVerifierData && hasPlannerData) {
+      appendRoleOutputCard(parent, snapshot, { ...attempt, role: "planner" }, revision);
+    }
   }
 }
 
@@ -1197,10 +1374,10 @@ function renderConversations(snapshot) {
     }
     lineage.append(lineageBody);
     history.append(lineage);
+    appendRoleOutputCard(history, snapshot, attempt, revision);
     if (attempt.scope) history.append(element("p", "attempt-meta", `Recorded scope · ${attempt.scope}`));
     if (!selected.contextOnly) appendAttemptContent(history, attempt, { includeRecordedBodies: false, identityKey: selected.key });
     else history.append(element("p", "no-data", "This context is retained in event records; saved attempt metadata is unavailable."));
-    appendRoleOutputCard(history, snapshot, attempt, revision);
     appendRecordedConversation(history, attempt.contextKey);
     if (revision?.workerSummary != null) appendDisclosure(history, "Saved worker summary · not a transcript", revision.workerSummary,
       { key: ["revision-summary", selected.key, "worker"] });
@@ -1502,6 +1679,8 @@ function appendMessagePreview(parent, event, attempt) {
       ? "Unavailable — the saved record confirms the message body was not retained" + (evidence ? " · " + evidence : "") + "."
       : "Unavailable — no eligible saved message body is present.";
     parent.append(element("p", "no-data", note));
+    const { attempt: resolvedAttempt, revision: resolvedRevision } = resolveEventAgentContext(event, currentSnapshot, attempt);
+    appendRoleOutputCard(parent, currentSnapshot, resolvedAttempt, resolvedRevision);
     return;
   }
   for (const [index, message] of messages.entries()) {
@@ -1556,6 +1735,8 @@ function appendToolTiming(parent, event, data) {
 function appendEventSummary(parent, event, attempt, pointGroup) {
   parent.append(element("h4", "detail-title", String(event.type ?? "Unknown event").replaceAll("_", " ")));
   appendEventMetadata(parent, event);
+  const { attempt: resolvedAttempt, revision: resolvedRevision } = resolveEventAgentContext(event, currentSnapshot, attempt);
+  appendRoleOutputCard(parent, currentSnapshot, resolvedAttempt, resolvedRevision);
   const summary = timelineSummary(event);
   if (summary) parent.append(element("p", "detail-summary" + (isErrorEvent(event) ? " detail-error" : ""), summary));
   if (attempt) {
