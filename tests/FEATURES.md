@@ -174,3 +174,11 @@ Positive provider-cost aggregation has a durable synthetic-pricing CLI regressio
 ## Verifier repair diagnosis (2026-10-06)
 
 [V1–V5 contract](../reports/2026-10-06-verifier-diagnosis/CONTRACT.md). `verifier-diagnosis.test.mjs` uses an actual isolated executable checker and a deterministic SDK boundary to verify a source-supported BLOCKER, own-parent repair, fresh exact review and all-terminal selection. Separate controls retain valid undetermined-cause and legacy empty-blocker rejection without inventing success. A prompt-sensitive mock proves requested instructions and transport, not model ability or benefit. Live diagnosis evidence is reported separately when available. No new parser keys, tools, recovery calls or solution authority.
+
+## Single-file root-cause waterfall diagnostics (2026-10-14)
+
+Consolidated directly into `pi_swarm.mjs` (`--scoreboard` / `--watch`) and verified by `tests/scoreboard.test.mjs`:
+- Head+tail preservation in `run` (`limit > 4_000`) and `boundDiagnosis` (`limit >= 1_200`) so bottom `AssertionError` / `COUNTEREXAMPLE:` lines are never sliced off by verbose worker output.
+- Immediate `await log.save()` flush when `promptSubmitted = true` in `askPiOnce` before `session.prompt(prompt)`.
+- Indented root-cause waterfall lines under each branch (`stagnation: SAME_FAILURE` vs `SAME_ARTIFACT`, `witness:`, `verifier-warning: Hallucinated SyntaxError`, `blocker:`, `error:`) and tree-level `Active call:` status.
+

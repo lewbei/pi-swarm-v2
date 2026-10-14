@@ -75,9 +75,21 @@ export function runProcess(command, args, cwd, limitBytes, options = {}) {
     };
     const appendStdout = (chunk) => {
       stdoutBytesObserved += chunk.byteLength;
-      if (stdout.byteLength < limitBytes) {
-        const remaining = limitBytes - stdout.byteLength;
-        stdout = Buffer.concat([stdout, chunk.subarray(0, remaining)]);
+      if (stdout.byteLength + chunk.byteLength <= limitBytes || limitBytes <= 4_000) {
+        if (stdout.byteLength < limitBytes) {
+          const remaining = limitBytes - stdout.byteLength;
+          stdout = Buffer.concat([stdout, chunk.subarray(0, remaining)]);
+        }
+      } else {
+        const combined = Buffer.concat([stdout, chunk]);
+        const marker = Buffer.from("\n...[truncated]...\n", "utf8");
+        const tailLen = 1_980;
+        const headLen = limitBytes - marker.byteLength - tailLen;
+        stdout = Buffer.concat([
+          combined.subarray(0, headLen),
+          marker,
+          combined.subarray(combined.byteLength - tailLen),
+        ]);
       }
     };
     const appendStderr = (chunk) => {

@@ -1335,7 +1335,9 @@ export async function openContinuationReplay(file, receipt, context, policy) {
   // continuation contract. Equation-gated guidance is a separate opt-in path.
   if (!["7c00b24c2cf4d5d7a40e707b1d5129ffa342f49bc0305536b745e5b734456017",
     "0c420be0fe2575a9010bea628daf5a7cbee559cab5399998e0aaf7e8abc47292",
-    "1dc88df47589abc56ccf112618d2ef2f5cbddacd7c6214c891277638d250c384", currentRuntime].includes(payload.runtimeSha256)) {
+    "1dc88df47589abc56ccf112618d2ef2f5cbddacd7c6214c891277638d250c384",
+    "e7399a6d1d9fea42d49d0a52aaf9d80a4ef0f650b620be251e22eb396e51afe7",
+    "4ec380acab195176df117f978c681d468abbc7d66f7d54fed32933f5a0530a19", currentRuntime].includes(payload.runtimeSha256)) {
     throw new Error("Unsupported continuation source runtime version");
   }
   if (!["maxTrees", "maxExpansions"].every(key => Number.isSafeInteger(definition[key]) && definition[key] > 0)
@@ -2376,6 +2378,7 @@ async function askPiOnce(prompt, cwd, tools, label, log, telemetry, customTools,
     unsubscribe = session.subscribe(onEvent);
     assertRunActive("SDK prompt submission");
     telemetry.request.promptSubmitted = true;
+    await log.save();
     const request = nimHttpLimiterInstallation.limiter.runWithContext(requestContext, () => session.prompt(prompt));
     promptRequest = Promise.resolve(request).finally(() => { promptRequestSettled = true; });
     const runSignal = activeRun?.cancellation.signal;
@@ -3496,7 +3499,9 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
   }
   const checkText = [revision.checks.error, revision.checks.stderr, revision.checks.stdout]
     .filter(value => typeof value === "string" && value.trim()).join("\n");
-  const boundDiagnosis = (value, limit) => value.length <= limit ? value : value.slice(0, limit - 14) + "\n[truncated]";
+  const boundDiagnosis = (value, limit) => value.length <= limit ? value
+    : limit >= 1_200 ? value.slice(0, limit - 614) + "\n[truncated]\n" + value.slice(-600)
+      : value.slice(0, limit - 14) + "\n[truncated]";
   const reviewDiagnosis = "VERIFIER " + revision.verdict.decision + (revision.verdict.blockers.length
     ? ":\nBLOCKER: " + revision.verdict.blockers.join("\nBLOCKER: ") : "");
   const checkDiagnosis = "CHECKS " + revision.checks.status + (checkText ? ":\n" + checkText : "");
@@ -4657,6 +4662,48 @@ function scoreboardVerified(report, tree, branch, revision) {
       && verdict[key] === value && review.identity?.[key] === value);
 }
 
+function extractFailureWitness(checks) {
+  if (checks?.status !== "FAIL") return null;
+  const raw = [checks.error, checks.stderr, checks.stdout].filter(value => typeof value === "string" && value.trim()).join("\n");
+  const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (!lines.length) return "exitCode=" + scoreboardText(checks.exitCode);
+  const counterexample = lines.find(line => /\bCOUNTEREXAMPLE:/i.test(line));
+  const failLine = lines.find(line => /^(?:FAIL|AssertionError|SyntaxError|IndentationError|TypeError|ValueError|KeyError|IndexError|RuntimeError|ZeroDivisionError|RecursionError|TimeoutError)\b/i.test(line));
+  const picked = counterexample && failLine && counterexample !== failLine ? failLine + " | " + counterexample
+    : counterexample || failLine || lines.at(-1);
+  return scoreboardText(picked).slice(0, 160);
+}
+
+function scoreboardBranchDiagnostics(branch) {
+  const revisions = Array.isArray(branch?.revisions) ? branch.revisions : [];
+  const revision = revisions.at(-1), parent = revisions.length >= 2 ? revisions.at(-2) : null;
+  if (!revision) return [];
+  const out = [];
+  if (branch?.status === "STAGNATED" && parent) {
+    out.push(revision.artifactSha256 && revision.artifactSha256 === parent.artifactSha256
+      ? "    stagnation: SAME_ARTIFACT (no file change between " + scoreboardText(parent.id) + " and " + scoreboardText(revision.id) + ")"
+      : "    stagnation: SAME_FAILURE (artifact changed " + scoreboardText(parent.id) + "->" + scoreboardText(revision.id) + ", check outcome unchanged)");
+  }
+  const witness = extractFailureWitness(revision.checks);
+  if (witness) out.push("    witness: " + witness);
+  const blockers = Array.isArray(revision.verdict?.blockers)
+    ? revision.verdict.blockers.filter(item => typeof item === "string" && item.trim()) : [];
+  const checkRaw = [revision.checks?.error, revision.checks?.stderr, revision.checks?.stdout].filter(Boolean).join("\n");
+  if (blockers.some(text => /syntax\s*error|SyntaxError|IndentationError/i.test(text))
+    && revision.checks?.status === "FAIL" && !/SyntaxError|IndentationError/i.test(checkRaw)) {
+    out.push("    verifier-warning: Hallucinated SyntaxError (checks failed without SyntaxError)");
+  }
+  if (revision.verdict?.decision === "REJECT" && blockers.length) {
+    out.push("    blocker: " + scoreboardText(blockers[0]).slice(0, 160));
+  }
+  const attempts = [...(revision.workerAttempts || []), ...(revision.verifierAttempts || [])];
+  const failedAttempt = attempts.find(item => item?.status === "FAILED" || item?.status === "EMPTY_REPLY" || item?.error);
+  if (revision.workerStatus === "FAILED" || failedAttempt?.error) {
+    out.push("    error: " + scoreboardText(revision.error || failedAttempt.error).slice(0, 160));
+  }
+  return out;
+}
+
 function renderScoreboard(report, modifiedAt) {
   const cell = value => typeof value === "boolean" ? value ? "yes" : "no" : scoreboardText(value);
   const headers = ["Branch", "Expand", "Verified", "Eligible", "Terminal", "Private", "Promoted", "Injected"];
@@ -4717,9 +4764,17 @@ function renderScoreboard(report, modifiedAt) {
           && record.provenance.treeId === tree.id && record.provenance.branchId === branch.id).length : null,
         promoted?.length, injected]));
       details.push(id + "/" + scoreboardText(revision?.id) + " " + scoreboardText(branch?.status)
-        + " checks=" + scoreboardText(revision?.checks?.status) + " review=" + scoreboardText(revision?.verdict?.decision));
+        + " checks=" + scoreboardText(revision?.checks?.status) + " review=" + scoreboardText(revision?.verdict?.decision),
+        ...scoreboardBranchDiagnostics(branch));
     }
     lines.push(...details);
+    const treeAttempts = [...(tree.plannerAttempts || []), ...(tree.plannerRepairAttempts || []), ...(tree.comparisonAttempts || []),
+      ...branches.flatMap(branch => (branch?.revisions || []).flatMap(rev => [...(rev.workerAttempts || []), ...(rev.verifierAttempts || [])]))];
+    const activeAttempt = treeAttempts.find(attempt => attempt?.status === "RUNNING" || attempt?.finishedAt === null);
+    if (activeAttempt) {
+      lines.push("  Active call: " + scoreboardText(activeAttempt.label) + " #" + scoreboardText(activeAttempt.number)
+        + " (status=" + scoreboardText(activeAttempt.status) + ", promptSubmitted=" + cell(activeAttempt.request?.promptSubmitted) + ")");
+    }
     const champion = tree.champion;
     const selected = branches.find(branch => branch?.id === champion?.branchId)?.revisions?.at(-1);
     const championMatches = tree.boardFinalized === true && branches.every(branch => terminalStatuses.has(branch?.status))

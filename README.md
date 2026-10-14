@@ -12,6 +12,19 @@ PI_SWARM_CHECK=/path/to/check.json node pi_swarm.mjs /path/to/workspace /path/to
 
 The output directory must be new and outside the source workspace. Verified selection requires executable checks and the configured local Docker image. Four fixed branches revise independently; selection waits until all branches finish.
 
+### Official Benchmark (`benchmarks/humaneval-plus/`)
+
+`benchmarks/humaneval-plus/` is tracked as an empty folder in Git (`.gitkeep`), while downloaded dataset files and generated task workspaces inside `benchmarks/humaneval-plus/*` are gitignored. To materialize and run an official HumanEval+ task locally:
+
+```sh
+python3 benchmarks/humaneval-plus/prepare_task.py HumanEval/132
+PI_SWARM_CHECK="$PWD/benchmarks/humaneval-plus/tasks/HumanEval_132/check.json" \
+  node pi_swarm.mjs \
+  "$PWD/benchmarks/humaneval-plus/tasks/HumanEval_132/workspace" \
+  "$PWD/benchmarks/humaneval-plus/runs/HumanEval_132/out" \
+  "$(cat "$PWD/benchmarks/humaneval-plus/tasks/HumanEval_132/workspace/task.md")"
+```
+
 ## NVIDIA NIM HTTP limits
 
 Live SDK HTTP is supported only for HTTPS NVIDIA NIM requests to `integrate.api.nvidia.com`; other SDK sessions may run offline only when they make no native HTTP request. One shared controller covers planners, workers, verifiers, comparators, proposals and inherited policy-evaluation children in the active process tree. Its defaults are 10 physical attempts per rolling minute, one in-flight response stream, separate 6-second minimum spacing, and offline engineering ceilings of 200 attempts or one hour per run. These are per-run limits; each later top-level run starts a new rolling window, so they are not account-wide quotas. Each 429 retry is a new attempt. SDK retries are disabled while the controller applies bounded shared 429 backoff. Empty-output recovery retries only after complete, known-safe telemetry; otherwise the attempt stops as unresolved. Historical comparison and replay commands stay offline. The run ceilings are not approved live budgets, and physical-attempt-inclusive tokens/spend remain unknown without provider-side usage and pricing evidence. Settings and report semantics are documented in [NIM HTTP transport and run budgets](docs/nim-http-limiter.md).

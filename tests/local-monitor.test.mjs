@@ -1378,3 +1378,129 @@ test("timeline search keeps the URL event synchronized when the visible selectio
   assert.equal(browserUrl.searchParams.get("event"), "event-after-poll",
     "a refreshed snapshot that changes the visible selection must update the URL too");
 });
+
+test("conversations view renders expanded chat bubbles and auto-refreshes when live events arrive", async () => {
+  const sessionKey = "session-live-conversation";
+  let browserUrl = new URL(`http://127.0.0.1:4173/?sessionKey=${sessionKey}&view=conversations`);
+  const nodes = new Map();
+  let generated = 0;
+  const makeNode = (id, tagName = "div") => {
+    let text = "";
+    const node = {
+      id, tagName, children: [], attributes: {}, handlers: new Map(), dataset: {},
+      className: "", value: "", checked: true, disabled: false, hidden: false, open: false,
+      scrollTop: 0, scrollLeft: 0, scrollHeight: 1200,
+      style: { setProperty() {} }, classList: { add() {}, remove() {}, contains() { return false; } },
+      append(...children) { node.children.push(...children); },
+      replaceChildren(...children) { text = ""; node.children.splice(0, node.children.length, ...children); },
+      addEventListener(type, handler) { node.handlers.set(type, handler); },
+      setAttribute(name, value) { node.attributes[name] = String(value); },
+      getAttribute(name) { return node.attributes[name] ?? null; },
+      removeAttribute(name) { delete node.attributes[name]; },
+      querySelectorAll() { return []; },
+      remove() {},
+    };
+    Object.defineProperty(node, "textContent", {
+      get() { return text; },
+      set(value) { text = value == null ? "" : String(value); node.children.splice(0); },
+    });
+    nodes.set(id, node);
+    return node;
+  };
+  const getNode = id => nodes.get(id) ?? makeNode(id);
+  const location = Object.fromEntries(["href", "pathname", "search", "hash"].map(key => [key, null]));
+  for (const key of Object.keys(location)) Object.defineProperty(location, key, { get: () => browserUrl[key] });
+  let conversationLoads = 0;
+  let currentRecords = [
+    {
+      id: "rec-1",
+      kind: "message",
+      contextKey: "ctx-live-1",
+      at: "2026-10-10T07:00:01Z",
+      timeBasis: "message",
+      value: { role: "user", content: "Initial live user prompt" },
+      provenance: { stream: "run-events", field: "message", byteOffset: 10 },
+      detailRef: "ref-1",
+    },
+  ];
+  const context = {
+    URL, URLSearchParams, location, isCurrentSnapshotResponse, ledgerPageWindow,
+    attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords,
+    history: {
+      replaceState(_state, _title, url) { browserUrl = new URL(url, browserUrl); },
+      pushState(_state, _title, url) { browserUrl = new URL(url, browserUrl); },
+    },
+    document: { getElementById: getNode, createElement: tag => makeNode(`gen-${generated++}`, tag) },
+    window: { addEventListener() {} },
+    ResizeObserver: class { observe() {} },
+    setInterval() {},
+    async fetch(endpoint) {
+      if (endpoint.startsWith("/api/conversation?")) {
+        conversationLoads += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            records: currentRecords,
+            sources: [{ stream: "run-events", state: "available" }],
+            nextCursor: null,
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ state: "available", activeSessionKey: sessionKey, sessions: [{ sessionKey }] }) };
+    },
+  };
+  const client = await readFile(new URL("../public/local-monitor.js", import.meta.url), "utf8");
+  runInNewContext(client.replace(/^import [^\n]+;\n/gm, "").replace(/^void initialize\(\);\s*$/m, "") + `
+    globalThis.__renderLiveConversations = snapshot => {
+      currentSessionKey = "${sessionKey}";
+      currentView = "conversations";
+      currentSnapshot = snapshot;
+      renderConversations(snapshot);
+    };
+  `, context, { timeout: 1000 });
+
+  const baseSnapshot = {
+    run: { id: "run-live", status: "RUNNING", trees: [] },
+    stream: { mode: "live-tail" },
+    attempts: [{ role: "worker", status: "RUNNING", treeId: "T1", branchId: "A", revisionId: "A1", contextKey: "ctx-live-1" }],
+    events: [{ eventKey: "ev-1", at: "2026-10-10T07:00:01Z", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" }],
+  };
+  context.__renderLiveConversations(baseSnapshot);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(conversationLoads, 1);
+
+  // Re-rendering with the exact same snapshot signature does not trigger a duplicate fetch.
+  context.__renderLiveConversations(baseSnapshot);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(conversationLoads, 1);
+
+  // When a new live event arrives in the polled snapshot, the active conversation reloads automatically.
+  currentRecords = [
+    ...currentRecords,
+    {
+      id: "rec-2",
+      kind: "message",
+      contextKey: "ctx-live-1",
+      at: "2026-10-10T07:00:02Z",
+      timeBasis: "message",
+      value: { role: "assistant", content: "Streaming live assistant reply" },
+      provenance: { stream: "run-events", field: "message", byteOffset: 120 },
+      detailRef: "ref-2",
+    },
+  ];
+  context.__renderLiveConversations({
+    ...baseSnapshot,
+    events: [
+      ...baseSnapshot.events,
+      { eventKey: "ev-2", at: "2026-10-10T07:00:02Z", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" },
+    ],
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(conversationLoads, 2, "new live snapshot events auto-refresh the active conversation");
+
+  const textOf = node => [node.textContent, ...(node.children ?? []).map(textOf)].filter(Boolean).join("\n");
+  const renderedText = textOf(nodes.get("conversation-history"));
+  assert.match(renderedText, /Initial live user prompt/);
+  assert.match(renderedText, /Streaming live assistant reply/);
+});
+

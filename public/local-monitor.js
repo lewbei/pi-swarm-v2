@@ -70,6 +70,7 @@ function sessionView(sessionKey = currentSessionKey) {
   if (!sessionViews.has(sessionKey)) sessionViews.set(sessionKey, {
     view: currentView, selectedEventKey: null, timelineScrollTop: 0, timelineScrollLeft: 0, timelineInitialized: false,
     conversationKey: null, conversationScrollTop: 0, conversationTreeScrollTop: 0,
+    followLive: !new URL(location.href).searchParams.get("conversation"),
     disclosures: new Map(),
     ledgerPageStart: 0, ledgerScrollTop: 0, ledgerInitialized: false,
     inspectorTabs: new Map(), inspectorScrollPositions: new Map(),
@@ -84,6 +85,9 @@ function saveSessionView() {
   view.view = currentView;
   view.selectedEventKey = selectedEventKey;
   view.conversationKey = selectedConversationKey;
+  if ($("follow-live-toggle")?.checked !== undefined) {
+    view.followLive = Boolean($("follow-live-toggle").checked);
+  }
   if (currentView === "timeline") {
     view.timelineScrollTop = $("timeline").scrollTop;
     view.timelineScrollLeft = $("timeline").scrollLeft;
@@ -604,6 +608,37 @@ function matchingRevision(snapshot, attempt) {
 const recordedConversationViews = new Map();
 const recordedContextScans = new Map();
 
+function snapshotConversationSignature(snapshot) {
+  return JSON.stringify([
+    snapshot?.events?.length ?? 0,
+    snapshot?.events?.at(-1)?.eventKey ?? snapshot?.events?.at(-1)?.at ?? null,
+    snapshot?.attempts?.length ?? 0,
+    snapshot?.run?.status ?? null,
+  ]);
+}
+
+function findLiveConversationEntry(snapshot, entries) {
+  if (!entries.length) return null;
+  const activeEntries = entries.filter(entry =>
+    /^(running|in_progress|planning|active|started|dispatched)$/i.test(String(entry.attempt?.status ?? "")));
+  if (activeEntries.length) return activeEntries.at(-1);
+  const events = snapshot?.events ?? [];
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i];
+    if (!ev?.treeId && !ev?.branchId && !ev?.revisionId && !ev?.role) continue;
+    const match = entries.find(entry => {
+      const a = entry.attempt;
+      if (ev.treeId && ev.treeId !== a.treeId) return false;
+      if (ev.branchId && ev.branchId !== a.branchId) return false;
+      if (ev.revisionId && ev.revisionId !== a.revisionId) return false;
+      if (ev.role && ev.role !== a.role) return false;
+      return true;
+    });
+    if (match) return match;
+  }
+  return entries.at(-1) ?? entries[0];
+}
+
 function appendRecordedConversation(parent, contextKey) {
   if (!contextKey) {
     parent.append(element("p", "no-data", "This saved attempt has no recorded context identifier."));
@@ -611,18 +646,24 @@ function appendRecordedConversation(parent, contextKey) {
   }
   const sessionKey = currentSessionKey;
   const cacheKey = JSON.stringify([sessionKey, contextKey]);
+  const currentSignature = snapshotConversationSignature(currentSnapshot);
   let state = recordedConversationViews.get(cacheKey);
   if (!state) {
     const panel = element("section", "recorded-conversation");
-    panel.append(element("h4", "detail-title", "Recorded messages and tool activity"));
-    panel.append(element("p", "no-data", "Pages include saved snapshot and event records for this exact tree, branch, revision, role, and named agent. Ordering uses saved message time or recording time; unavailable times stay unknown. Previews are bounded; open a record to page through its retained redacted value."));
+    panel.append(element("h4", "detail-title", "Live & recorded messages and tool activity"));
+    panel.append(element("p", "no-data", "Pages include saved snapshot and event records for this exact tree, branch, revision, role, and named agent. Active conversations auto-refresh as new events arrive."));
     const status = element("p", "no-data", "Open Conversations to load saved history.");
     const list = element("div", "recorded-message-list");
     const more = element("button", "conversation-link", "Load recorded history");
     const refresh = element("button", "conversation-link", "Refresh recorded history");
     more.type = refresh.type = "button";
     panel.append(status, list, more, refresh);
-    state = { panel, status, list, more, refresh, records: [], nodes: new Map(), cursor: null, started: false, busy: false, sources: [] };
+    state = {
+      panel, status, list, more, refresh,
+      records: [], nodes: new Map(), cursor: null,
+      started: false, busy: false, sources: [],
+      lastSnapshotSignature: null, lastRenderedCount: 0,
+    };
     recordedConversationViews.set(cacheKey, state);
     if (recordedConversationViews.size > 20) recordedConversationViews.delete(recordedConversationViews.keys().next().value);
     const endpoint = (name, values) => {
@@ -638,12 +679,29 @@ function appendRecordedConversation(parent, contextKey) {
         if (!saved) {
           const node = element("details", "detail-section recorded-record");
           const recordKey = ["retained-record", contextKey, record.id];
-          bindDetailsState(node, recordKey);
+          bindDetailsState(node, recordKey, true);
           node.dataset.kind = record.kind;
+          const roleUpper = record.kind === "message"
+            ? safeText(record.value?.role, "MESSAGE").toUpperCase()
+            : record.kind === "tool_input" ? "TOOL INPUT" : "TOOL RESULT";
+          node.dataset.role = roleUpper;
           const title = record.kind === "message" ? `${safeText(record.value?.role, "Message")} message`
             : `${record.toolName ?? "Tool"} · ${record.kind === "tool_input" ? "recorded input" : "recorded result"}`;
           node.append(element("summary", "", `${title}${record.excerpt ? " · excerpt" : ""}`));
           const body = element("div", "detail-section-body");
+          const bubble = element("div", "chat-bubble");
+          const bubbleHeader = element("div", "chat-bubble-header");
+          const roleBadge = element("span", "chat-role", roleUpper);
+          roleBadge.dataset.role = roleUpper;
+          bubbleHeader.append(roleBadge);
+          if (record.toolName) bubbleHeader.append(element("span", "chat-tool-name", record.toolName));
+          if (record.at) bubbleHeader.append(element("span", "chat-time", formatTime(record.at, true)));
+          bubble.append(bubbleHeader);
+          const textBody = record.kind === "message"
+            ? (messageText(record.value) || contentText(stripHiddenData(record.value)))
+            : (readableText(record.value) || contentText(stripHiddenData(record.value)));
+          bubble.append(element("pre", "event-content chat-bubble-text", textBody || "Saved content unavailable."));
+          body.append(bubble);
           const provenance = element("p", "no-data");
           body.append(provenance);
           appendDisclosure(body, record.excerpt ? "Bounded preview · truncated" : "Recorded value preview", record.value,
@@ -682,7 +740,16 @@ function appendRecordedConversation(parent, contextKey) {
       }
       const unavailable = state.sources.filter(source => !["available", "not-configured"].includes(source.state));
       const skipped = state.sources.reduce((sum, source) => sum + (source.invalidRows ?? 0) + (source.oversizedRows ?? 0), 0);
-      state.status.textContent = `${merged.length} retained records loaded${state.cursor ? " · more saved source pages available" : " · reached the end of the configured sources"}.${unavailable.length ? ` Some source records are unavailable (${unavailable.map(source => `${source.stream}: ${source.state}`).join(", ")}).` : ""}${skipped ? ` ${skipped} invalid or oversized rows were skipped within the reader limits.` : ""}${!merged.length ? " No message or tool payload was found in the scanned records; missing bodies remain unavailable." : ""} Use Refresh recorded history to reread changed saved files.`;
+      state.status.textContent = `${merged.length} retained records loaded${state.cursor ? " · more saved source pages available" : " · reached the end of the configured sources"}.${unavailable.length ? ` Some source records are unavailable (${unavailable.map(source => `${source.stream}: ${source.state}`).join(", ")}).` : ""}${skipped ? ` ${skipped} invalid or oversized rows were skipped within the reader limits.` : ""}${!merged.length ? " No message or tool payload was found in the scanned records; missing bodies remain unavailable." : ""} Auto-refreshing on live updates; use Refresh recorded history to reread manually.`;
+      const view = sessionView();
+      if (view?.followLive && merged.length > state.lastRenderedCount) {
+        const historyNode = $("conversation-history");
+        if (historyNode) {
+          historyNode.scrollTop = historyNode.scrollHeight ?? 999999;
+          view.conversationScrollTop = historyNode.scrollTop;
+        }
+      }
+      state.lastRenderedCount = merged.length;
     };
     const load = async (reset = false) => {
       if (state.busy) return;
@@ -707,13 +774,23 @@ function appendRecordedConversation(parent, contextKey) {
     refresh.addEventListener("click", () => load(true));
   }
   parent.append(state.panel);
-  if (!state.started && !state.busy && currentView === "conversations") state.load();
+  if (!state.busy && currentView === "conversations") {
+    if (!state.started) {
+      state.lastSnapshotSignature = currentSignature;
+      state.load();
+    } else if (state.lastSnapshotSignature !== currentSignature) {
+      state.lastSnapshotSignature = currentSignature;
+      state.load(true);
+    }
+  }
 }
 
 function renderConversations(snapshot) {
   const treePanel = $("conversation-tree");
   const history = $("conversation-history");
   const view = sessionView();
+  const followToggle = $("follow-live-toggle");
+  if (followToggle && view) followToggle.checked = Boolean(view.followLive);
   const savedTreeScrollTop = view?.conversationTreeScrollTop ?? 0;
   const savedHistoryScrollTop = view?.conversationScrollTop ?? 0;
   const attempts = snapshot.attempts ?? [];
@@ -758,7 +835,11 @@ function renderConversations(snapshot) {
     button.append(element("span", "conversation-entry-meta", details.join(" · ") || "Attempt details not recorded"));
     button.addEventListener("click", () => {
       selectedConversationKey = entry.key;
-      if (view) view.conversationKey = entry.key;
+      if (view) {
+        view.conversationKey = entry.key;
+        view.followLive = false;
+      }
+      if (followToggle) followToggle.checked = false;
       syncRoute({ push: true });
       renderConversations(currentSnapshot);
     });
@@ -839,7 +920,14 @@ function renderConversations(snapshot) {
   if (contextScan.error) treePanel.append(element("p", "no-data", contextScan.error));
 
   let selected = entries.find(entry => entry.key === selectedConversationKey) ?? null;
-  if (!selected && entries.length) selected = entries[0];
+  const isLiveRun = snapshot.stream?.mode === "live-tail"
+    || /^(running|in_progress|planning|active|started)$/i.test(String(snapshot.run?.status ?? ""));
+  if (view?.followLive && isLiveRun) {
+    selected = findLiveConversationEntry(snapshot, entries) ?? selected;
+  }
+  if (!selected && entries.length) {
+    selected = view?.followLive ? (findLiveConversationEntry(snapshot, entries) ?? entries[0]) : entries[0];
+  }
   selectedConversationKey = selected?.key ?? null;
   if (view) view.conversationKey = selectedConversationKey;
   syncRoute();
@@ -1778,6 +1866,11 @@ for (const [id, field] of [
     if (currentSnapshot) renderTimeline(currentSnapshot);
   });
 }
+$("follow-live-toggle").addEventListener("change", () => {
+  const view = sessionView();
+  if (view) view.followLive = Boolean($("follow-live-toggle").checked);
+  if (currentSnapshot) renderConversations(currentSnapshot);
+});
 $("ledger-earlier").addEventListener("click", () => {
   const view = sessionView();
   if (!view) return;
