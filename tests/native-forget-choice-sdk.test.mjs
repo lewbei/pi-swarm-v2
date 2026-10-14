@@ -4,10 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
+import { findPiSdkEntry } from '../pi_swarm.mjs';
 
 // Actual installed SDK, deterministic HTTP boundary, no network or real memory.
-const entry = process.env.PI_SWARM_REAL_SDK_MODULE;
-if (!entry) throw new Error('Set PI_SWARM_REAL_SDK_MODULE to the installed SDK.');
+const entry = process.env.PI_SWARM_REAL_SDK_MODULE || await findPiSdkEntry();
+process.env.PI_SWARM_REAL_SDK_MODULE = entry;
 const sdk = await import(pathToFileURL(path.resolve(entry)).href);
 process.env.PI_SWARM_TRACE_DIR ||= path.join(os.tmpdir(), 'native-forget-choice-unused-trace');
 const { configureNativeForgetChoice } = await import('./diagnostics/worker-native-forget-sdk.mjs');

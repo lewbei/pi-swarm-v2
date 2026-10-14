@@ -1,6 +1,6 @@
 # Pi Swarm working rules
 
-Read `CLOUD_HANDOFF.md`, `plan.md`, and the current milestone contract before work.
+Read `CLOUD_HANDOFF.md`, `README.md`, and the current milestone contract before work.
 The runtime is the single `pi_swarm.mjs` script. Preserve the user's shared-plan
 policy: four workers independently solve the whole task using the same planner
 plan. Each branch has its own revisions, verifier, files, and private history.

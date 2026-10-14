@@ -4,10 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { findPiSdkEntry } from "../pi_swarm.mjs";
 
 // Replay at the HTTP boundary through the installed, real Pi SDK. No network calls.
-const entry = process.env.PI_SWARM_REAL_SDK_MODULE;
-if (!entry) throw new Error("Set PI_SWARM_REAL_SDK_MODULE to the installed Pi SDK entry.");
+const entry = process.env.PI_SWARM_REAL_SDK_MODULE || await findPiSdkEntry();
+process.env.PI_SWARM_REAL_SDK_MODULE = entry;
 const sdk = await import(pathToFileURL(path.resolve(entry)).href);
 const leakedText = '<|channel>thought\n<channel|>call:read{path:<|"|>solution.py<|"|>}<tool_call|>';
 

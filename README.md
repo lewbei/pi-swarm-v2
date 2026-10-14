@@ -14,15 +14,22 @@ The output directory must be new and outside the source workspace. Verified sele
 
 ### Official Benchmark (`benchmarks/humaneval-plus/`)
 
-`benchmarks/humaneval-plus/` is tracked as an empty folder in Git (`.gitkeep`), while downloaded dataset files and generated task workspaces inside `benchmarks/humaneval-plus/*` are gitignored. To materialize and run an official HumanEval+ task locally:
+`benchmarks/humaneval-plus/` is tracked as an empty folder in Git (`.gitkeep`), while local dataset files and generated task workspaces inside `benchmarks/humaneval-plus/*` are gitignored. Point `PI_SWARM_CHECK` and the workspace argument at your locally prepared HumanEval+ task directory:
 
 ```sh
-python3 benchmarks/humaneval-plus/prepare_task.py HumanEval/132
 PI_SWARM_CHECK="$PWD/benchmarks/humaneval-plus/tasks/HumanEval_132/check.json" \
   node pi_swarm.mjs \
   "$PWD/benchmarks/humaneval-plus/tasks/HumanEval_132/workspace" \
   "$PWD/benchmarks/humaneval-plus/runs/HumanEval_132/out" \
   "$(cat "$PWD/benchmarks/humaneval-plus/tasks/HumanEval_132/workspace/task.md")"
+```
+
+### Live Monitor (`--monitor`)
+
+Launch the read-only live web dashboard and SSE stream directly from `pi_swarm.mjs`:
+
+```sh
+node pi_swarm.mjs --monitor --port 8787
 ```
 
 ## NVIDIA NIM HTTP limits
@@ -93,7 +100,7 @@ Later-tree workers start from the original baseline with new private identities.
 
 Remember is limited to private info and 4000 UTF-8 bytes rather than the original's broader types and 4096-byte content ceiling. Full session authorization and cross-run loading are outside this extraction.
 
-See [plan.md](plan.md), the [Part 3 evidence](reports/2026-10-04-extraction-part-3/REPORT.md), [Part 4 evidence](reports/2026-10-05-extraction-part-4/REPORT.md), [Part 5 evidence](reports/2026-10-05-extraction-part-5/REPORT.md) and [Part 6 evidence](reports/2026-10-05-extraction-part-6/REPORT.md).
+See the [Part 3 evidence](reports/2026-10-04-extraction-part-3/REPORT.md), [Part 4 evidence](reports/2026-10-05-extraction-part-4/REPORT.md), [Part 5 evidence](reports/2026-10-05-extraction-part-5/REPORT.md) and [Part 6 evidence](reports/2026-10-05-extraction-part-6/REPORT.md).
 
 ## Completed-tree records
 
@@ -189,14 +196,14 @@ Enable the bounded automatic controller with:
 
 ```sh
 PI_SWARM_POLICY_IMPROVEMENT=1 \
-PI_SWARM_POLICY_EVAL_TASKS="$PWD/examples/policy-evaluation-tasks.json" \
+PI_SWARM_POLICY_EVAL_TASKS=/path/to/policy-evaluation-tasks.json \
 PI_SWARM_CHECK=/path/to/your/check.json \
 node pi_swarm.mjs /path/to/workspace /path/to/new-output "Your task"
 ```
 
 After a completed unsuccessful tree, eligible stagnation can propose one more tolerated repeated state. Four branches, maximum revisions/trees, assignments, checks, fresh verification and all-terminal selection stay fixed. The next tree uses a changed policy only after fresh independent-task evaluations pass: the changed continuation actually occurred, no task lost a verified result, SDK attempts decreased, and fully measured tokens/tools did not increase. Otherwise the controller records `RETAINED`. Stopping on a champion, an undecided verified pool, limits, repeated outcomes, missing checks or infrastructure failure precedes policy evaluation.
 
-The bundled pack supplies interval subtraction and lexicographic topological ordering. A custom pack uses `{"schemaVersion":1,"tasks":[{"id":"unique-id","workspace":"./workspace","check":"./check.json","task":"Independent evaluation task"}]}`; paths are relative to the pack. Tasks require executable checks and differ from the discovery task. Every arm is a fresh one-tree ordinary run with policy improvement disabled. Evaluation overhead is additional work and is included in overall usage; per-tree worlds retain discovery-only usage.
+A policy evaluation pack uses `{"schemaVersion":1,"tasks":[{"id":"unique-id","workspace":"./workspace","check":"./check.json","task":"Independent evaluation task"}]}`; paths are relative to the pack. Tasks require executable checks and differ from the discovery task. Every arm is a fresh one-tree ordinary run with policy improvement disabled. Evaluation overhead is additional work and is included in overall usage; per-tree worlds retain discovery-only usage.
 
 `run.json` keeps the initial `explorationPolicy`, each tree's frozen `explorationPolicy`, paired `policyEvaluations`, and source-bound chained `policyUpdates`. Evaluation outputs live under `policy-evaluations/E1/...`; events record evaluation boundaries and `policy_update_recorded`. Each completed arm requires a validated schema1 historical context and records its `READY` proof. Missing usage or failed trials cannot earn deployment. Changed input/check/report/world/export/source evidence stops continuation. Positive measured provider costs aggregate numerically; incomplete coverage remains unknown, and NIM $0 remains a user-confirmed assumption.
 
@@ -238,12 +245,12 @@ Use the schema2 evaluation pack to require a higher Equation1 score before adopt
 ```sh
 PI_SWARM_POLICY_IMPROVEMENT=1 \
 PI_SWARM_POLICY_PROPOSAL=planner-guidance \
-PI_SWARM_POLICY_EVAL_TASKS="$PWD/examples/planner-equation-evaluation-tasks.json" \
+PI_SWARM_POLICY_EVAL_TASKS=/path/to/planner-equation-evaluation-tasks.json \
 PI_SWARM_CHECK=/path/to/your/check.json \
 node pi_swarm.mjs /path/to/workspace /path/to/new-output "Your task"
 ```
 
-The new pack is `{schemaVersion:2,objective:{schemaVersion:1,id:"dream-rsi-v2-equation-1",lambda:0.1},tasks:[...]}`. Its example reuses the two existing independent development tasks. Supply finite nonnegative `lambda` explicitly; 0.1 is a project choice. Schema1 packs retain their existing adoption rules.
+The new pack is `{schemaVersion:2,objective:{schemaVersion:1,id:"dream-rsi-v2-equation-1",lambda:0.1},tasks:[...]}`. Supply finite nonnegative `lambda` explicitly; 0.1 is a project choice. Schema1 packs retain their existing adoption rules.
 
 Changed guidance changes worker inputs, so the controller runs both guidance versions afresh. For each task it freezes both captures as a shared reference: B counts their non-root revisions and S is their best measured binary exact PASS+ACCEPT quality. Each version then independently replays its own recorded admission groups at five budgets, `floor((1-rho)*B)`, resetting the revealed prefix each time. Groups must fit wholly and have revealed parents; the initial four-worker batch cannot be split. The score uses best revealed quality and completed nonempty **offline replay batches**, without treating asynchronous live actions as measured sequential latency.
 

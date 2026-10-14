@@ -6,7 +6,10 @@
     "node": "22.23.1"
   },
   "scripts": {
+    "monitor": "node pi_swarm.mjs --monitor",
     "setup:offline": "sh scripts/setup-offline.sh",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "test:offline": "node scripts/verify-offline.mjs",
     "verify:offline": "node scripts/verify-offline.mjs"
   },
   "dependencies": {

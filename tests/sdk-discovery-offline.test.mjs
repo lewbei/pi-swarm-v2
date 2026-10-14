@@ -8,14 +8,14 @@ import { test } from "node:test";
 import { findPiSdkEntry } from "../pi_swarm.mjs";
 
 const expectedEntry = process.env.PI_SWARM_REAL_SDK_EXPECTED_ENTRY
-  || "/home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/dist/index.js";
+  || await findPiSdkEntry();
 const expectedPackageSha256 = "248decde30021109984def7ddc8f7bf4caf21ef04910a1303ab19604206c1bd5";
 const expectedEntrySha256 = "5482298b995db935f7b96f5d6056fa1c36ac6fc80456be594ef65b83c62b0d30";
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 
 test("pinned Pi SDK discovery and model-runtime preflight stay offline", { timeout: 30_000 }, async () => {
   assert.equal(process.version, "v22.23.1");
-  const configuredEntry = process.env.PI_SWARM_REAL_SDK_MODULE;
+  const configuredEntry = process.env.PI_SWARM_REAL_SDK_MODULE || await findPiSdkEntry();
   assert.ok(configuredEntry, "the guarded SDK test runner must supply the actual SDK entry");
   assert.equal(await realpath(configuredEntry), await realpath(expectedEntry));
 

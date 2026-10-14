@@ -7,10 +7,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { expectedAuthoredTags, expectedContent } from "./diagnostics/check-worker-tags-run.mjs";
+import { findPiSdkEntry } from "../pi_swarm.mjs";
 
-const configuredSdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE;
+const configuredSdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE || await findPiSdkEntry();
 const expectedSdkEntry = process.env.PI_SWARM_REAL_SDK_EXPECTED_ENTRY
-  || "/home/lewbei/.nvm/versions/node/v22.23.1/lib/node_modules/@earendil-works/pi-coding-agent/dist/index.js";
+  || configuredSdkEntry;
 const expectedPackageSha256 = "248decde30021109984def7ddc8f7bf4caf21ef04910a1303ab19604206c1bd5";
 const expectedEntrySha256 = "5482298b995db935f7b96f5d6056fa1c36ac6fc80456be594ef65b83c62b0d30";
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");

@@ -12,7 +12,7 @@ import { connect, createServer } from "node:net";
 import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 
 // --- Inlined runtime modules (branch-config, empty-output-recovery, process-runner, file-tool-boundary, nim-http-limiter) ---
@@ -2353,6 +2353,13 @@ export async function findPiSdkEntry() {
     } catch (error) {
       throw new Error("PI_SWARM_SDK_MODULE must name an installed Pi SDK entry file: " + (error?.code || "INVALID_PATH"));
     }
+  }
+
+  try {
+    const resolved = await realpath(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")));
+    if ((await lstat(resolved)).isFile()) return resolved;
+  } catch {
+    // Fall back to searching PATH when local node_modules is absent.
   }
 
   for (const directory of (process.env.PATH || "").split(path.delimiter)) {
@@ -7102,7 +7109,13 @@ async function main() {
     }
   } else {
     const userSuffix = typeof process.getuid === "function" ? String(process.getuid()) : "local";
-    lockLease = await acquireNimRunLock({ lockPath: path.join(tmpdir(), `pi-swarm-nim-run-${userSuffix}.owner`), runId });
+    const defaultLockName = process.env.PI_SWARM_SDK_MODULE
+      ? `pi-swarm-nim-run-${userSuffix}-${sha256(out).slice(0, 12)}.owner`
+      : `pi-swarm-nim-run-${userSuffix}.owner`;
+    const lockPath = process.env.PI_SWARM_NIM_LOCK_PATH
+      ? path.resolve(process.env.PI_SWARM_NIM_LOCK_PATH)
+      : path.join(tmpdir(), defaultLockName);
+    lockLease = await acquireNimRunLock({ lockPath, runId });
   }
   let reportLog = null;
   const stopRunController = activateRunController({ runId, budget, startedAtMonotonicMs, parentRunId,

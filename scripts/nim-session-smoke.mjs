@@ -168,6 +168,12 @@ async function findSdkEntry() {
     if (!(await lstat(candidate)).isFile()) throw new Error("Configured Pi SDK entry is not a file");
     return candidate;
   }
+  try {
+    const resolved = await realpath(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")));
+    if ((await lstat(resolved)).isFile()) return resolved;
+  } catch {
+    // Fall back to searching PATH when local node_modules is absent.
+  }
   for (const directory of (process.env.PATH || "").split(path.delimiter)) {
     if (!directory) continue;
     let executable;
@@ -403,7 +409,13 @@ export async function runNimSessionSmoke({ mode, outputPath }) {
         ownerToken: process.env.PI_SWARM_RUN_OWNER_TOKEN });
       if (!process.env.PI_SWARM_NIM_LIMITER_SOCKET) throw new Error("Inherited smoke run has no shared NIM broker socket");
     } else {
-      lockLease = await acquireNimRunLock({ lockPath: path.join(tmpdir(), `pi-swarm-nim-run-${userSuffix}.owner`), runId });
+      const defaultLockName = mode === "offline-test"
+        ? `pi-swarm-nim-run-${userSuffix}-${sha256(path.resolve(outputPath)).slice(0, 12)}.owner`
+        : `pi-swarm-nim-run-${userSuffix}.owner`;
+      const lockPath = process.env.PI_SWARM_NIM_LOCK_PATH
+        ? path.resolve(process.env.PI_SWARM_NIM_LOCK_PATH)
+        : path.join(tmpdir(), defaultLockName);
+      lockLease = await acquireNimRunLock({ lockPath, runId });
     }
     receipt.ownerLock = lockLease ? { scope: "local-top-level", path: lockLease.lockPath, ownerPid: lockLease.metadata.pid }
       : { scope: "inherited-owner", path: joinedLock.lockPath, ownerPid: joinedLock.ownerPid };
@@ -618,11 +630,11 @@ export async function runNimSessionSmoke({ mode, outputPath }) {
 }
 
 function printUsage() {
-  process.stdout.write("Usage: node nim-session-smoke.mjs --live-one-request RECEIPT.json\n"
+  process.stdout.write("Usage: node scripts/nim-session-smoke.mjs --live-one-request RECEIPT.json\n"
     + `Live mode requires ${LIVE_OPT_IN_ENV}=${LIVE_OPT_IN}, NVIDIA_API_KEY, and the installed SDK entry.\n`
     + "It sends one fixed prompt with no tools, one physical attempt maximum, and a 120-second deadline.\n"
     + "Token and spend ceilings are unsupported and cause a preflight failure when requested.\n"
-    + "Offline regression: node nim-session-smoke.mjs --offline-test RECEIPT.json\n");
+    + "Offline regression: node scripts/nim-session-smoke.mjs --offline-test RECEIPT.json\n");
 }
 
 async function main() {

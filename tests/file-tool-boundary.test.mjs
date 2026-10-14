@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { createScopedFileToolDefinitions } from "../pi_swarm.mjs";
+import { createScopedFileToolDefinitions, findPiSdkEntry } from "../pi_swarm.mjs";
 
-const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE;
-if (!sdkEntry) throw new Error("Set PI_SWARM_REAL_SDK_MODULE to the installed Pi SDK entry.");
+const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE || await findPiSdkEntry();
+process.env.PI_SWARM_REAL_SDK_MODULE = sdkEntry;
 const sdk = await import(pathToFileURL(path.resolve(sdkEntry)).href);
 
 function byName(definitions) {

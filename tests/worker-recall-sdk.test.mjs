@@ -12,8 +12,8 @@ import * as swarm from "../pi_swarm.mjs";
 // Native provider tool replay through the installed Pi SDK. fetch is replaced;
 // this test never connects to a provider or changes the saved source artifacts.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE;
-if (!sdkEntry) throw new Error("Set PI_SWARM_REAL_SDK_MODULE to the installed Pi SDK entry.");
+const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE || await swarm.findPiSdkEntry();
+process.env.PI_SWARM_REAL_SDK_MODULE = sdkEntry;
 const sdk = await import(pathToFileURL(path.resolve(sdkEntry)).href);
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 

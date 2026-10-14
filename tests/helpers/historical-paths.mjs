@@ -50,9 +50,20 @@ export async function copyHistoricalArtifactForTest(value, destination) {
     && !path.isAbsolute(relativeRoot), "historical artifact copy must stay inside the checkout");
   const destinationPath = path.resolve(destination);
   const manifest = await modeManifest();
-  await cp(source, destinationPath, { recursive: true, dereference: false, preserveTimestamps: true });
+  const isUntrackedPycache = candidatePath => {
+    const relative = path.relative(CURRENT_CHECKOUT_ROOT, candidatePath).split(path.sep).join("/");
+    if (!relative.split("/").includes("__pycache__")) return false;
+    return !manifest.directories.has(relative) && !manifest.files.has(relative);
+  };
+  await cp(source, destinationPath, {
+    recursive: true,
+    dereference: false,
+    preserveTimestamps: true,
+    filter: candidatePath => !isUntrackedPycache(candidatePath),
+  });
 
   const applyRecordedMode = async (sourcePath, destinationPath) => {
+    if (isUntrackedPycache(sourcePath)) return;
     const relative = path.relative(CURRENT_CHECKOUT_ROOT, sourcePath).split(path.sep).join("/");
     const info = await lstat(sourcePath);
     if (info.isSymbolicLink()) {

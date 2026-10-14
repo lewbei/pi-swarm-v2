@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { classifySuiteResult, historicalTestSuites, overallVerificationStatus, testNamePatternForProfile } from "./offline-suite-classifier.mjs";
 import { pinnedOfflineDockerImage, pinnedOfflineDockerImageProblem } from "./offline-docker-image.mjs";
+import { findPiSdkEntry } from "../pi_swarm.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const offlineGuard = path.join(repo, "scripts/offline-network-guard.mjs");
@@ -57,9 +58,16 @@ async function sourceIdentity() {
 }
 
 async function checkSdk() {
-  const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE
-    ? await realpath(path.resolve(process.env.PI_SWARM_REAL_SDK_MODULE))
-    : fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"));
+  let sdkEntry;
+  if (process.env.PI_SWARM_REAL_SDK_MODULE) {
+    sdkEntry = await realpath(path.resolve(process.env.PI_SWARM_REAL_SDK_MODULE));
+  } else {
+    try {
+      sdkEntry = await realpath(fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent")));
+    } catch {
+      sdkEntry = await realpath(await findPiSdkEntry());
+    }
+  }
   const packagePath = path.resolve(path.dirname(sdkEntry), "../package.json");
   const [packageBytes, entryBytes] = await Promise.all([readFile(packagePath), readFile(sdkEntry)]);
   const packageJson = JSON.parse(packageBytes.toString("utf8"));

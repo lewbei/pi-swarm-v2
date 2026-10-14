@@ -4,10 +4,11 @@ import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { findPiSdkEntry } from "../pi_swarm.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
-const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE;
-if (!sdkEntry) throw new Error("Set PI_SWARM_REAL_SDK_MODULE to the actual installed SDK.");
+const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE || await findPiSdkEntry();
+process.env.PI_SWARM_REAL_SDK_MODULE = sdkEntry;
 
 async function run(mode, expectedAttempts = 2) {
   const evidenceRoot = process.env.PI_SWARM_USAGE_EVIDENCE_ROOT;

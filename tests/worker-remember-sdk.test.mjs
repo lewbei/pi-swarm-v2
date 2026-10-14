@@ -10,8 +10,8 @@ import * as swarm from "../pi_swarm.mjs";
 
 // Real installed SDK, deterministic native provider responses, zero network.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE;
-if (!sdkEntry) throw new Error("Set PI_SWARM_REAL_SDK_MODULE to the installed Pi SDK entry.");
+const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE || await swarm.findPiSdkEntry();
+process.env.PI_SWARM_REAL_SDK_MODULE = sdkEntry;
 const sdk = await import(pathToFileURL(path.resolve(sdkEntry)).href);
 const digest = value => createHash("sha256").update(value).digest("hex");
 const unsignedHash = record => { const { recordSha256, ...unsigned } = record; return digest(JSON.stringify(unsigned)); };
