@@ -440,3 +440,32 @@ test("watch waits for a missing initial snapshot and exits on the completed repo
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("scoreboard renders root-cause waterfall witnesses, stagnation differentiation, verifier hallucination warnings, and active calls", async () => {
+  const report = privateLedgerFixture();
+  const branchA = report.trees[0].branches[0];
+  branchA.status = "STAGNATED";
+  branchA.revisions = [
+    { id: "A1", artifactSha256: "a".repeat(64), checks: { status: "FAIL", exitCode: 1, stdout: "FAIL: trial 0" }, verdict: { decision: "REJECT", blockers: [] } },
+    { id: "A2", artifactSha256: "b".repeat(64), checks: { status: "FAIL", exitCode: 1, stdout: "FAIL: random trial 0\nCOUNTEREXAMPLE: op=6 expected=53 got=101" },
+      verdict: { decision: "REJECT", blockers: ["solution.py, line 61: SyntaxError in rollback"] } },
+  ];
+  const branchB = report.trees[0].branches[1];
+  branchB.status = "STAGNATED";
+  branchB.revisions = [
+    { id: "B1", artifactSha256: "c".repeat(64), checks: { status: "FAIL", exitCode: 1, stdout: "AssertionError: Peak [9, 6] > [8, 8]" }, verdict: { decision: "REJECT", blockers: [] } },
+    { id: "B2", artifactSha256: "c".repeat(64), checks: { status: "FAIL", exitCode: 1, stdout: "AssertionError: Peak [9, 6] > [8, 8]" }, verdict: { decision: "REJECT", blockers: [] } },
+  ];
+  report.trees[1].status = "PLANNING";
+  report.trees[1].plannerAttempts = [{ label: "T2 planner", number: 1, status: "RUNNING", finishedAt: null, request: { promptSubmitted: false } }];
+  await withScoreboardReport(report, result => {
+    assert.equal(result.code, 0, result.stderr || result.stdout);
+    assert.match(result.stdout, /stagnation: SAME_FAILURE \(artifact changed A1->A2, check outcome unchanged\)/);
+    assert.match(result.stdout, /witness: FAIL: random trial 0 \| COUNTEREXAMPLE: op=6 expected=53 got=101/);
+    assert.match(result.stdout, /verifier-warning: Hallucinated SyntaxError \(checks failed without SyntaxError\)/);
+    assert.match(result.stdout, /stagnation: SAME_ARTIFACT \(no file change between B1 and B2\)/);
+    assert.match(result.stdout, /witness: AssertionError: Peak \[9, 6\] > \[8, 8\]/);
+    assert.match(result.stdout, /Active call: T2 planner #1 \(status=RUNNING, promptSubmitted=no\)/);
+  });
+});
+
