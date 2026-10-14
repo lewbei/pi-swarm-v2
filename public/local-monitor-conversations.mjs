@@ -70,7 +70,7 @@ export function matchesConversationFilter(record, { query = "", role = "", branc
   if (role) {
     const targetRole = String(role).trim().toLowerCase();
     const recordRole = String(record.role ?? record.category ?? record.kind ?? "").trim().toLowerCase();
-    if (!recordRole.includes(targetRole) && !targetRole.includes(recordRole)) {
+    if (!recordRole || (!recordRole.includes(targetRole) && !targetRole.includes(recordRole))) {
       return false;
     }
   }
@@ -95,11 +95,17 @@ export function matchesConversationFilter(record, { query = "", role = "", branc
       const textsToSearch = [
         record.text,
         record.content,
+        typeof record.value === "string" ? record.value : record.value?.content,
+        record.value?.text,
         record.summary,
         record.label,
         record.name,
         record.role,
         record.kind,
+        record.agent,
+        record.branchId,
+        record.revisionId,
+        record.toolName,
         record.toolCall?.name,
         typeof record.toolOutcome?.output === "string" ? record.toolOutcome.output : null,
       ].filter(Boolean).map(t => String(t).toLowerCase());

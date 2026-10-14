@@ -77,7 +77,10 @@ function makeTicks(minMs, maxMs, width) {
   const stepMs = niceInterval(spanMs / Math.max(2, Math.floor(width / 150)));
   const ticks = [];
   for (let atMs = Math.ceil(minMs / stepMs) * stepMs; atMs <= maxMs; atMs += stepMs) {
-    ticks.push({ atMs, xPx: ((atMs - minMs) / spanMs) * width });
+    const xPx = ((atMs - minMs) / spanMs) * width;
+    if (xPx > 0 && xPx < 68) continue;
+    if (xPx < width && width - xPx < 68) continue;
+    ticks.push({ atMs, xPx });
     if (ticks.length >= 40) break;
   }
   if (!ticks.length || ticks[0].atMs > minMs) ticks.unshift({ atMs: minMs, xPx: 0 });

@@ -1,7 +1,7 @@
 import { buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx } from "./local-monitor-timeline.mjs";
 import { attemptDisclosureIdentity, bindDisclosureState, filterConversationRecords, matchesConversationFilter, mergeConversationRecords, shouldAutoFollow } from "./local-monitor-conversations.mjs";
 import { isCurrentSnapshotResponse, ledgerPageWindow } from "./local-monitor-state.mjs";
-import { buildBranchComparisonModel, formatVerdictSummary, renderBranchCards, renderBranchCardsToElement } from "./local-monitor-branches.mjs";
+import { buildBranchComparisonModel, formatVerdictSummary, normalizeBranchId, renderBranchCards, renderBranchCardsToElement } from "./local-monitor-branches.mjs";
 import { createReplayController, indexTimelineSteps, reconstructStateAtStep } from "./local-monitor-replay.mjs";
 import { exportSessionJson, generateStaticHtmlBundle, triggerDownload } from "./local-monitor-export.mjs";
 
@@ -834,6 +834,7 @@ function appendRecordedConversation(parent, contextKey) {
       finally { state.busy = false; state.more.disabled = state.started && !state.cursor; state.refresh.disabled = false; }
     };
     state.load = load;
+    state.renderRecords = renderRecords;
     more.addEventListener("click", () => load());
     refresh.addEventListener("click", () => load(true));
   }
@@ -845,7 +846,137 @@ function appendRecordedConversation(parent, contextKey) {
     } else if (state.lastSnapshotSignature !== currentSignature) {
       state.lastSnapshotSignature = currentSignature;
       state.load(true);
+    } else if (typeof state.renderRecords === "function") {
+      state.renderRecords();
     }
+  }
+}
+
+function matchingTreeAndBranch(snapshot, attempt) {
+  const trees = snapshot?.run?.trees ?? [];
+  const tree = trees.find(t => (t.treeId ?? t.id) === attempt?.treeId) ?? trees[0] ?? null;
+  const branch = (tree?.branches ?? []).find(b => (b.branchId ?? b.id) === attempt?.branchId) ?? null;
+  return { tree, branch };
+}
+
+function appendRoleOutputCard(parent, snapshot, attempt, revision) {
+  const { tree, branch } = matchingTreeAndBranch(snapshot, attempt);
+  const role = String(attempt?.role ?? "").toLowerCase();
+  if (role === "planner" && (tree?.plan || snapshot?.run?.task)) {
+    const card = element("section", "role-output-card");
+    card.append(element("div", "role-output-header", "Planner Output · Shared Strategy & Branch Assignments"));
+    if (snapshot?.run?.task) {
+      const taskBox = element("div", "role-output-section");
+      taskBox.append(element("div", "role-output-label", "Benchmark / Task Prompt"));
+      taskBox.append(element("pre", "role-output-pre", String(snapshot.run.task)));
+      card.append(taskBox);
+    }
+    if (tree?.plan?.summary) {
+      const planBox = element("div", "role-output-section");
+      planBox.append(element("div", "role-output-label", "Shared Plan Summary"));
+      planBox.append(element("p", "role-output-text", String(tree.plan.summary)));
+      card.append(planBox);
+    }
+    const strategies = tree?.plan?.branchStrategies;
+    if (strategies && typeof strategies === "object" && Object.keys(strategies).length > 0) {
+      const grid = element("div", "role-strategy-grid");
+      for (const [bKey, strategyText] of Object.entries(strategies)) {
+        const item = element("div", "role-strategy-item");
+        item.append(element("span", "role-output-label", `Branch ${bKey}`));
+        item.append(element("p", "role-output-text", String(strategyText)));
+        grid.append(item);
+      }
+      card.append(grid);
+    }
+    parent.append(card);
+    return;
+  }
+
+  if (role === "worker" && (branch?.strategy || revision?.workerSummary || revision?.artifactFiles)) {
+    const card = element("section", "role-output-card");
+    card.append(element("div", "role-output-header",
+      `Worker Output · Branch ${attempt?.branchId ?? "?"} (${attempt?.revisionId ?? "Revision"})`));
+    if (branch?.strategy) {
+      const stratBox = element("div", "role-output-section");
+      stratBox.append(element("div", "role-output-label", "Assigned Branch Strategy"));
+      stratBox.append(element("p", "role-output-text", String(branch.strategy)));
+      card.append(stratBox);
+    }
+    if (revision?.workerSummary) {
+      const sumBox = element("div", "role-output-section");
+      sumBox.append(element("div", "role-output-label", "Worker Summary"));
+      sumBox.append(element("p", "role-output-text", String(revision.workerSummary)));
+      card.append(sumBox);
+    }
+    const rawFiles = revision?.artifactFiles;
+    const files = Array.isArray(rawFiles)
+      ? rawFiles
+          .filter(f => f && (f.name || f.path) && (f.name || f.path) !== "task.md")
+          .map(f => ({
+            name: String(f.name || f.path),
+            content: typeof f.content === "string" ? f.content : JSON.stringify(f, null, 2),
+            meta: f.lineCount != null ? ` (${f.lineCount} lines)` : "",
+          }))
+      : (rawFiles && typeof rawFiles === "object"
+          ? Object.entries(rawFiles)
+              .filter(([k]) => k !== "task.md")
+              .map(([k, v]) => ({
+                name: k,
+                content: typeof v === "string" ? v : (v?.content ?? JSON.stringify(v, null, 2)),
+                meta: "",
+              }))
+          : []);
+    if (files.length > 0) {
+      const filesBox = element("div", "role-output-section");
+      filesBox.append(element("div", "role-output-label", `Generated Artifacts (${files.length})`));
+      for (const file of files) {
+        const det = element("details", "branch-artifact-file");
+        det.open = true;
+        det.append(element("summary", "branch-artifact-filename", `${file.name}${file.meta}`));
+        det.append(element("pre", "role-output-pre", String(file.content)));
+        filesBox.append(det);
+      }
+      card.append(filesBox);
+    }
+    parent.append(card);
+    return;
+  }
+
+  const checkItems = Array.isArray(revision?.checks?.items)
+    ? revision.checks.items
+    : (Array.isArray(revision?.checks) ? revision.checks : []);
+  if (role === "verifier" && (revision?.verdict || revision?.verifierSummary || checkItems.length || revision?.checks?.summary)) {
+    const card = element("section", "role-output-card role-verifier");
+    card.append(element("div", "role-output-header",
+      `Verifier Evaluation · Branch ${attempt?.branchId ?? "?"} (${attempt?.revisionId ?? "Revision"})`));
+    if (revision?.verdict || revision?.score != null || revision?.acceptanceStatus) {
+      const verdictBox = element("div", "role-output-section");
+      const statusText = revision?.verdict?.status ?? revision?.acceptanceStatus ?? (revision?.passed ? "PASS" : "EVALUATED");
+      const scoreText = revision?.score != null ? ` · Score: ${revision.score}` : "";
+      const summaryCheck = revision?.checks?.summary ? ` · Checks: ${revision.checks.summary}` : "";
+      const reasonText = revision?.verdict?.reason ? String(revision.verdict.reason) : "";
+      verdictBox.append(element("div", "role-output-label", `Verdict: ${statusText}${scoreText}${summaryCheck}`));
+      if (reasonText) verdictBox.append(element("p", "role-output-text", reasonText));
+      card.append(verdictBox);
+    }
+    if (revision?.verifierSummary) {
+      const sumBox = element("div", "role-output-section");
+      sumBox.append(element("div", "role-output-label", "Verifier Summary"));
+      sumBox.append(element("p", "role-output-text", String(revision.verifierSummary)));
+      card.append(sumBox);
+    }
+    if (checkItems.length > 0) {
+      const checksBox = element("div", "branch-criteria-pills");
+      for (const chk of checkItems) {
+        const st = String(chk.status ?? (chk.passed ? "pass" : "fail")).toLowerCase();
+        const ok = st === "pass" || st === "passed" || st === "true";
+        const pill = element("span", `criterion-pill ${ok ? "is-pass" : "is-fail"}`,
+          `${ok ? "✓" : "✗"} ${chk.name || chk.id || "check"}${chk.details ? ` (${chk.details})` : ""}`);
+        checksBox.append(pill);
+      }
+      card.append(checksBox);
+    }
+    parent.append(card);
   }
 }
 
@@ -859,7 +990,7 @@ function renderConversations(snapshot) {
   const savedHistoryScrollTop = view?.conversationScrollTop ?? 0;
   const attempts = snapshot.attempts ?? [];
   const counts = new Map();
-  const entries = attempts.map(attempt => {
+  const allEntries = attempts.map(attempt => {
     const base = JSON.stringify([attempt.treeId ?? null, attempt.branchId ?? null, attempt.revisionId ?? null,
       attempt.role ?? null, attempt.scope ?? null, attempt.attempt ?? null, attempt.label ?? null, attempt.startedAt ?? null]);
     const duplicateIndex = counts.get(base) ?? 0;
@@ -873,14 +1004,38 @@ function renderConversations(snapshot) {
     recordedContextScans.set(scanKey, contextScan);
   }
   for (const context of [...(snapshot.conversationScopes ?? []), ...contextScan.contexts.values()]) {
-    if (entries.some(entry => entry.attempt.contextKey === context.contextKey)) continue;
-    entries.push({ key: `context:${context.contextKey}`, contextOnly: true, used: false,
+    if (allEntries.some(entry => entry.attempt.contextKey === context.contextKey)) continue;
+    if (!context.role && attempts.some(attempt =>
+      (attempt.treeId ?? null) === (context.treeId ?? null)
+      && (attempt.branchId ?? null) === (context.branchId ?? null)
+      && (!context.revisionId || (attempt.revisionId ?? null) === context.revisionId))) {
+      continue;
+    }
+    allEntries.push({ key: `context:${context.contextKey}`, contextOnly: true, used: false,
       attempt: { ...context, label: "Saved event history", status: "RECORDED", attempt: null } });
   }
+
+  const queryFilter = $("conversation-search")?.value?.trim() || "";
+  const roleFilter = $("filter-role")?.value || "";
+  const branchFilter = $("filter-branch")?.value || "";
+  const hasEntryFilter = Boolean(queryFilter || roleFilter || branchFilter);
+  const entries = hasEntryFilter && typeof matchesConversationFilter === "function"
+    ? allEntries.filter(entry => {
+        const rev = matchingRevision(snapshot, entry.attempt);
+        const { tree, branch } = matchingTreeAndBranch(snapshot, entry.attempt);
+        const searchable = {
+          ...entry.attempt,
+          summary: [rev?.workerSummary, rev?.verifierSummary, branch?.strategy, tree?.plan?.summary].filter(Boolean).join(" "),
+        };
+        return matchesConversationFilter(searchable, { query: queryFilter, role: roleFilter, branchId: branchFilter });
+      })
+    : allEntries;
   currentConversationEntries = entries;
 
   treePanel.replaceChildren();
-  $("conversation-count").textContent = `${entries.length} recorded contexts`;
+  $("conversation-count").textContent = hasEntryFilter
+    ? `${entries.length} / ${allEntries.length} recorded contexts`
+    : `${entries.length} recorded contexts`;
   $("conversation-tree-empty").hidden = entries.length > 0;
 
   const appendEntry = (parent, entry) => {
@@ -937,9 +1092,16 @@ function renderConversations(snapshot) {
       (attempt.treeId ?? null) === treeId && !attempt.branchId && !attempt.revisionId);
     for (const branch of tree.branches ?? []) {
       const branchId = branch.branchId ?? null;
+      const branchHasMatching = entries.some(entry =>
+        !entry.used && (entry.attempt.treeId ?? null) === treeId && (entry.attempt.branchId ?? null) === branchId);
+      if (hasEntryFilter && !branchHasMatching) continue;
       const branchGroup = appendGroupTitle(treeGroup, "branch-group", `Branch · ${branchId ?? "ID not recorded"}`, branch.status);
       for (const revision of branch.revisions ?? []) {
         const revisionId = revision.revisionId ?? null;
+        const revHasMatching = entries.some(entry =>
+          !entry.used && (entry.attempt.treeId ?? null) === treeId
+          && (entry.attempt.branchId ?? null) === branchId && (entry.attempt.revisionId ?? null) === revisionId);
+        if (hasEntryFilter && !revHasMatching) continue;
         const revisionGroup = appendGroupTitle(branchGroup, "revision-group",
           `Revision · ${revisionId ?? "ID not recorded"}`, revision.status);
         appendMatching(revisionGroup, attempt => (attempt.treeId ?? null) === treeId
@@ -1017,15 +1179,28 @@ function renderConversations(snapshot) {
       ["Revision UID", revision?.revisionUid], ["Parent revision", revision?.parentRevisionId],
       ["Parent revision UID", revision?.parentRevisionUid], ["Parent artifact SHA-256", revision?.parentArtifactSha256],
     ];
-    const lineage = element("div", "lineage-note");
-    lineage.append(element("strong", "", "Recorded lineage"));
-    for (const [label, value] of lineageItems) {
-      lineage.append(element("div", "", `${label} · ${value ?? "Not recorded"}`));
+    const presentLineage = lineageItems.filter(([, value]) => value !== null && value !== undefined && value !== "");
+    const lineage = element("details", "lineage-note lineage-details");
+    const lineageSummary = element("summary", "lineage-summary");
+    lineageSummary.append(element("strong", "", "Recorded lineage"));
+    if (presentLineage.length) {
+      const chips = element("span", "lineage-chips");
+      for (const [label, value] of presentLineage) {
+        chips.append(element("span", "detail-chip", `${label} · ${value}`));
+      }
+      lineageSummary.append(chips);
     }
+    lineage.append(lineageSummary);
+    const lineageBody = element("div", "lineage-body");
+    for (const [label, value] of lineageItems) {
+      lineageBody.append(element("div", "", `${label} · ${value ?? "Not recorded"}`));
+    }
+    lineage.append(lineageBody);
     history.append(lineage);
     if (attempt.scope) history.append(element("p", "attempt-meta", `Recorded scope · ${attempt.scope}`));
     if (!selected.contextOnly) appendAttemptContent(history, attempt, { includeRecordedBodies: false, identityKey: selected.key });
     else history.append(element("p", "no-data", "This context is retained in event records; saved attempt metadata is unavailable."));
+    appendRoleOutputCard(history, snapshot, attempt, revision);
     appendRecordedConversation(history, attempt.contextKey);
     if (revision?.workerSummary != null) appendDisclosure(history, "Saved worker summary · not a transcript", revision.workerSummary,
       { key: ["revision-summary", selected.key, "worker"] });
@@ -1575,18 +1750,19 @@ function appendTimelinePoint(track, group, lane) {
 }
 
 function renderTimelineLane(lanes, lane, spans, { collapseTurns, collapseCalls }) {
+  const effectiveHeightPx = spans.length ? lane.heightPx : 28;
   const row = element("div", "timeline-lane-row timeline-lane-" + lane.key);
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", lane.label);
-  row.style.setProperty("--lane-height", lane.heightPx + "px");
-  row.style.height = lane.heightPx + "px";
+  row.style.setProperty("--lane-height", effectiveHeightPx + "px");
+  row.style.height = effectiveHeightPx + "px";
   const label = element("div", "timeline-lane-label", lane.label);
   label.title = lane.label;
   row.append(label);
   const track = element("div", "timeline-track");
   row.append(track);
   track.style.width = currentTimelineModel.widthPx + "px";
-  track.style.height = lane.heightPx + "px";
+  track.style.height = effectiveHeightPx + "px";
   for (const tick of currentTimelineModel.ticks) {
     const gridLine = element("span", "timeline-grid-line");
     gridLine.style.left = tick.xPx + "px";
@@ -1908,6 +2084,12 @@ async function refreshSessions() {
       selectedEventKey = view.selectedEventKey;
       selectedConversationKey = view.conversationKey;
       $("timeline-search").value = view.timelineSearch ?? "";
+      if (route.get("role") && $("filter-role")) $("filter-role").value = route.get("role");
+      if (route.get("branch") && $("filter-branch")) {
+        const rawB = route.get("branch");
+        $("filter-branch").value = String((typeof normalizeBranchId === "function" ? normalizeBranchId(rawB) : null) ?? rawB);
+      }
+      if (route.get("q") && $("conversation-search")) $("conversation-search").value = route.get("q");
       $("duration-toggle").checked = Boolean(view.durationEnabled);
       $("turns-toggle").checked = Boolean(view.collapseTurns);
       $("calls-toggle").checked = Boolean(view.collapseCalls);
