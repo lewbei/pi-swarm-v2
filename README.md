@@ -26,13 +26,25 @@ PI_SWARM_CHECK="$PWD/benchmarks/humaneval-plus/tasks/HumanEval_132/check.json" \
 
 ### Live Monitor (`--monitor`)
 
-Launch the read-only local web dashboard (with **Timeline** and live-following **Conversations** views) directly from `pi_swarm.mjs` or `npm run monitor`:
+Launch the read-only local web dashboard directly from `pi_swarm.mjs` (or via `npm run monitor`):
 
 ```sh
-npm run monitor
+# Launch monitor on default port 4173:
+node pi_swarm.mjs --monitor
+
+# Specify port or point at an active/historical run:
 node pi_swarm.mjs --monitor --port 8787
 node pi_swarm.mjs --monitor --run /path/to/output --mode live-tail --port 4173
+
+# Run offline verification suite:
+node pi_swarm.mjs --verify-offline
 ```
+
+Key Monitor Features:
+- **4-Branch Comparison & Verdict Diff**: Canonical side-by-side comparison across branches 1–4, gold champion attribution ribbon (`🏆 CHAMPION`), checks summary badges, and LCS line-by-line diffs.
+- **Interactive Replay Timeline Scrubber**: Step-by-step playback (Play/Pause/Step/Jump), direct seek slider (`#replay-slider`), and dynamic workspace state reconstruction at any step.
+- **Live Conversations & Auto-Follow**: Real-time keyword search, role and branch filtering, auto-follow streaming toggle, and chat-bubble view.
+- **Standalone Offline Exports**: One-click export to self-contained static HTML (works over local `file://` with 0 external network requests) and structured session JSON.
 
 ## NVIDIA NIM HTTP limits
 

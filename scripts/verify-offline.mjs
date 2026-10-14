@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { closeSync, openSync } from "node:fs";
 import { lstat, mkdir, readFile, readlink, readdir, realpath, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -19,11 +19,25 @@ const canonical = value => Array.isArray(value) ? "[" + value.map(canonical).joi
   : value && typeof value === "object" ? "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonical(value[key])).join(",") + "}"
     : JSON.stringify(value);
 
-function parseOutputDirectory(argv) {
-  if (argv.length !== 2 || argv[0] !== "--output" || !argv[1]) {
-    throw new Error("Usage: npm run verify:offline -- --output NEW_DIRECTORY_OUTSIDE_REPOSITORY");
+export function parseOutputDirectory(argv = []) {
+  const args = Array.isArray(argv) ? argv : [];
+  if (args.length === 0) {
+    return path.join(os.tmpdir(), "pi-swarm-offline-" + Date.now() + "-" + randomBytes(4).toString("hex"));
   }
-  return path.resolve(argv[1]);
+  if (args.length === 2 && args[0] === "--output") {
+    if (!args[1] || args[1].startsWith("-")) {
+      throw new Error("Usage: node pi_swarm.mjs --verify-offline [--output NEW_DIRECTORY_OUTSIDE_REPOSITORY]");
+    }
+    return path.resolve(args[1]);
+  }
+  if (args.length === 1 && typeof args[0] === "string" && args[0].startsWith("--output=")) {
+    const dir = args[0].slice("--output=".length);
+    if (!dir) {
+      throw new Error("Usage: node pi_swarm.mjs --verify-offline [--output NEW_DIRECTORY_OUTSIDE_REPOSITORY]");
+    }
+    return path.resolve(dir);
+  }
+  throw new Error("Usage: node pi_swarm.mjs --verify-offline [--output NEW_DIRECTORY_OUTSIDE_REPOSITORY]");
 }
 
 function runSmall(command, args, { trim = true } = {}) {
@@ -165,8 +179,8 @@ function notRunSuite(suite, profile, reason) {
     rawLog: null, rawLogBytes: 0, rawLogSha256: null, tail: [] };
 }
 
-async function main() {
-  const outputDirectory = parseOutputDirectory(process.argv.slice(2));
+export async function runOfflineVerificationCli(argv = process.argv.slice(2)) {
+  const outputDirectory = parseOutputDirectory(argv);
   const relativeOutput = path.relative(repo, outputDirectory);
   if (relativeOutput === "" || (!relativeOutput.startsWith("..") && !path.isAbsolute(relativeOutput))) {
     throw new Error("Verification output must be outside the repository to keep source identity stable");
@@ -237,11 +251,19 @@ async function main() {
   process.stdout.write(`Current engineering ${currentStatus}: ${currentCounts.PASS} PASS, ${currentCounts.BLOCKED} BLOCKED, ${currentCounts.FAIL} FAIL, ${currentCounts.NOTRUN} NOTRUN\n`);
   process.stdout.write(`Historical reproduction ${historicalStatus}: ${historicalCounts.PASS} PASS, ${historicalCounts.BLOCKED} BLOCKED, ${historicalCounts.FAIL} FAIL, ${historicalCounts.NOTRUN} NOTRUN\n`);
   process.stdout.write(`Source ${initialSource.sourceIdentitySha256}; evidence ${outputDirectory}\n`);
-  if (status !== "PASS") process.exitCode = 1;
+  if (status !== "PASS") {
+    process.exitCode = 1;
+  } else {
+    process.exitCode = 0;
+  }
+  return report;
 }
 
-try { await main(); }
-catch (error) {
-  process.stderr.write((error instanceof Error ? error.message : String(error)) + "\n");
-  process.exitCode = 1;
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    await runOfflineVerificationCli();
+  } catch (error) {
+    process.stderr.write((error instanceof Error ? error.message : String(error)) + "\n");
+    process.exitCode = 1;
+  }
 }

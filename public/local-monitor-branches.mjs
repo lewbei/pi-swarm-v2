@@ -1,0 +1,752 @@
+/**
+ * local-monitor-branches.mjs
+ * 
+ * Pure ESM module for 4-Branch comparison data modeling, verdict formatting,
+ * semantic HTML card rendering, and revision diff computation.
+ * 
+ * Zero external dependencies. Compatible with modern browsers and Node.js test runner.
+ */
+
+export const CANONICAL_BRANCH_IDS = ["1", "2", "3", "4"];
+
+export const BRANCH_NAME_MAP = {
+  "1": "Branch 1",
+  "2": "Branch 2",
+  "3": "Branch 3",
+  "4": "Branch 4"
+};
+
+/**
+ * Escapes unsafe HTML characters to prevent XSS.
+ * @param {any} str 
+ * @returns {string}
+ */
+export function escapeHtml(str) {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Normalizes any branch identifier ("1", 1, "branch-1", "branch_2", "b4", "BRANCH-4", etc.) to canonical format ("1", "2", "3", "4").
+ * @param {string|number|any} id 
+ * @returns {string|null}
+ */
+export function normalizeBranchId(id) {
+  if (id === null || id === undefined) return null;
+  if (typeof id === "object") return null;
+  const s = String(id).trim();
+  if (!s) return null;
+
+  const mNum = s.match(/^(?:branch[-_\s]*|b)?([1-4])$/i);
+  if (mNum) return mNum[1];
+
+  const mLetter = s.match(/^(?:branch[-_\s]*|b)?([a-d])$/i);
+  if (mLetter) {
+    const code = mLetter[1].toLowerCase().charCodeAt(0) - 96;
+    return String(code);
+  }
+
+  return null;
+}
+
+/**
+ * Formats a verdict into decision badges, blocker lists, and evidence snippets.
+ * @param {string|object|null} verdict 
+ * @returns {object}
+ */
+export function formatVerdictSummary(verdict) {
+  if (verdict === null || verdict === undefined) {
+    return {
+      status: "unknown",
+      summary: "Undecided",
+      label: "Undecided",
+      badgeClass: "status-badge status-unknown",
+      blocker: null,
+      blockers: [],
+      blockerCount: 0,
+      evidenceSnippet: "",
+      rawEvidence: "",
+      protocolFailure: false,
+      raw: null
+    };
+  }
+
+  if (typeof verdict === "string") {
+    const s = verdict.trim();
+    const upper = s.toUpperCase();
+    let status = "unknown";
+    if (["PASS", "PASSED", "ACCEPT", "ACCEPTED", "SUCCEEDED", "VERIFIED"].includes(upper) || upper.startsWith("PASS")) {
+      status = "pass";
+    } else if (["FAIL", "FAILED", "REJECT", "REJECTED"].includes(upper) || upper.startsWith("FAIL") || upper.includes("ERROR")) {
+      status = "fail";
+    } else if (upper.includes("BLOCKED")) {
+      status = "blocked";
+    }
+    const badgeClass = `status-badge status-${status}`;
+    return {
+      status,
+      summary: s || "Undecided",
+      label: s || "Undecided",
+      badgeClass,
+      blocker: status === "fail" || status === "blocked" ? s : null,
+      blockers: status === "fail" || status === "blocked" ? [s] : [],
+      blockerCount: status === "fail" || status === "blocked" ? 1 : 0,
+      evidenceSnippet: "",
+      rawEvidence: "",
+      protocolFailure: false,
+      raw: verdict
+    };
+  }
+
+  const rawStatus = String(verdict.status || verdict.decision || "").trim().toUpperCase();
+  let status = "unknown";
+  if (rawStatus === "BLOCKED" || verdict.blocked) {
+    status = "blocked";
+  } else if (verdict.passed === true || ["PASS", "PASSED", "ACCEPT", "ACCEPTED", "SUCCEEDED", "VERIFIED"].includes(rawStatus)) {
+    status = "pass";
+  } else if (verdict.passed === false || ["FAIL", "FAILED", "REJECT", "REJECTED"].includes(rawStatus) || verdict.blocker) {
+    status = "fail";
+  } else if (rawStatus) {
+    status = rawStatus.toLowerCase();
+  }
+
+  const blockers = Array.isArray(verdict.blockers)
+    ? verdict.blockers.map(b => (typeof b === "string" ? b : JSON.stringify(b)))
+    : (verdict.blocker ? [String(verdict.blocker)] : []);
+  const blocker = verdict.blocker || (blockers.length > 0 ? blockers[0] : null);
+
+  const parts = [];
+  if (status === "pass") {
+    parts.push("PASS");
+    if (verdict.score != null) parts.push(`Score: ${verdict.score}`);
+    if (verdict.testsPassed != null) parts.push(`${verdict.testsPassed} passed`);
+    if (verdict.testsFailed != null && verdict.testsFailed > 0) parts.push(`${verdict.testsFailed} failed`);
+    if (verdict.reason) parts.push(verdict.reason);
+  } else if (status === "fail") {
+    parts.push("FAIL");
+    if (blocker) parts.push(blocker);
+    if (verdict.reason && verdict.reason !== blocker) parts.push(verdict.reason);
+    if (verdict.testsFailed != null) parts.push(`${verdict.testsFailed} failed`);
+  } else if (status === "blocked") {
+    parts.push("BLOCKED");
+    if (blocker) parts.push(blocker);
+  } else {
+    parts.push(rawStatus || "Undecided");
+    if (verdict.reason) parts.push(verdict.reason);
+  }
+
+  const summary = parts.join(" - ") || "Undecided";
+  const evidence = typeof verdict.evidence === "string" ? verdict.evidence : (verdict.evidence ? JSON.stringify(verdict.evidence) : "");
+  const evidenceSnippet = evidence.length > 200 ? evidence.slice(0, 197) + "..." : evidence;
+
+  return {
+    status,
+    summary,
+    label: status.toUpperCase(),
+    badgeClass: `status-badge status-${status}`,
+    blocker,
+    blockers,
+    blockerCount: blockers.length,
+    evidenceSnippet,
+    rawEvidence: evidence,
+    protocolFailure: Boolean(verdict.protocolFailure),
+    raw: verdict
+  };
+}
+
+/**
+ * Extracts champion branch ID and rationale from arbitrary snapshot formats.
+ * @param {object} snapshot 
+ * @returns {{ branch: string|null, championBranchId: string|null, isChampion: boolean, confidence: number|null, reason: string|null, rationale: string|null, selectionRationale: string|null }}
+ */
+export function extractChampionInfo(snapshot) {
+  let rawBranch = null;
+  let confidence = null;
+  let reason = null;
+
+  if (snapshot?.champion) {
+    if (typeof snapshot.champion === "string") {
+      rawBranch = snapshot.champion;
+    } else {
+      rawBranch = snapshot.champion.branch ?? snapshot.champion.winner ?? snapshot.champion.branchId ?? snapshot.champion.id ?? null;
+      confidence = snapshot.champion.confidence ?? null;
+      reason = snapshot.champion.reason ?? snapshot.champion.rationale ?? null;
+    }
+  } else if (snapshot?.projectedChampion) {
+    rawBranch = snapshot.projectedChampion.winner ?? snapshot.projectedChampion.branch ?? snapshot.projectedChampion.branchId ?? null;
+    confidence = snapshot.projectedChampion.confidence ?? null;
+    reason = snapshot.projectedChampion.reason ?? snapshot.projectedChampion.notes ?? null;
+  } else if (snapshot?.championBranchId) {
+    rawBranch = snapshot.championBranchId;
+  } else if (snapshot?.run?.champion) {
+    if (typeof snapshot.run.champion === "string") {
+      rawBranch = snapshot.run.champion;
+    } else {
+      rawBranch = snapshot.run.champion.branch ?? snapshot.run.champion.winner ?? snapshot.run.champion.branchId ?? snapshot.run.champion.id ?? null;
+      confidence = snapshot.run.champion.confidence ?? null;
+      reason = snapshot.run.champion.reason ?? snapshot.run.champion.rationale ?? null;
+    }
+  } else if (Array.isArray(snapshot?.checks)) {
+    const winnerCheck = snapshot.checks.find(c => c.winner);
+    if (winnerCheck) {
+      rawBranch = winnerCheck.branch ?? winnerCheck.branchId ?? null;
+      reason = winnerCheck.reason ?? null;
+    }
+  }
+
+  if (!rawBranch) {
+    const trees = snapshot?.trees || snapshot?.run?.trees;
+    if (Array.isArray(trees)) {
+      for (const tree of trees) {
+        if (tree?.champion) {
+          rawBranch = typeof tree.champion === "string" ? tree.champion : (tree.champion.branch ?? tree.champion.winner ?? tree.champion.branchId ?? tree.champion.id);
+          reason = reason || tree.champion.reason || tree.champion.rationale || null;
+          confidence = confidence ?? tree.champion.confidence ?? null;
+          break;
+        }
+      }
+    }
+  }
+
+  const normalized = normalizeBranchId(rawBranch);
+  const isChampion = Boolean(normalized !== null);
+
+  return {
+    branch: normalized,
+    championBranchId: normalized,
+    isChampion,
+    confidence,
+    reason,
+    rationale: reason,
+    selectionRationale: reason
+  };
+}
+
+/**
+ * Extracts branch objects from various snapshot formats.
+ * @param {object} snapshot 
+ * @returns {Array}
+ */
+export function extractBranchesFromSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return [];
+  const srcBranches = snapshot.branches ?? snapshot.run?.branches;
+  if (Array.isArray(srcBranches)) {
+    if (srcBranches.length > 0 && Array.isArray(srcBranches[0]?.branches)) {
+      return srcBranches.flatMap(tree => tree.branches || []);
+    }
+    return srcBranches;
+  }
+  if (srcBranches && typeof srcBranches === "object") {
+    return Object.entries(srcBranches).map(([key, val]) => ({
+      branchId: key,
+      ...(typeof val === "object" && val !== null ? val : { status: val })
+    }));
+  }
+  const trees = snapshot.trees ?? snapshot.run?.trees;
+  if (Array.isArray(trees)) {
+    return trees.flatMap(t => t.branches || []);
+  }
+  return [];
+}
+
+/**
+ * Builds normalized 4-branch comparison model from snapshot.
+ * Guarantees exactly 4 canonical branches in fixed order [1, 2, 3, 4].
+ * @param {object} snapshot 
+ * @returns {object}
+ */
+export function buildBranchComparisonModel(snapshot) {
+  const champInfo = extractChampionInfo(snapshot);
+  const rawBranches = extractBranchesFromSnapshot(snapshot);
+
+  const matchedByCanonicalId = new Map();
+  for (const raw of rawBranches) {
+    const rawId = raw.id ?? raw.branchId ?? raw.name;
+    const canId = normalizeBranchId(rawId);
+    if (canId) {
+      if (!matchedByCanonicalId.has(canId) || (raw.revisions?.length || 0) > (matchedByCanonicalId.get(canId).revisions?.length || 0)) {
+        matchedByCanonicalId.set(canId, raw);
+      }
+    }
+  }
+
+  const branches = CANONICAL_BRANCH_IDS.map(canId => {
+    const raw = matchedByCanonicalId.get(canId) || null;
+    const name = BRANCH_NAME_MAP[canId] || `Branch ${canId}`;
+    const isChampion = Boolean(champInfo.isChampion && canId === champInfo.branch);
+    const championReason = isChampion ? (raw?.championReason || champInfo.reason || champInfo.selectionRationale || "") : "";
+
+    if (!raw) {
+      return {
+        id: canId,
+        branchId: canId,
+        rawBranchId: null,
+        name,
+        displayName: name,
+        status: "missing",
+        isPlaceholder: true,
+        isChampion: false,
+        championReason: "",
+        latestRevision: null,
+        latestRevisionUid: null,
+        revisionCount: 0,
+        revisions: [],
+        verdict: null,
+        verdictSummary: formatVerdictSummary(null),
+        blockers: [],
+        checks: { summary: "Undecided", status: "unknown", passed: 0, failed: 0, total: 0, items: [] },
+        checksSummary: "Undecided",
+        durations: {},
+        durationMs: 0,
+        durationText: "--",
+        diff: null,
+        diffStat: "No diff",
+        files: [],
+        metrics: { durationMs: 0, durationText: "--", checks: { passed: 0, failed: 0, total: 0 } },
+        raw: null
+      };
+    }
+
+    const revisions = Array.isArray(raw.revisions) ? raw.revisions : [];
+    const latestRev = revisions.length > 0 ? revisions[revisions.length - 1] : (raw.latestRevision || null);
+
+    const status = raw.status || latestRev?.status || "pending";
+
+    let rawVerdict = raw.verdict || latestRev?.verdict || null;
+    if (!rawVerdict && raw.checks?.blocker) {
+      rawVerdict = { blocker: raw.checks.blocker, status: raw.checks.status || status, passed: false };
+    }
+    const verdictSummary = formatVerdictSummary(rawVerdict || status);
+    const verdict = rawVerdict || verdictSummary;
+
+    let passedChecks = 0, failedChecks = 0, totalChecks = 0;
+    const checkItems = Array.isArray(latestRev?.checks?.items) ? latestRev.checks.items : (Array.isArray(raw.checks?.items) ? raw.checks.items : []);
+    if (checkItems.length > 0) {
+      totalChecks = checkItems.length;
+      for (const item of checkItems) {
+        const itemStatus = String(item.status || "").toLowerCase();
+        if (itemStatus === "pass" || itemStatus === "passed" || itemStatus === "true") passedChecks++;
+        else if (itemStatus === "fail" || itemStatus === "failed" || itemStatus === "false") failedChecks++;
+      }
+    } else if (raw.checks && typeof raw.checks === "object") {
+      passedChecks = raw.checks.testsPassed ?? 0;
+      failedChecks = raw.checks.testsFailed ?? 0;
+      totalChecks = passedChecks + failedChecks;
+    }
+
+    const durationMs = raw.durationMs || raw.durations?.totalMs || raw.elapsedMs || latestRev?.elapsedMs || 0;
+    const durationText = durationMs > 0 ? (durationMs >= 60000 ? `${(durationMs / 60000).toFixed(1)}m` : `${(durationMs / 1000).toFixed(1)}s`) : "--";
+
+    const diff = raw.diff || latestRev?.diff || null;
+    const modifiedFilesCount = latestRev?.modifiedFilesCount ?? raw.modifiedFilesCount ?? (diff ? 1 : 0);
+    const diffStat = diff?.summary || latestRev?.diffSummary || (diff ? `+${diff.additions || 0} -${diff.deletions || 0}` : (modifiedFilesCount > 0 ? `${modifiedFilesCount} files modified` : "No diff"));
+
+    return {
+      id: canId,
+      branchId: canId,
+      rawBranchId: raw.id || raw.branchId || null,
+      name,
+      displayName: name,
+      status,
+      isPlaceholder: Boolean(raw.isPlaceholder),
+      isChampion,
+      championReason,
+      latestRevision: latestRev?.revisionId || latestRev?.id || null,
+      latestRevisionUid: latestRev?.revisionUid || null,
+      revisionCount: revisions.length,
+      revisions,
+      verdict,
+      verdictSummary,
+      blockers: verdictSummary.blockers,
+      checks: {
+        passed: passedChecks,
+        failed: failedChecks,
+        total: totalChecks,
+        status: verdictSummary.status,
+        summary: verdictSummary.summary,
+        items: checkItems,
+        ...(raw.checks && typeof raw.checks === "object" ? raw.checks : {})
+      },
+      checksSummary: totalChecks > 0 ? `${passedChecks}/${totalChecks} passed` : verdictSummary.summary,
+      durations: raw.durations || { totalMs: durationMs },
+      durationMs,
+      durationText,
+      modifiedFilesCount,
+      diff,
+      diffStat,
+      files: latestRev?.files || raw.files || [],
+      metrics: {
+        durationMs,
+        durationText,
+        checks: { passed: passedChecks, failed: failedChecks, total: totalChecks }
+      },
+      raw
+    };
+  });
+
+  const branchMap = Object.fromEntries(branches.map(b => [b.branchId, b]));
+
+  let activeCount = 0, passedCount = 0, failedCount = 0, blockedCount = 0, pendingCount = 0, totalRevisions = 0;
+  for (const b of branches) {
+    totalRevisions += b.revisionCount;
+    if (b.verdictSummary.status === "pass") passedCount++;
+    else if (b.verdictSummary.status === "fail") failedCount++;
+    else if (b.verdictSummary.status === "blocked") blockedCount++;
+    else if (b.verdictSummary.status === "pending") pendingCount++;
+
+    if (b.status === "running" || b.status === "active") activeCount++;
+  }
+
+  return {
+    branches,
+    branchMap,
+    champion: champInfo,
+    championBranchId: champInfo.branch,
+    selectionRationale: champInfo.reason,
+    stats: {
+      activeCount,
+      passedCount,
+      failedCount,
+      blockedCount,
+      pendingCount,
+      totalRevisions
+    }
+  };
+}
+
+/**
+ * Pure LCS (Longest Common Subsequence) diff between two strings.
+ * Zero external dependencies.
+ * @param {string} oldText 
+ * @param {string} newText 
+ * @param {string} filename 
+ * @returns {{ hasDiff: boolean, filename: string, additions: number, deletions: number, totalChanges: number, lines: Array, stats: object }}
+ */
+export function computeFileDiff(oldText = "", newText = "", filename = "") {
+  const oldLines = (oldText || "").split(/\r?\n/);
+  const newLines = (newText || "").split(/\r?\n/);
+  const n = oldLines.length;
+  const m = newLines.length;
+
+  const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < m; j++) {
+      if (oldLines[i] === newLines[j]) {
+        dp[i + 1][j + 1] = dp[i][j] + 1;
+      } else {
+        dp[i + 1][j + 1] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+  }
+
+  const lines = [];
+  let i = n, j = m;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && oldLines[i - 1] === newLines[j - 1]) {
+      lines.unshift({ type: "same", content: oldLines[i - 1], oldLine: i, newLine: j });
+      i--;
+      j--;
+    } else if (j > 0 && (i === 0 || dp[i][j - 1] >= dp[i - 1][j])) {
+      lines.unshift({ type: "add", content: newLines[j - 1], oldLine: null, newLine: j });
+      j--;
+    } else if (i > 0 && (j === 0 || dp[i][j - 1] < dp[i - 1][j])) {
+      lines.unshift({ type: "del", content: oldLines[i - 1], oldLine: i, newLine: null });
+      i--;
+    }
+  }
+
+  let additions = 0, deletions = 0;
+  for (const line of lines) {
+    if (line.type === "add") additions++;
+    else if (line.type === "del") deletions++;
+  }
+
+  const hasDiff = additions > 0 || deletions > 0;
+  const totalChanges = additions + deletions;
+
+  return {
+    hasDiff,
+    filename: filename || "unknown",
+    additions,
+    deletions,
+    totalChanges,
+    lines,
+    stats: { additions, deletions, total: totalChanges }
+  };
+}
+
+/**
+ * Parses unified git diff text into structured file and hunk objects.
+ * @param {string} diffText 
+ * @returns {Array<object>}
+ */
+export function parseGitDiff(diffText = "") {
+  if (!diffText || typeof diffText !== "string") {
+    const empty = [];
+    empty.hasDiff = false;
+    empty.additions = 0;
+    empty.deletions = 0;
+    return empty;
+  }
+  const files = [];
+  const lines = diffText.split(/\r?\n/);
+  let currentFile = null;
+  let currentHunk = null;
+
+  for (const line of lines) {
+    if (line.startsWith("diff --git ")) {
+      const match = line.match(/^diff --git a\/(.+) b\/(.+)$/);
+      currentFile = {
+        oldPath: match ? match[1] : null,
+        newPath: match ? match[2] : null,
+        path: match ? match[2] : "unknown",
+        hunks: [],
+        additions: 0,
+        deletions: 0
+      };
+      files.push(currentFile);
+      currentHunk = null;
+      continue;
+    }
+
+    if (!currentFile && (line.startsWith("--- ") || line.startsWith("+++ "))) {
+      currentFile = { oldPath: null, newPath: null, path: line.slice(4), hunks: [], additions: 0, deletions: 0 };
+      files.push(currentFile);
+    }
+
+    if (line.startsWith("@@ ")) {
+      if (!currentFile) {
+        currentFile = { path: "unknown", hunks: [], additions: 0, deletions: 0 };
+        files.push(currentFile);
+      }
+      currentHunk = { header: line, lines: [] };
+      currentFile.hunks.push(currentHunk);
+      continue;
+    }
+
+    if (currentHunk) {
+      if (line.startsWith("+") && !line.startsWith("+++")) {
+        currentHunk.lines.push({ type: "add", content: line.slice(1) });
+        currentFile.additions++;
+      } else if (line.startsWith("-") && !line.startsWith("---")) {
+        currentHunk.lines.push({ type: "del", content: line.slice(1) });
+        currentFile.deletions++;
+      } else if (line.startsWith(" ") || line === "") {
+        currentHunk.lines.push({ type: "same", content: line.startsWith(" ") ? line.slice(1) : line });
+      }
+    }
+  }
+
+  let totalAdd = 0;
+  let totalDel = 0;
+  for (const f of files) {
+    totalAdd += f.additions || 0;
+    totalDel += f.deletions || 0;
+  }
+
+  files.hasDiff = totalAdd > 0 || totalDel > 0;
+  files.additions = totalAdd;
+  files.deletions = totalDel;
+
+  return files;
+}
+
+/**
+ * Formats a diff statistics summary badge string.
+ * @param {object|Array|string|null} diff 
+ * @returns {string}
+ */
+export function formatDiffSummary(diff) {
+  if (!diff) return "No diff";
+  if (typeof diff === "string") return diff.trim();
+  const adds = diff.additions ?? diff.stats?.additions ?? 0;
+  const dels = diff.deletions ?? diff.stats?.deletions ?? 0;
+  if (diff.filename || diff.hasDiff !== undefined) {
+    return `+${adds} -${dels} (1 modified)`;
+  }
+  if (Array.isArray(diff)) {
+    let totalAdds = 0;
+    let totalDels = 0;
+    for (const f of diff) {
+      totalAdds += f.additions || 0;
+      totalDels += f.deletions || 0;
+    }
+    const fileCount = diff.length;
+    return `+${totalAdds} -${totalDels} (${fileCount} modified)`;
+  }
+  return `+${adds} -${dels}`;
+}
+
+/**
+ * Renders diff lines or parsed git diff hunks to a semantic HTML string.
+ * @param {object|Array} diff 
+ * @returns {string}
+ */
+export function renderDiffHtml(diff) {
+  if (!diff) return `<div class="diff-empty"><p>No diff available.</p></div>`;
+
+  if (Array.isArray(diff.lines)) {
+    const statsHtml = `<div class="diff-stats"><span class="diff-stat-add">+${diff.stats?.additions || diff.additions || 0}</span> <span class="diff-stat-del">-${diff.stats?.deletions || diff.deletions || 0}</span></div>`;
+    const rows = diff.lines.map(line => {
+      const cls = line.type === "add" ? "diff-line diff-line-add diff-line--add" : line.type === "del" ? "diff-line diff-line-del diff-line--del" : "diff-line diff-line--same";
+      const oldNo = line.oldLine != null ? line.oldLine : "";
+      const newNo = line.newLine != null ? line.newLine : "";
+      const sign = line.type === "add" ? "+" : line.type === "del" ? "-" : " ";
+      return `<tr class="${cls}"><td class="diff-lineno">${oldNo}</td><td class="diff-lineno">${newNo}</td><td class="diff-marker">${sign}</td><td class="diff-content">${escapeHtml(line.content)}</td></tr>`;
+    }).join("");
+    return `<div class="diff-viewer">${statsHtml}<table class="diff-table"><tbody>${rows}</tbody></table></div>`;
+  }
+
+  if (Array.isArray(diff)) {
+    if (diff.length === 0) return `<div class="diff-empty"><p>No file changes.</p></div>`;
+    const filesHtml = diff.map(file => {
+      const hunksHtml = (file.hunks || []).map(hunk => {
+        const lines = (hunk.lines || []).map(l => {
+          const cls = l.type === "add" ? "diff-line diff-line-add diff-line--add" : l.type === "del" ? "diff-line diff-line-del diff-line--del" : "diff-line diff-line--same";
+          const sign = l.type === "add" ? "+" : l.type === "del" ? "-" : " ";
+          return `<div class="${cls}"><span class="diff-marker">${sign}</span><span class="diff-content">${escapeHtml(l.content)}</span></div>`;
+        }).join("");
+        return `<div class="diff-hunk"><div class="diff-hunk-header">${escapeHtml(hunk.header)}</div>${lines}</div>`;
+      }).join("");
+
+      return `
+<div class="diff-file" data-file="${escapeHtml(file.path || file.newPath || "file")}">
+  <div class="diff-file-header">
+    <span class="diff-file-name">${escapeHtml(file.path || file.newPath || "unknown")}</span>
+    <span class="diff-stats"><span class="diff-stat-add">+${file.additions || 0}</span> <span class="diff-stat-del">-${file.deletions || 0}</span></span>
+  </div>
+  <div class="diff-file-body">${hunksHtml}</div>
+</div>`.trim();
+    }).join("\n");
+
+    return `<div class="diff-viewer diff-viewer--files">${filesHtml}</div>`;
+  }
+
+  return `<div class="diff-empty"><p>Unsupported diff format.</p></div>`;
+}
+
+/**
+ * Pure helper rendering 4 side-by-side branch comparison cards as semantic HTML string.
+ * @param {Array<object>|object} branchesOrModel 
+ * @param {string|null} championBranchId 
+ * @returns {string}
+ */
+export function renderBranchCards(branchesOrModel, championBranchId = null) {
+  let branches = [];
+  let champId = championBranchId;
+
+  if (Array.isArray(branchesOrModel)) {
+    branches = branchesOrModel;
+  } else if (branchesOrModel && typeof branchesOrModel === "object") {
+    if (Array.isArray(branchesOrModel.branches)) {
+      branches = branchesOrModel.branches;
+    }
+    if (!champId) {
+      champId = branchesOrModel.champion?.branch || branchesOrModel.championBranchId || null;
+    }
+  }
+
+  if (!branches || branches.length === 0) {
+    return `<div class="branches-empty"><p>No branches available to display.</p></div>`;
+  }
+
+  const cardsHtml = branches.map(b => {
+    const isChamp = Boolean(b.isChampion || (champId && (b.branchId === champId || b.id === champId)));
+    const cardClass = isChamp ? "branch-card branch-card-champion" : "branch-card";
+    const champRibbon = isChamp ? `<div class="champion-ribbon">⭐ Champion</div>` : "";
+
+    const verdictSummary = b.verdictSummary || formatVerdictSummary(b.verdict || b.status);
+    const badgeStatus = verdictSummary.status || "unknown";
+    const statusBadge = `<span class="status-badge status-${badgeStatus}">${escapeHtml(b.status || verdictSummary.label)}</span>`;
+
+    const nameText = escapeHtml(b.displayName || b.name || `Branch ${b.branchId || b.id}`);
+    const idText = escapeHtml(b.branchId || b.id);
+    const checksSummary = escapeHtml(b.checks?.summary || b.checksSummary || "Undecided");
+    const durationText = escapeHtml(b.durationText || (b.durations?.totalMs ? `${(b.durations.totalMs / 1000).toFixed(1)}s` : "--"));
+    const diffStat = escapeHtml(b.diff?.summary || b.diffStat || "");
+
+    let revisionChipsHtml = "";
+    if (Array.isArray(b.revisions) && b.revisions.length > 0) {
+      const chips = b.revisions.map((rev, idx) => {
+        const revId = rev.revision ?? rev.revisionId ?? rev.id ?? `r${idx + 1}`;
+        return `<span class="rev-chip">${escapeHtml(revId)}</span>`;
+      }).join('<span class="rev-arrow">→</span>');
+      revisionChipsHtml = `<div class="rev-stepper">${chips}</div>`;
+    }
+
+    const blockers = b.blockers || verdictSummary.blockers || [];
+    const blockersHtml = blockers.length > 0
+      ? `<div class="branch-blockers"><strong>Blockers:</strong> <ul>${blockers.map(bl => `<li>${escapeHtml(bl)}</li>`).join("")}</ul></div>`
+      : "";
+
+    return `
+<article class="${cardClass}" data-branch-id="${idText}" ${isChamp ? 'data-champion="true"' : ""}>
+  ${champRibbon}
+  <header class="branch-card-header">
+    <div class="branch-card-title-group">
+      <h3 class="branch-card-title">${nameText}</h3>
+      <span class="branch-card-id">${idText}</span>
+    </div>
+    <div class="branch-card-badges">
+      ${statusBadge}
+    </div>
+  </header>
+  <div class="branch-card-body">
+    <div class="branch-metrics-strip">
+      <div class="branch-metric-cell">
+        <span class="branch-metric-key">Checks</span>
+        <span class="branch-metric-data">${checksSummary}</span>
+      </div>
+      <div class="branch-metric-cell">
+        <span class="branch-metric-key">Duration</span>
+        <span class="branch-metric-data">${durationText}</span>
+      </div>
+      <div class="branch-metric-cell">
+        <span class="branch-metric-key">Revisions</span>
+        <span class="branch-metric-data">${b.revisions?.length ?? b.revisionCount ?? 0}</span>
+      </div>
+    </div>
+    ${revisionChipsHtml}
+    ${diffStat ? `<div class="branch-diff-stat"><span>Diff:</span> <span>${diffStat}</span></div>` : ""}
+    ${blockersHtml}
+    ${b.championReason ? `<div class="champion-reason"><em>${escapeHtml(b.championReason)}</em></div>` : ""}
+  </div>
+</article>`.trim();
+  }).join("\n");
+
+  return `<div class="branch-comparison-grid branches-grid" role="region" aria-label="4-Branch Comparison">\n${cardsHtml}\n</div>`;
+}
+
+/**
+ * Browser / test runner DOM mounting helper.
+ * Safely mounts branch comparison cards into a container element.
+ * @param {HTMLElement|object|string} target 
+ * @param {any} data 
+ * @param {string|null} championBranchId 
+ * @returns {boolean}
+ */
+export function renderBranchCardsToElement(target, data, championBranchId = null) {
+  if (!target) return false;
+  let container = target;
+  if (typeof target === "string") {
+    if (typeof document !== "undefined") {
+      container = document.querySelector(target);
+    } else {
+      return false;
+    }
+  }
+  if (!container || typeof container !== "object") return false;
+
+  let model = data;
+  if (data && typeof data === "object" && !Array.isArray(data) && !Array.isArray(data.branches)) {
+    model = buildBranchComparisonModel(data);
+  }
+  const html = renderBranchCards(model, championBranchId);
+  container.innerHTML = html;
+  return true;
+}

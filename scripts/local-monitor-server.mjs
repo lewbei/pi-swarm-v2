@@ -692,32 +692,126 @@ function latestTimestamp(records) {
 }
 
 function projectBranches(run) {
-  return (Array.isArray(run?.trees) ? run.trees : []).map(tree => ({
+  const championBranchId = run?.champion?.branchId ?? run?.championBranchId ?? null;
+  const championRevisionId = run?.champion?.revisionId ?? run?.championRevisionId ?? null;
+  const championRevisionUid = run?.champion?.revisionUid ?? null;
+
+  const rawTrees = Array.isArray(run?.trees) && run.trees.length > 0
+    ? run.trees
+    : (Array.isArray(run?.branches) && run.branches.length > 0
+        ? [{ id: "T1", status: run?.status ?? "unknown", startedAt: run?.startedAt, finishedAt: run?.finishedAt, branches: run.branches }]
+        : []);
+
+  return rawTrees.map(tree => ({
     treeId: sanitizeForDisplay(tree.id ?? null),
     status: sanitizeForDisplay(tree.status ?? "unknown"),
     startedAt: timestampOf({ startedAt: tree.startedAt }),
     finishedAt: timestampOf({ startedAt: tree.finishedAt }),
     plannerAttempts: Array.isArray(tree.plannerAttempts) ? tree.plannerAttempts.length : null,
-    branches: (Array.isArray(tree.branches) ? tree.branches : []).map(branch => ({
-      branchId: sanitizeForDisplay(branch.id ?? null),
-      status: sanitizeForDisplay(branch.status ?? "unknown"),
-      revisionCount: Array.isArray(branch.revisions) ? branch.revisions.length : null,
-      revisions: (Array.isArray(branch.revisions) ? branch.revisions : []).map(revision => ({
-        revisionId: sanitizeForDisplay(revision.id ?? null),
-        revisionUid: sanitizeForDisplay(revision.uid ?? null),
-        parentRevisionId: sanitizeForDisplay(revision.parentRevisionId ?? null),
-        parentRevisionUid: sanitizeForDisplay(revision.parentRevisionUid ?? null),
-        parentArtifactSha256: sanitizeForDisplay(revision.parentArtifactSha256 ?? null),
-        status: sanitizeForDisplay(revision.status ?? "unknown"),
-        workerStatus: sanitizeForDisplay(revision.workerStatus ?? "unknown"),
-        verifierStatus: sanitizeForDisplay(revision.verifierStatus ?? "unknown"),
-        acceptanceStatus: sanitizeForDisplay(revision.acceptanceStatus ?? "unknown"),
-        artifactSha256: sanitizeForDisplay(revision.artifactSha256 ?? null),
-        workerSummary: safeProjection(revision.workerSummary ?? null),
-        verifierSummary: safeProjection(revision.verifier ?? null),
-        checkStatus: sanitizeForDisplay(revision.checks?.status ?? revision.checks?.outcome ?? null),
-      })),
-    })),
+    branches: (Array.isArray(tree.branches) ? tree.branches : []).map(branch => {
+      const branchId = sanitizeForDisplay(branch.id ?? branch.branchId ?? null);
+      const isChampionBranch = Boolean(championBranchId && branchId === championBranchId);
+      return {
+        branchId,
+        status: sanitizeForDisplay(branch.status ?? "unknown"),
+        isChampion: isChampionBranch,
+        revisionCount: Array.isArray(branch.revisions) ? branch.revisions.length : null,
+        revisions: (Array.isArray(branch.revisions) ? branch.revisions : []).map(revision => {
+          const revisionId = sanitizeForDisplay(revision.id ?? revision.revisionId ?? null);
+          const revisionUid = sanitizeForDisplay(revision.uid ?? revision.revisionUid ?? null);
+          const isChampionRevision = Boolean(
+            isChampionBranch && (
+              (!championRevisionId && !championRevisionUid) ||
+              (championRevisionId && revisionId === championRevisionId) ||
+              (championRevisionUid && revisionUid === championRevisionUid)
+            )
+          );
+          const startedAt = timestampOf({ startedAt: revision.startedAt });
+          const finishedAt = timestampOf({ startedAt: revision.finishedAt });
+          const elapsedMs = Number.isSafeInteger(revision.elapsedMs)
+            ? revision.elapsedMs
+            : (Number.isSafeInteger(revision.durationMs)
+                ? revision.durationMs
+                : (startedAt && finishedAt ? Math.max(0, new Date(finishedAt).getTime() - new Date(startedAt).getTime()) : null));
+
+          const rawChecks = revision.checks;
+          const checkItems = Array.isArray(rawChecks?.items)
+            ? rawChecks.items.map(item => ({
+                id: sanitizeForDisplay(item.id ?? item.checkId ?? null),
+                name: sanitizeForDisplay(item.name ?? item.title ?? item.id ?? ""),
+                status: sanitizeForDisplay(item.status ?? item.result ?? "unknown"),
+              }))
+            : (Array.isArray(rawChecks?.criteria)
+                ? rawChecks.criteria.map(c => ({
+                    id: sanitizeForDisplay(c.id ?? null),
+                    name: sanitizeForDisplay(c.name ?? c.description ?? c.id ?? ""),
+                    status: sanitizeForDisplay(c.status ?? "unknown"),
+                  }))
+                : []);
+
+          const rawVerdict = revision.verdict ?? revision.verifierRecord;
+          const verdict = {
+            decision: sanitizeForDisplay(rawVerdict?.decision ?? (revision.verifierStatus === "NOT_RUN" ? "NOT_RUN" : (revision.verifierStatus || "UNKNOWN"))),
+            blockers: Array.isArray(rawVerdict?.blockers) ? rawVerdict.blockers.map(b => sanitizeForDisplay(String(b))) : [],
+            evidence: sanitizeForDisplay(typeof rawVerdict?.evidence === "string" ? rawVerdict.evidence : (Array.isArray(rawVerdict?.evidence) ? rawVerdict.evidence.join("\n") : (revision.verifierSummary || ""))),
+            protocolFailure: Boolean(rawVerdict?.protocolFailure),
+          };
+
+          const modifiedFilesCount = Number.isSafeInteger(revision.diff?.filesChanged)
+            ? revision.diff.filesChanged
+            : (Array.isArray(revision.modifiedFiles)
+                ? revision.modifiedFiles.length
+                : (Array.isArray(revision.diff?.files)
+                    ? revision.diff.files.length
+                    : (revision.diff?.changed ? 1 : 0)));
+
+          const fileCount = Number.isSafeInteger(revision.reviewArtifactSnapshot?.fileCount)
+            ? revision.reviewArtifactSnapshot.fileCount
+            : (Number.isSafeInteger(revision.fileCount) ? revision.fileCount : null);
+
+          return {
+            revisionId,
+            revisionUid,
+            parentRevisionId: sanitizeForDisplay(revision.parentRevisionId ?? null),
+            parentRevisionUid: sanitizeForDisplay(revision.parentRevisionUid ?? null),
+            parentArtifactSha256: sanitizeForDisplay(revision.parentArtifactSha256 ?? null),
+            status: sanitizeForDisplay(revision.status ?? "unknown"),
+            workerStatus: sanitizeForDisplay(revision.workerStatus ?? "unknown"),
+            verifierStatus: sanitizeForDisplay(revision.verifierStatus ?? "unknown"),
+            acceptanceStatus: sanitizeForDisplay(revision.acceptanceStatus ?? "unknown"),
+            artifactSha256: sanitizeForDisplay(revision.artifactSha256 ?? null),
+            workerSummary: safeProjection(revision.workerSummary ?? null),
+            verifierSummary: safeProjection(revision.verifier ?? null),
+            checkStatus: sanitizeForDisplay(revision.checks?.status ?? revision.checks?.outcome ?? null),
+            isChampion: isChampionRevision,
+            startedAt,
+            finishedAt,
+            elapsedMs,
+            durationMs: elapsedMs,
+            verdict,
+            checks: {
+              status: sanitizeForDisplay(rawChecks?.status ?? rawChecks?.outcome ?? revision.checkStatus ?? "unknown"),
+              items: checkItems,
+            },
+            diff: {
+              changed: Boolean(revision.diff?.changed),
+              reviewable: Boolean(revision.diff?.reviewable),
+              text: sanitizeForDisplay(revision.diff?.text ?? null),
+              filesChanged: Number.isSafeInteger(revision.diff?.filesChanged) ? revision.diff.filesChanged : null,
+            },
+            modifiedFilesCount,
+            fileCount,
+            statusPills: {
+              status: sanitizeForDisplay(revision.status ?? "unknown"),
+              worker: sanitizeForDisplay(revision.workerStatus ?? "unknown"),
+              verifier: sanitizeForDisplay(revision.verifierStatus ?? "unknown"),
+              checks: sanitizeForDisplay(rawChecks?.status ?? rawChecks?.outcome ?? null),
+              verdict: sanitizeForDisplay(rawVerdict?.decision ?? null),
+            },
+          };
+        }),
+      };
+    }),
   }));
 }
 
@@ -1007,25 +1101,40 @@ function configForSession(config, session) {
   };
 }
 
-function sendJson(response, status, body) {
+function sendJson(response, status, body, method = response.req?.method ?? "GET") {
   const payload = JSON.stringify(body);
   response.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(payload),
     "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
     "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" });
-  response.end(payload);
+  if (method === "HEAD") response.end();
+  else response.end(payload);
 }
 
-async function sendStatic(response, filename, contentType) {
+async function sendStatic(response, filename, contentType, method = response.req?.method ?? "GET") {
   try {
     const body = await readFile(path.join(PUBLIC, filename));
     response.writeHead(200, { "content-type": contentType, "content-length": body.length,
       "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer",
       "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" });
-    response.end(body);
+    if (method === "HEAD") response.end();
+    else response.end(body);
   } catch {
-    sendJson(response, 500, { error: "The local dashboard asset is unavailable." });
+    sendJson(response, 500, { error: "The local dashboard asset is unavailable." }, method);
   }
 }
+
+const STATIC_FILES = new Map([
+  ["/", { file: "local-monitor.html", type: "text/html; charset=utf-8" }],
+  ["/index.html", { file: "local-monitor.html", type: "text/html; charset=utf-8" }],
+  ["/local-monitor.css", { file: "local-monitor.css", type: "text/css; charset=utf-8" }],
+  ["/local-monitor.js", { file: "local-monitor.js", type: "text/javascript; charset=utf-8" }],
+  ["/local-monitor-timeline.mjs", { file: "local-monitor-timeline.mjs", type: "text/javascript; charset=utf-8" }],
+  ["/local-monitor-conversations.mjs", { file: "local-monitor-conversations.mjs", type: "text/javascript; charset=utf-8" }],
+  ["/local-monitor-state.mjs", { file: "local-monitor-state.mjs", type: "text/javascript; charset=utf-8" }],
+  ["/local-monitor-branches.mjs", { file: "local-monitor-branches.mjs", type: "text/javascript; charset=utf-8" }],
+  ["/local-monitor-replay.mjs", { file: "local-monitor-replay.mjs", type: "text/javascript; charset=utf-8" }],
+  ["/local-monitor-export.mjs", { file: "local-monitor-export.mjs", type: "text/javascript; charset=utf-8" }],
+]);
 
 export function createLocalMonitorServer(rawConfig) {
   const config = {
@@ -1047,20 +1156,18 @@ export function createLocalMonitorServer(rawConfig) {
       && parsedHost.pathname === "/" && !parsedHost.search && !parsedHost.hash
       && loopbackHosts.has(parsedHost.hostname.toLowerCase()) && hostPort === port;
     if (!new Set(["127.0.0.1", "::ffff:127.0.0.1", "::1"]).has(request.socket.remoteAddress) || !hostIsLoopback) {
-      sendJson(response, 403, { error: "Loopback access only." });
+      sendJson(response, 403, { error: "Loopback access only." }, request.method);
       return;
     }
     const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
-    if (request.method !== "GET") {
+    if (request.method !== "GET" && request.method !== "HEAD") {
       sendJson(response, 405, { error: "Read-only endpoint." });
       return;
     }
-    if (pathname === "/" || pathname === "/index.html") return sendStatic(response, "local-monitor.html", "text/html; charset=utf-8");
-    if (pathname === "/local-monitor.css") return sendStatic(response, "local-monitor.css", "text/css; charset=utf-8");
-    if (pathname === "/local-monitor.js") return sendStatic(response, "local-monitor.js", "text/javascript; charset=utf-8");
-    if (pathname === "/local-monitor-timeline.mjs") return sendStatic(response, "local-monitor-timeline.mjs", "text/javascript; charset=utf-8");
-    if (pathname === "/local-monitor-conversations.mjs") return sendStatic(response, "local-monitor-conversations.mjs", "text/javascript; charset=utf-8");
-    if (pathname === "/local-monitor-state.mjs") return sendStatic(response, "local-monitor-state.mjs", "text/javascript; charset=utf-8");
+    const staticAsset = STATIC_FILES.get(pathname);
+    if (staticAsset) {
+      return sendStatic(response, staticAsset.file, staticAsset.type, request.method);
+    }
     if (pathname === "/api/conversation" || pathname === "/api/conversation-detail" || pathname === "/api/conversation-scopes") {
       try {
         const query = new URL(request.url ?? "/", "http://127.0.0.1").searchParams;

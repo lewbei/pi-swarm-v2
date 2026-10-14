@@ -1,6 +1,9 @@
 import { buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx } from "./local-monitor-timeline.mjs";
-import { attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords } from "./local-monitor-conversations.mjs";
+import { attemptDisclosureIdentity, bindDisclosureState, filterConversationRecords, matchesConversationFilter, mergeConversationRecords, shouldAutoFollow } from "./local-monitor-conversations.mjs";
 import { isCurrentSnapshotResponse, ledgerPageWindow } from "./local-monitor-state.mjs";
+import { buildBranchComparisonModel, formatVerdictSummary, renderBranchCards, renderBranchCardsToElement } from "./local-monitor-branches.mjs";
+import { createReplayController, indexTimelineSteps, reconstructStateAtStep } from "./local-monitor-replay.mjs";
+import { exportSessionJson, generateStaticHtmlBundle, triggerDownload } from "./local-monitor-export.mjs";
 
 const $ = (id) => document.getElementById(id);
 const LEDGER_PAGE_SIZE = 200;
@@ -10,7 +13,8 @@ let currentVisibleEvents = [];
 let currentRenderedPointGroups = [];
 let currentInspectorScrollKey = null;
 let currentSessionKey = null;
-let currentView = new URL(location.href).searchParams.get("view") === "conversations" ? "conversations" : "timeline";
+const initialViewParam = new URL(location.href).searchParams.get("view");
+let currentView = initialViewParam === "conversations" ? "conversations" : initialViewParam === "branches" ? "branches" : "timeline";
 let selectedConversationKey = new URL(location.href).searchParams.get("conversation");
 let timelineZoom = 1;
 let timelineFit = false;
@@ -22,6 +26,18 @@ let sessionRequestId = 0;
 let snapshotRequestId = 0;
 const sessionViews = new Map();
 let toastTimer = null;
+let replaySteps = [];
+let replayController = null;
+let currentReplayState = null;
+
+function displayToast(msg) {
+  const toast = $("toast");
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 1800);
+}
 
 function safeText(value, fallback = "Unknown") {
   if (value === null || value === undefined || value === "") return fallback;
@@ -70,6 +86,7 @@ function sessionView(sessionKey = currentSessionKey) {
   if (!sessionViews.has(sessionKey)) sessionViews.set(sessionKey, {
     view: currentView, selectedEventKey: null, timelineScrollTop: 0, timelineScrollLeft: 0, timelineInitialized: false,
     conversationKey: null, conversationScrollTop: 0, conversationTreeScrollTop: 0,
+    branchesScrollTop: 0,
     followLive: !new URL(location.href).searchParams.get("conversation"),
     disclosures: new Map(),
     ledgerPageStart: 0, ledgerScrollTop: 0, ledgerInitialized: false,
@@ -101,6 +118,10 @@ function saveSessionView() {
     view.durationEnabled = $("duration-toggle").checked;
     view.collapseTurns = $("turns-toggle").checked;
     view.collapseCalls = $("calls-toggle").checked;
+  }
+  else if (currentView === "branches") {
+    const scrollRegion = $("view-branches")?.querySelector(".branches-scroll") ?? $("view-branches");
+    if (scrollRegion) view.branchesScrollTop = scrollRegion.scrollTop;
   }
   else {
     view.conversationScrollTop = $("conversation-history").scrollTop;
@@ -176,6 +197,8 @@ function renderLoadingSnapshot() {
   $("conversation-tree-empty").hidden = true;
   $("conversation-history").replaceChildren(element("p", "empty-state", "Loading selected session…"));
   $("conversation-position").textContent = "Loading";
+  if ($("branches-summary")) $("branches-summary").textContent = "Loading branches…";
+  $("branches-container")?.replaceChildren(element("p", "empty-state", "Loading branch comparison…"));
 }
 
 function updateJumpButton() {
@@ -680,9 +703,13 @@ function appendRecordedConversation(parent, contextKey) {
       return `/api/${name}?${query}`;
     };
     const renderRecords = () => {
+      const query = $("conversation-search")?.value?.trim() || "";
+      const roleFilter = $("filter-role")?.value || "";
+      const branchFilter = $("filter-branch")?.value || "";
       const merged = mergeConversationRecords(state.records);
+      const filtered = filterConversationRecords(merged, { query, role: roleFilter, branchId: branchFilter });
       state.list.replaceChildren();
-      for (const record of merged) {
+      for (const record of filtered) {
         let saved = state.nodes.get(record.id);
         if (!saved) {
           const node = element("details", "detail-section recorded-record");
@@ -1684,6 +1711,70 @@ function renderFooter(snapshot) {
   $("refreshed-at").textContent = `Snapshot read ${formatTime(snapshot.loadedAt)}`;
 }
 
+function renderBranchesView(snapshot) {
+  const container = $("branches-container");
+  if (!container) return;
+  if (typeof renderBranchCardsToElement === "function") {
+    renderBranchCardsToElement(container, snapshot);
+  } else if (typeof buildBranchComparisonModel === "function" && typeof renderBranchCards === "function") {
+    const model = buildBranchComparisonModel(snapshot);
+    container.innerHTML = renderBranchCards(model);
+  }
+  const summaryEl = $("branches-summary");
+  if (summaryEl && snapshot) {
+    const champ = snapshot.champion || snapshot.projectedChampion || null;
+    if (champ && (champ.branch || champ.winner)) {
+      summaryEl.textContent = `Champion: Branch ${champ.branch || champ.winner}`;
+    } else {
+      summaryEl.textContent = "4 branches compared";
+    }
+  }
+}
+
+function setupReplayController(snapshot) {
+  if (replayController) {
+    replayController.destroy();
+  }
+  replaySteps = indexTimelineSteps(snapshot);
+  const scrubber = $("replay-scrubber");
+  const stepLabel = $("replay-step-label");
+  if (scrubber) {
+    scrubber.max = Math.max(0, replaySteps.length - 1);
+    scrubber.value = scrubber.max;
+  }
+  if (stepLabel) {
+    stepLabel.textContent = replaySteps.length ? `Live (${replaySteps.length}/${replaySteps.length})` : "Live";
+  }
+  $("replay-live-btn")?.classList.add("is-live");
+  replayController = createReplayController({
+    steps: replaySteps,
+    onStepChange: (state) => {
+      currentReplayState = state;
+      const sc = $("replay-scrubber");
+      if (sc) sc.value = state.currentStep;
+      const lbl = $("replay-step-label");
+      if (lbl) {
+        lbl.textContent = state.isAtLiveTail
+          ? `Live (${state.totalSteps}/${state.totalSteps})`
+          : `Step ${state.currentStep + 1}/${state.totalSteps}`;
+      }
+      const liveBtn = $("replay-live-btn");
+      if (liveBtn) {
+        if (state.isAtLiveTail) liveBtn.classList.add("is-live");
+        else liveBtn.classList.remove("is-live");
+      }
+      const playBtn = $("replay-play-pause");
+      if (playBtn) {
+        playBtn.textContent = replayController?.isPlaying() ? "⏸ Pause" : "▶ Play";
+      }
+      if (state.currentStepRecord?.rawEvent) {
+        selectTimelineEvent(state.currentStepRecord.rawEvent, { scrollLedger: true });
+      }
+    },
+    playbackSpeedMs: 700,
+  });
+}
+
 function render(snapshot) {
   currentSnapshot = snapshot;
   renderTop(snapshot);
@@ -1691,20 +1782,31 @@ function render(snapshot) {
   renderRoles(snapshot);
   renderTrees(snapshot);
   renderAttempts(snapshot);
+  renderBranchesView(snapshot);
   renderConversations(snapshot);
   renderTimeline(snapshot);
+  setupReplayController(snapshot);
   updateViewVisibility();
   renderFooter(snapshot);
 }
 
 function updateViewVisibility() {
   const timelineSelected = currentView === "timeline";
-  $("timeline-tab").setAttribute("aria-selected", String(timelineSelected));
-  $("timeline-tab").tabIndex = timelineSelected ? 0 : -1;
-  $("conversations-tab").setAttribute("aria-selected", String(!timelineSelected));
-  $("conversations-tab").tabIndex = timelineSelected ? -1 : 0;
-  $("timeline-view").hidden = !timelineSelected;
-  $("conversations-view").hidden = timelineSelected;
+  const branchesSelected = currentView === "branches";
+  const conversationsSelected = currentView === "conversations";
+
+  $("timeline-tab")?.setAttribute("aria-selected", String(timelineSelected));
+  if ($("timeline-tab")) $("timeline-tab").tabIndex = timelineSelected ? 0 : -1;
+
+  $("tab-branches")?.setAttribute("aria-selected", String(branchesSelected));
+  if ($("tab-branches")) $("tab-branches").tabIndex = branchesSelected ? 0 : -1;
+
+  $("conversations-tab")?.setAttribute("aria-selected", String(conversationsSelected));
+  if ($("conversations-tab")) $("conversations-tab").tabIndex = conversationsSelected ? 0 : -1;
+
+  if ($("timeline-view")) $("timeline-view").hidden = !timelineSelected;
+  if ($("view-branches")) $("view-branches").hidden = !branchesSelected;
+  if ($("conversations-view")) $("conversations-view").hidden = !conversationsSelected;
 }
 
 function syncRoute({ push = false } = {}) {
@@ -1724,14 +1826,17 @@ function syncRoute({ push = false } = {}) {
 }
 
 function activateView(nextView, { push = true } = {}) {
-  if (!new Set(["timeline", "conversations"]).has(nextView) || nextView === currentView) return;
+  if (!new Set(["timeline", "branches", "conversations"]).has(nextView) || nextView === currentView) return;
   saveSessionView();
   currentView = nextView;
   const view = sessionView();
   if (view) view.view = nextView;
   updateViewVisibility();
   syncRoute({ push });
-  if (currentSnapshot) renderConversations(currentSnapshot);
+  if (currentSnapshot) {
+    if (currentView === "branches") renderBranchesView(currentSnapshot);
+    else if (currentView === "conversations") renderConversations(currentSnapshot);
+  }
 }
 
 async function refreshSessions() {
@@ -1748,7 +1853,8 @@ async function refreshSessions() {
       currentSessionKey = sessionIndex.sessions.some(session => session.sessionKey === requested)
         ? requested : sessionIndex.activeSessionKey;
       const view = sessionView(currentSessionKey);
-      view.view = route.get("view") === "conversations" ? "conversations" : "timeline";
+      const viewParam = route.get("view");
+      view.view = viewParam === "conversations" ? "conversations" : viewParam === "branches" ? "branches" : "timeline";
       view.selectedEventKey = route.get("event") ?? null;
       view.conversationKey = route.get("conversation") ?? null;
       currentView = view.view;
@@ -1790,6 +1896,8 @@ function showLoadError(message) {
     $("conversation-tree-empty").hidden = true;
     $("conversation-history").replaceChildren(element("p", "empty-state", message));
     $("conversation-position").textContent = "Unavailable";
+    if ($("branches-summary")) $("branches-summary").textContent = "Unavailable";
+    $("branches-container")?.replaceChildren(element("p", "empty-state", message));
   }
 }
 
@@ -1854,8 +1962,9 @@ async function initialize() {
   setInterval(() => void refreshSnapshot(currentSessionKey), 2500);
 }
 
-$('timeline-tab').addEventListener("click", () => activateView("timeline"));
-$('conversations-tab').addEventListener("click", () => activateView("conversations"));
+$('timeline-tab')?.addEventListener("click", () => activateView("timeline"));
+$('tab-branches')?.addEventListener("click", () => activateView("branches"));
+$('conversations-tab')?.addEventListener("click", () => activateView("conversations"));
 $("refresh").addEventListener("click", () => void refreshAll(true));
 $("timeline-search").addEventListener("input", () => {
   const view = sessionView();
@@ -1939,22 +2048,30 @@ $("timeline").addEventListener("scroll", () => {
   rememberTimelineScroll(view, $("timeline"));
   updateJumpButton();
 });
-$("timeline-tab").addEventListener("keydown", event => {
-  if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
-    event.preventDefault();
-    const nextView = event.key === "Home" || event.key === "ArrowLeft" ? "timeline" : "conversations";
-    activateView(nextView);
-    $(nextView === "timeline" ? "timeline-tab" : "conversations-tab").focus();
-  }
-});
-$("conversations-tab").addEventListener("keydown", event => {
-  if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
-    event.preventDefault();
-    const nextView = event.key === "Home" || event.key === "ArrowLeft" ? "timeline" : "conversations";
-    activateView(nextView);
-    $(nextView === "timeline" ? "timeline-tab" : "conversations-tab").focus();
-  }
-});
+
+const WORKSPACE_TABS = [
+  { tabId: "timeline-tab", view: "timeline" },
+  { tabId: "tab-branches", view: "branches" },
+  { tabId: "conversations-tab", view: "conversations" },
+];
+
+for (let i = 0; i < WORKSPACE_TABS.length; i++) {
+  const { tabId } = WORKSPACE_TABS[i];
+  $(tabId)?.addEventListener("keydown", event => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      let nextIndex = i;
+      if (event.key === "Home") nextIndex = 0;
+      else if (event.key === "End") nextIndex = WORKSPACE_TABS.length - 1;
+      else if (event.key === "ArrowRight") nextIndex = (i + 1) % WORKSPACE_TABS.length;
+      else if (event.key === "ArrowLeft") nextIndex = (i - 1 + WORKSPACE_TABS.length) % WORKSPACE_TABS.length;
+      const target = WORKSPACE_TABS[nextIndex];
+      activateView(target.view);
+      $(target.tabId)?.focus();
+    }
+  });
+}
+
 $("conversation-history").addEventListener("scroll", () => {
   const view = sessionView();
   if (view) view.conversationScrollTop = $("conversation-history").scrollTop;
@@ -1972,7 +2089,8 @@ window.addEventListener("popstate", () => {
   const changedSession = nextSessionKey !== currentSessionKey;
   currentSessionKey = nextSessionKey;
   const view = sessionView(nextSessionKey);
-  currentView = route.get("view") === "conversations" ? "conversations" : "timeline";
+  const popView = route.get("view");
+  currentView = popView === "conversations" ? "conversations" : popView === "branches" ? "branches" : "timeline";
   selectedEventKey = route.get("event") ?? null;
   selectedConversationKey = route.get("conversation") ?? null;
   if (view) {
@@ -1988,4 +2106,72 @@ window.addEventListener("popstate", () => {
     void refreshSnapshot(currentSessionKey);
   } else if (currentSnapshot) render(currentSnapshot);
 });
+
+// --- Replay Controls Binding ---
+$("replay-play-pause")?.addEventListener("click", () => {
+  if (!replayController && currentSnapshot) setupReplayController(currentSnapshot);
+  if (!replayController) return;
+  if (replayController.isPlaying()) {
+    replayController.pause();
+    if ($("replay-play-pause")) $("replay-play-pause").textContent = "▶ Play";
+  } else {
+    replayController.play();
+    if ($("replay-play-pause")) $("replay-play-pause").textContent = "⏸ Pause";
+  }
+});
+$("replay-step-back")?.addEventListener("click", () => {
+  if (!replayController && currentSnapshot) setupReplayController(currentSnapshot);
+  replayController?.stepBackward();
+  if ($("replay-play-pause")) $("replay-play-pause").textContent = "▶ Play";
+});
+$("replay-step-forward")?.addEventListener("click", () => {
+  if (!replayController && currentSnapshot) setupReplayController(currentSnapshot);
+  replayController?.stepForward();
+  if ($("replay-play-pause")) $("replay-play-pause").textContent = "▶ Play";
+});
+$("replay-scrubber")?.addEventListener("input", (e) => {
+  if (!replayController && currentSnapshot) setupReplayController(currentSnapshot);
+  replayController?.goToStep(Number(e.target.value));
+  if ($("replay-play-pause")) $("replay-play-pause").textContent = "▶ Play";
+});
+$("replay-live-btn")?.addEventListener("click", () => {
+  if (!replayController && currentSnapshot) setupReplayController(currentSnapshot);
+  replayController?.jumpToLive();
+  if ($("replay-play-pause")) $("replay-play-pause").textContent = "▶ Play";
+});
+
+// --- Conversation Filters Binding ---
+$("conversation-search")?.addEventListener("input", () => {
+  if (currentSnapshot) renderConversations(currentSnapshot);
+});
+$("filter-role")?.addEventListener("change", () => {
+  if (currentSnapshot) renderConversations(currentSnapshot);
+});
+$("filter-branch")?.addEventListener("change", () => {
+  if (currentSnapshot) renderConversations(currentSnapshot);
+});
+
+// --- Standalone & JSON Export Binding ---
+$("btn-export-html")?.addEventListener("click", () => {
+  if (!currentSnapshot) {
+    displayToast("No active snapshot to export.");
+    return;
+  }
+  const html = generateStaticHtmlBundle(currentSnapshot);
+  const runId = currentSnapshot?.run?.id ?? currentSnapshot?.sessionId ?? "snapshot";
+  triggerDownload(`pi-swarm-${runId}-export.html`, html, "text/html; charset=utf-8");
+  displayToast("Standalone HTML export downloaded.");
+});
+
+$("btn-export-json")?.addEventListener("click", () => {
+  if (!currentSnapshot) {
+    displayToast("No active snapshot to export.");
+    return;
+  }
+  const json = exportSessionJson(currentSnapshot);
+  const runId = currentSnapshot?.run?.id ?? currentSnapshot?.sessionId ?? "snapshot";
+  triggerDownload(`pi-swarm-${runId}-snapshot.json`, json, "application/json; charset=utf-8");
+  displayToast("Session JSON snapshot downloaded.");
+});
+
 void initialize();

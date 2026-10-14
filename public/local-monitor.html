@@ -18,6 +18,8 @@
         </div>
         <div class="topbar-actions">
           <span class="privacy-pill"><span class="lock-dot"></span> Read only · 127.0.0.1</span>
+          <button id="btn-export-html" class="quiet-button" type="button" aria-label="Export standalone HTML">Export HTML</button>
+          <button id="btn-export-json" class="quiet-button" type="button" aria-label="Export session JSON">Export JSON</button>
           <button id="refresh" class="quiet-button" type="button" aria-label="Refresh sessions and snapshot">Refresh</button>
         </div>
       </header>
@@ -82,8 +84,9 @@
 
           <section class="workspace-panel" aria-label="Run inspection views">
             <div class="workspace-tabs" role="tablist" aria-label="Run inspection view">
-              <button id="timeline-tab" class="workspace-tab" type="button" role="tab" aria-selected="true" aria-controls="timeline-view">Timeline</button>
-              <button id="conversations-tab" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="conversations-view">Conversations</button>
+              <button id="timeline-tab" class="workspace-tab nav-tab" data-tab="timeline" type="button" role="tab" aria-selected="true" aria-controls="timeline-view">Timeline</button>
+              <button id="tab-branches" class="workspace-tab nav-tab" data-tab="branches" type="button" role="tab" aria-selected="false" aria-controls="view-branches">4-Branch Comparison</button>
+              <button id="conversations-tab" class="workspace-tab nav-tab" data-tab="conversations" type="button" role="tab" aria-selected="false" aria-controls="conversations-view">Conversations</button>
             </div>
             <section id="timeline-view" class="inspection-view timeline-layout" role="tabpanel" aria-labelledby="timeline-tab">
               <section class="panel timeline-panel" aria-labelledby="timeline-title">
@@ -102,6 +105,18 @@
                     <span id="zoom-level" class="zoom-level" aria-live="polite">100%</span>
                     <button id="zoom-in" class="quiet-button zoom-button" type="button" aria-label="Zoom timeline in">+</button>
                   </div>
+                </div>
+                <div class="replay-toolbar" id="replay-toolbar" aria-label="Replay scrubber controls">
+                  <div class="replay-buttons">
+                    <button id="replay-step-back" class="quiet-button replay-btn" type="button" title="Step backward" aria-label="Step backward">⏮</button>
+                    <button id="replay-play-pause" class="quiet-button replay-btn" type="button" title="Play or pause replay" aria-label="Play or pause replay">▶ Play</button>
+                    <button id="replay-step-forward" class="quiet-button replay-btn" type="button" title="Step forward" aria-label="Step forward">⏭</button>
+                  </div>
+                  <div class="replay-scrubber-track">
+                    <input id="replay-scrubber" class="replay-slider" type="range" min="0" max="0" value="0" aria-label="Timeline step scrubber">
+                    <span id="replay-step-label" class="replay-step-label">Live</span>
+                  </div>
+                  <button id="replay-live-btn" class="quiet-button replay-live-btn" type="button" aria-label="Jump to live tail">Live</button>
                 </div>
                 <div id="message-notice" class="message-notice" role="status" hidden></div>
                 <div id="timeline" class="timeline-scroll" role="region" tabindex="0" aria-label="Scrollable horizontal event timeline">
@@ -143,6 +158,22 @@
               </div>
             </section>
 
+            <section id="view-branches" class="tab-panel inspection-view branches-layout" role="tabpanel" aria-labelledby="tab-branches" hidden>
+              <section class="panel branches-panel" aria-labelledby="branches-title">
+                <div class="panel-heading branches-heading">
+                  <div><p class="eyebrow">4-BRANCH VERIFICATION</p><h3 id="branches-title">Branch comparison</h3></div>
+                  <div class="branches-controls" aria-label="Branch comparison controls">
+                    <span id="branches-summary" class="count-pill">Loading branches…</span>
+                  </div>
+                </div>
+                <div class="branches-scroll" role="region" tabindex="0" aria-label="Side-by-side branch comparison">
+                  <div class="branches-grid" id="branches-container">
+                    <p class="empty-state">Loading branch comparison…</p>
+                  </div>
+                </div>
+              </section>
+            </section>
+
             <section id="conversations-view" class="inspection-view conversation-layout" role="tabpanel" aria-labelledby="conversations-tab" hidden>
               <section class="panel conversation-tree-panel" aria-labelledby="conversation-tree-title">
                 <div class="panel-heading">
@@ -160,6 +191,22 @@
                     <label class="timeline-toggle live-follow-toggle" title="Automatically follow the latest active agent and auto-scroll new messages"><input id="follow-live-toggle" type="checkbox" checked>Follow live</label>
                     <span id="conversation-position" class="count-pill">No selection</span>
                   </div>
+                </div>
+                <div class="conversation-filter-bar" id="conversation-filter-bar" aria-label="Conversation filters">
+                  <input id="conversation-search" class="conversation-search" type="search" placeholder="Search conversations…" autocomplete="off">
+                  <select id="filter-role" class="filter-select" aria-label="Filter by role">
+                    <option value="">All Roles</option>
+                    <option value="planner">Planner</option>
+                    <option value="worker">Worker</option>
+                    <option value="verifier">Verifier</option>
+                  </select>
+                  <select id="filter-branch" class="filter-select" aria-label="Filter by branch">
+                    <option value="">All Branches</option>
+                    <option value="1">Branch 1 (A)</option>
+                    <option value="2">Branch 2 (B)</option>
+                    <option value="3">Branch 3 (C)</option>
+                    <option value="4">Branch 4 (D)</option>
+                  </select>
                 </div>
                 <div id="conversation-history" class="conversation-history">
                   <p class="empty-state">Select a branch and agent attempt to inspect its saved conversation.</p>

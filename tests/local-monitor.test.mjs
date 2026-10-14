@@ -8,8 +8,41 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx, timelineLane } from "../public/local-monitor-timeline.mjs";
-import { attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords } from "../public/local-monitor-conversations.mjs";
+import {
+  attemptDisclosureIdentity,
+  bindDisclosureState,
+  filterConversationRecords,
+  matchesConversationFilter,
+  mergeConversationRecords,
+  shouldAutoFollow,
+} from "../public/local-monitor-conversations.mjs";
+import {
+  createReplayController,
+  indexTimelineSteps,
+  reconstructStateAtStep,
+} from "../public/local-monitor-replay.mjs";
+import {
+  exportSessionJson,
+  generateStaticHtmlBundle,
+  triggerDownload,
+} from "../public/local-monitor-export.mjs";
 import { isCurrentSnapshotResponse, ledgerPageWindow } from "../public/local-monitor-state.mjs";
+import {
+  CANONICAL_BRANCH_IDS,
+  BRANCH_NAME_MAP,
+  escapeHtml,
+  normalizeBranchId,
+  formatVerdictSummary,
+  extractChampionInfo,
+  extractBranchesFromSnapshot,
+  buildBranchComparisonModel,
+  computeFileDiff,
+  parseGitDiff,
+  formatDiffSummary,
+  renderDiffHtml,
+  renderBranchCards,
+  renderBranchCardsToElement,
+} from "../public/local-monitor-branches.mjs";
 import {
   buildSnapshot,
   createLocalMonitorServer,
@@ -1427,6 +1460,10 @@ test("conversations view renders expanded chat bubbles and auto-refreshes when l
   const context = {
     URL, URLSearchParams, location, isCurrentSnapshotResponse, ledgerPageWindow,
     attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords,
+    filterConversationRecords, matchesConversationFilter, shouldAutoFollow,
+    createReplayController, indexTimelineSteps, reconstructStateAtStep,
+    exportSessionJson, generateStaticHtmlBundle, triggerDownload,
+    buildBranchComparisonModel, formatVerdictSummary, renderBranchCards, renderBranchCardsToElement,
     history: {
       replaceState(_state, _title, url) { browserUrl = new URL(url, browserUrl); },
       pushState(_state, _title, url) { browserUrl = new URL(url, browserUrl); },
@@ -1535,4 +1572,734 @@ test("parseArgs and resolveMonitorConfig support omitted --run, positional run p
   assert.match(invalidMonitor.stderr, /Usage: node pi_swarm\.mjs --monitor/);
 });
 
+test("unified CLI entry point supports --help, -h, missing args, and --verify-offline", async () => {
+  const swarmPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../pi_swarm.mjs");
 
+  // node pi_swarm.mjs --help exits 0 and documents --monitor, --verify-offline, --scoreboard, and swarm execution
+  const helpResult = spawnSync(process.execPath, [swarmPath, "--help"], { encoding: "utf8" });
+  assert.equal(helpResult.status, 0, "node pi_swarm.mjs --help must exit with 0");
+  assert.equal(helpResult.stderr, "", "node pi_swarm.mjs --help should have empty stderr");
+  assert.match(helpResult.stdout, /Usage: node pi_swarm\.mjs WORKSPACE OUTPUT_DIR "task"/);
+  assert.match(helpResult.stdout, /node pi_swarm\.mjs --scoreboard/);
+  assert.match(helpResult.stdout, /node pi_swarm\.mjs --monitor/);
+  assert.match(helpResult.stdout, /node pi_swarm\.mjs --verify-offline/);
+  assert.match(helpResult.stdout, /node pi_swarm\.mjs --replay/);
+  assert.match(helpResult.stdout, /node pi_swarm\.mjs --compare/);
+
+  // node pi_swarm.mjs (no arguments) exits 2
+  const noArgsResult = spawnSync(process.execPath, [swarmPath], { encoding: "utf8" });
+  assert.equal(noArgsResult.status, 2, "node pi_swarm.mjs without arguments must exit with 2");
+  assert.match(noArgsResult.stdout, /Usage: node pi_swarm\.mjs WORKSPACE OUTPUT_DIR "task"/);
+
+  // node pi_swarm.mjs -h exits 0
+  const shortHelpResult = spawnSync(process.execPath, [swarmPath, "-h"], { encoding: "utf8" });
+  assert.equal(shortHelpResult.status, 0, "node pi_swarm.mjs -h must exit with 0");
+  assert.match(shortHelpResult.stdout, /Usage: node pi_swarm\.mjs WORKSPACE OUTPUT_DIR "task"/);
+
+  // Dynamic import of scripts/verify-offline.mjs exports runOfflineVerificationCli as a function
+  const verifyModule = await import("../scripts/verify-offline.mjs");
+  assert.equal(typeof verifyModule.runOfflineVerificationCli, "function");
+
+  // scripts/verify-offline.mjs argument parsing generates an isolated directory in os.tmpdir() when --output is omitted
+  const autoDir = verifyModule.parseOutputDirectory([]);
+  assert.equal(typeof autoDir, "string");
+  assert.equal(path.dirname(autoDir), os.tmpdir());
+  assert.match(path.basename(autoDir), /^pi-swarm-offline-\d+-[0-9a-f]{8}$/);
+  const rel = path.relative(path.resolve(path.dirname(swarmPath)), autoDir);
+  assert.equal(rel.startsWith("..") || path.isAbsolute(rel), true, "auto-generated directory must be outside repository");
+
+  // Explicit --output and --output=dir are preserved
+  const testDir = path.join(os.tmpdir(), "explicit-dir");
+  assert.equal(verifyModule.parseOutputDirectory(["--output", testDir]), path.resolve(testDir));
+  assert.equal(verifyModule.parseOutputDirectory([`--output=${testDir}`]), path.resolve(testDir));
+
+  // Rejecting invalid --output flag (e.g. without path) exits 1 with usage instructions
+  const invalidOutput = spawnSync(process.execPath, [swarmPath, "--verify-offline", "--output"], { encoding: "utf8" });
+  assert.equal(invalidOutput.status, 1, "missing --output path must exit with 1");
+  assert.match(invalidOutput.stderr, /Usage: node pi_swarm\.mjs --verify-offline/);
+
+  const invalidFlag = spawnSync(process.execPath, [swarmPath, "--verify-offline", "--invalid-flag"], { encoding: "utf8" });
+  assert.equal(invalidFlag.status, 1, "invalid flag must exit with 1");
+  assert.match(invalidFlag.stderr, /Usage: node pi_swarm\.mjs --verify-offline/);
+
+  // package.json scripts point to node pi_swarm.mjs --verify-offline
+  const pkg = JSON.parse(await readFile(path.resolve(path.dirname(swarmPath), "package.json"), "utf8"));
+  assert.equal(pkg.scripts["verify:offline"], "node pi_swarm.mjs --verify-offline");
+  assert.equal(pkg.scripts["test:offline"], "node pi_swarm.mjs --verify-offline");
+});
+
+test("local-monitor-branches: normalizeBranchId normalizes canonical branch IDs and handles variations", () => {
+  assert.deepEqual(CANONICAL_BRANCH_IDS, ["1", "2", "3", "4"]);
+  assert.equal(BRANCH_NAME_MAP["1"], "Branch 1");
+  assert.equal(BRANCH_NAME_MAP["4"], "Branch 4");
+
+  // Valid branch variations
+  assert.equal(normalizeBranchId("1"), "1");
+  assert.equal(normalizeBranchId(1), "1");
+  assert.equal(normalizeBranchId("branch-1"), "1");
+  assert.equal(normalizeBranchId("branch_2"), "2");
+  assert.equal(normalizeBranchId("Branch 3"), "3");
+  assert.equal(normalizeBranchId("b4"), "4");
+  assert.equal(normalizeBranchId("BRANCH-4"), "4");
+
+  // Invalid or out-of-range
+  assert.equal(normalizeBranchId("0"), null);
+  assert.equal(normalizeBranchId("5"), null);
+  assert.equal(normalizeBranchId("branch-5"), null);
+  assert.equal(normalizeBranchId(""), null);
+  assert.equal(normalizeBranchId(null), null);
+  assert.equal(normalizeBranchId(undefined), null);
+  assert.equal(normalizeBranchId({}), null);
+});
+
+test("local-monitor-branches: formatVerdictSummary formats structured verdict and fallback strings safely", () => {
+  // Structured object with pass
+  const passSummary = formatVerdictSummary({ passed: true, score: 98, testsPassed: 10, testsFailed: 0, reason: "all tests passed" });
+  assert.equal(passSummary.status, "pass");
+  assert.match(passSummary.summary, /PASS/);
+  assert.match(passSummary.summary, /Score: 98/);
+  assert.match(passSummary.summary, /10 passed/);
+
+  // Structured object with fail
+  const failSummary = formatVerdictSummary({ passed: false, status: "FAIL", blocker: "assertion failed in step 3" });
+  assert.equal(failSummary.status, "fail");
+  assert.match(failSummary.summary, /FAIL/);
+  assert.match(failSummary.summary, /assertion failed/);
+
+  // Structured object with blocked
+  const blockedSummary = formatVerdictSummary({ status: "BLOCKED", blocker: "missing tool permission" });
+  assert.equal(blockedSummary.status, "blocked");
+  assert.match(blockedSummary.summary, /BLOCKED/);
+
+  // Fallback string
+  const strPass = formatVerdictSummary("PASS");
+  assert.equal(strPass.status, "pass");
+  assert.equal(strPass.summary, "PASS");
+
+  // Fallback string with failure
+  const strFail = formatVerdictSummary("Error: compile failed");
+  assert.equal(strFail.status, "fail");
+
+  // Null/undefined
+  const emptySummary = formatVerdictSummary(null);
+  assert.equal(emptySummary.status, "unknown");
+  assert.equal(emptySummary.summary, "Undecided");
+});
+
+test("local-monitor-branches: extractChampionInfo extracts winner from snapshot and projected run context", () => {
+  // Snapshot with direct champion
+  const snap1 = { champion: { branch: "2", reason: "All verifier tests passed", confidence: 0.98 } };
+  const champ1 = extractChampionInfo(snap1);
+  assert.equal(champ1.branch, "2");
+  assert.equal(champ1.isChampion, true);
+  assert.equal(champ1.confidence, 0.98);
+
+  // Snapshot with projectedChampion winner
+  const snap2 = { projectedChampion: { winner: "branch-3", notes: "optimal score" } };
+  const champ2 = extractChampionInfo(snap2);
+  assert.equal(champ2.branch, "3");
+  assert.equal(champ2.isChampion, true);
+
+  // Snapshot with check winner
+  const snap3 = { checks: [{ branch: "4", winner: true, passed: true }] };
+  const champ3 = extractChampionInfo(snap3);
+  assert.equal(champ3.branch, "4");
+  assert.equal(champ3.isChampion, true);
+
+  // Snapshot with undecided champion
+  const snap4 = { champion: { branch: null, undecided: true } };
+  const champ4 = extractChampionInfo(snap4);
+  assert.equal(champ4.branch, null);
+  assert.equal(champ4.isChampion, false);
+});
+
+test("local-monitor-branches: buildBranchComparisonModel creates 4 canonical branches with champion attribution and diff metrics", () => {
+  const syntheticSnapshot = {
+    run: {
+      champion: { branch: "2", reason: "highest test pass rate" },
+      branches: {
+        "1": {
+          status: "completed",
+          revisions: [{ revision: 1, message: "init" }, { revision: 2, message: "fix" }],
+          checks: { testsPassed: 8, testsFailed: 2, status: "partial" },
+          durations: { totalMs: 12000, modelMs: 8000 },
+          diff: { additions: 15, deletions: 5, totalChanges: 20 },
+        },
+        "2": {
+          status: "verified",
+          revisions: [{ revision: 1, message: "complete solution" }],
+          checks: { testsPassed: 10, testsFailed: 0, status: "pass" },
+          durations: { totalMs: 9500, modelMs: 7000 },
+          diff: { additions: 30, deletions: 2, totalChanges: 32 },
+        },
+        "3": {
+          status: "failed",
+          revisions: [{ revision: 1, message: "wip" }],
+          checks: { testsPassed: 0, testsFailed: 5, blocker: "syntax error" },
+        },
+      },
+    },
+  };
+
+  const model = buildBranchComparisonModel(syntheticSnapshot);
+  assert.equal(model.branches.length, 4);
+
+  const b1 = model.branches.find(b => b.branchId === "1");
+  assert.equal(b1.status, "completed");
+  assert.equal(b1.isChampion, false);
+  assert.equal(b1.revisions.length, 2);
+  assert.equal(b1.diff.totalChanges, 20);
+
+  const b2 = model.branches.find(b => b.branchId === "2");
+  assert.equal(b2.status, "verified");
+  assert.equal(b2.isChampion, true);
+  assert.match(b2.championReason, /highest test pass rate/);
+
+  const b3 = model.branches.find(b => b.branchId === "3");
+  assert.equal(b3.status, "failed");
+  assert.equal(b3.isChampion, false);
+  assert.equal(b3.verdict.blocker, "syntax error");
+
+  // Branch 4 was missing from run, so it must be generated as a placeholder
+  const b4 = model.branches.find(b => b.branchId === "4");
+  assert.equal(b4.status, "missing");
+  assert.equal(b4.isPlaceholder, true);
+  assert.equal(b4.revisions.length, 0);
+});
+
+test("local-monitor-branches: computeFileDiff, parseGitDiff, and LCS line diff produce accurate stats and HTML", () => {
+  const original = "function add(a, b) {\n  return a + b;\n}\n";
+  const modified = "function add(a, b) {\n  // validate numbers\n  return Number(a) + Number(b);\n}\n";
+
+  const diff = computeFileDiff(original, modified, "math.js");
+  assert.equal(diff.hasDiff, true);
+  assert.equal(diff.filename, "math.js");
+  assert.equal(diff.additions, 2);
+  assert.equal(diff.deletions, 1);
+  assert.equal(diff.totalChanges, 3);
+
+  const summary = formatDiffSummary(diff);
+  assert.equal(summary, "+2 -1 (1 modified)");
+
+  const html = renderDiffHtml(diff);
+  assert.match(html, /diff-table/);
+  assert.match(html, /diff-line-add/);
+  assert.match(html, /diff-line-del/);
+  assert.match(html, /validate numbers/);
+
+  // Test git patch diff parsing
+  const gitPatch = `diff --git a/file.txt b/file.txt
+--- a/file.txt
++++ b/file.txt
+@@ -1,3 +1,3 @@
+ alpha
+-beta
++bravo
+ gamma`;
+  const parsedPatch = parseGitDiff(gitPatch);
+  assert.equal(parsedPatch.hasDiff, true);
+  assert.equal(parsedPatch.additions, 1);
+  assert.equal(parsedPatch.deletions, 1);
+});
+
+test("local-monitor-branches: renderBranchCards generates semantic accessible HTML with champion ribbon and badges", () => {
+  const model = {
+    champion: { branch: "3", isChampion: true, reason: "fastest and accurate" },
+    branches: [
+      {
+        branchId: "1",
+        displayName: "Branch 1",
+        status: "completed",
+        isChampion: false,
+        revisions: [{ revision: 1, message: "step 1" }],
+        checks: { summary: "PASS (8 passed)", status: "pass", items: [] },
+        durations: { totalMs: 5000 },
+        diff: { additions: 10, deletions: 2, totalChanges: 12, summary: "+10 -2" },
+      },
+      {
+        branchId: "2",
+        displayName: "Branch 2",
+        status: "failed",
+        isChampion: false,
+        revisions: [],
+        checks: { summary: "FAIL (test failed)", status: "fail", items: [] },
+        durations: { totalMs: 3000 },
+        diff: null,
+      },
+      {
+        branchId: "3",
+        displayName: "Branch 3",
+        status: "verified",
+        isChampion: true,
+        championReason: "fastest and accurate",
+        revisions: [{ revision: 1, message: "r1" }, { revision: 2, message: "r2" }],
+        checks: { summary: "PASS (all 12 passed)", status: "pass", items: [] },
+        durations: { totalMs: 4200 },
+        diff: { additions: 15, deletions: 0, totalChanges: 15, summary: "+15 -0" },
+      },
+      {
+        branchId: "4",
+        displayName: "Branch 4",
+        status: "missing",
+        isChampion: false,
+        isPlaceholder: true,
+        revisions: [],
+        checks: { summary: "Undecided", status: "unknown", items: [] },
+        durations: {},
+        diff: null,
+      },
+    ],
+  };
+
+  const html = renderBranchCards(model);
+  assert.match(html, /class="branch-card/);
+  assert.match(html, /class="branch-card branch-card-champion"/);
+  assert.match(html, /class="champion-ribbon"/);
+  assert.match(html, /Champion/);
+  assert.match(html, /status-badge status-pass/);
+  assert.match(html, /status-badge status-fail/);
+  assert.match(html, /rev-chip/);
+
+  // Test DOM mounting via renderBranchCardsToElement
+  const container = { innerHTML: "" };
+  const mockSnapshot = {
+    champion: { branch: "1" },
+    branches: { "1": { status: "pass" }, "2": { status: "fail" }, "3": { status: "blocked" }, "4": { status: "running" } },
+  };
+  const mounted = renderBranchCardsToElement(container, mockSnapshot);
+  assert.equal(mounted, true);
+  assert.match(container.innerHTML, /Branch 1/);
+  assert.match(container.innerHTML, /branch-card-champion/);
+});
+
+test("server serves local-monitor-branches.mjs with application/javascript and supports HEAD requests", async (t) => {
+  const server = createLocalMonitorServer({
+    runDirectory: FIXTURE,
+    journalFile: path.join(FIXTURE, "attempt-journal.jsonl"),
+    manifestFile: path.join(FIXTURE, "RUN_MANIFEST.json"),
+    accountingFile: path.join(FIXTURE, "accounting.json"),
+    mode: "replay",
+    sourceLabel: "Synthetic offline fixture",
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const port = server.address().port;
+
+  // GET /local-monitor-branches.mjs returns 200 and application/javascript
+  const getBranches = await fetch(`http://127.0.0.1:${port}/local-monitor-branches.mjs`);
+  assert.equal(getBranches.status, 200);
+  assert.match(getBranches.headers.get("content-type"), /javascript/);
+  const branchesBody = await getBranches.text();
+  assert.match(branchesBody, /CANONICAL_BRANCH_IDS/);
+  assert.match(branchesBody, /buildBranchComparisonModel/);
+
+  // HEAD /local-monitor-branches.mjs returns 200, Content-Length header, and 0-byte body
+  const headBranches = await fetch(`http://127.0.0.1:${port}/local-monitor-branches.mjs`, { method: "HEAD" });
+  assert.equal(headBranches.status, 200);
+  assert.ok(Number(headBranches.headers.get("content-length")) > 0);
+  const headBranchesBody = await headBranches.text();
+  assert.equal(headBranchesBody.length, 0, "HEAD request body must be empty");
+
+  // HEAD / returns 200 with content-length and 0-byte body
+  const headIndex = await fetch(`http://127.0.0.1:${port}/`, { method: "HEAD" });
+  assert.equal(headIndex.status, 200);
+  assert.ok(Number(headIndex.headers.get("content-length")) > 0);
+  assert.equal((await headIndex.text()).length, 0);
+
+  // HEAD /api/snapshot returns 200 with content-length and 0-byte body
+  const headSnapshot = await fetch(`http://127.0.0.1:${port}/api/snapshot`, { method: "HEAD" });
+  assert.equal(headSnapshot.status, 200);
+  assert.ok(Number(headSnapshot.headers.get("content-length")) > 0);
+  assert.equal((await headSnapshot.text()).length, 0);
+
+  // POST to static file returns 405
+  const postStatic = await fetch(`http://127.0.0.1:${port}/local-monitor-branches.mjs`, { method: "POST" });
+  assert.equal(postStatic.status, 405);
+});
+
+test("local-monitor-replay: indexTimelineSteps orders events chronologically and handles snapshot varieties", () => {
+  // Empty or invalid input
+  assert.deepEqual(indexTimelineSteps(null), []);
+  assert.deepEqual(indexTimelineSteps({}), []);
+
+  // Events array indexing and chronological sorting
+  const snapshotWithEvents = {
+    events: [
+      { id: "e3", at: "2026-10-10T07:00:30Z", role: "verifier", branchId: "Branch-3", event: "verification_pass", summary: "Verdict PASS" },
+      { id: "e1", at: "2026-10-10T07:00:10Z", role: "planner", branchId: null, event: "plan_generated", summary: "Initial shared plan" },
+      { id: "e2", at: "2026-10-10T07:00:20Z", role: "worker", branchId: "b", event: "tool_call", summary: "Worker 2 run bash" },
+    ],
+  };
+
+  const steps = indexTimelineSteps(snapshotWithEvents);
+  assert.equal(steps.length, 3);
+  // Must be sorted chronologically: e1 (10s), e2 (20s), e3 (30s)
+  assert.equal(steps[0].event, "plan_generated");
+  assert.equal(steps[0].role, "planner");
+  assert.equal(steps[0].phase, "planning");
+  assert.equal(steps[0].stepIndex, 0);
+
+  assert.equal(steps[1].event, "tool_call");
+  assert.equal(steps[1].role, "worker");
+  assert.equal(steps[1].branchId, "2"); // "b" normalized to "2"
+  assert.equal(steps[1].phase, "execution");
+  assert.equal(steps[1].stepIndex, 1);
+
+  assert.equal(steps[2].event, "verification_pass");
+  assert.equal(steps[2].role, "verifier");
+  assert.equal(steps[2].branchId, "3"); // "Branch-3" normalized to "3"
+  assert.equal(steps[2].phase, "verification");
+  assert.equal(steps[2].stepIndex, 2);
+
+  // Fallback to trees/branches/attempts when events is empty
+  const snapshotTrees = {
+    events: [],
+    trees: [
+      {
+        branches: [
+          {
+            branchId: "branch-1",
+            revisions: [
+              {
+                attempts: [
+                  { id: "att-1", role: "worker", startedAt: "2026-10-10T07:00:05Z", status: "completed", label: "Worker step 1" },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const treeSteps = indexTimelineSteps(snapshotTrees);
+  assert.equal(treeSteps.length, 1);
+  assert.equal(treeSteps[0].branchId, "1");
+  assert.equal(treeSteps[0].role, "worker");
+  assert.equal(treeSteps[0].summary, "Worker step 1");
+
+  // Fallback to messages when events and trees are empty
+  const snapshotMessages = {
+    events: [],
+    trees: [],
+    messages: [
+      { id: "m1", role: "planner", branchId: null, text: "Plan overview", at: "2026-10-10T07:00:01Z" },
+    ],
+  };
+  const msgSteps = indexTimelineSteps(snapshotMessages);
+  assert.equal(msgSteps.length, 1);
+  assert.equal(msgSteps[0].role, "planner");
+  assert.equal(msgSteps[0].summary, "Plan overview");
+});
+
+test("local-monitor-replay: reconstructStateAtStep reconstructs active state, branch statuses, and cumulative metrics", () => {
+  // Empty steps returns clean initial state
+  const emptyState = reconstructStateAtStep([], 0);
+  assert.equal(emptyState.totalSteps, 0);
+  assert.equal(emptyState.currentStep, 0);
+  assert.equal(emptyState.isAtLiveTail, true);
+  assert.equal(emptyState.cumulativeCost.totalTokens, 0);
+
+  const steps = [
+    {
+      stepIndex: 0,
+      timestamp: "2026-10-10T07:00:10Z",
+      event: "plan_ready",
+      branchId: null,
+      role: "planner",
+      attemptId: "att-0",
+      phase: "planning",
+      summary: "Plan ready",
+      rawEvent: { tokens: { prompt: 50, completion: 20, total: 70 }, request: true },
+    },
+    {
+      stepIndex: 1,
+      timestamp: "2026-10-10T07:00:20Z",
+      event: "tool_call",
+      branchId: "2",
+      role: "worker",
+      attemptId: "att-1",
+      phase: "execution",
+      summary: "Worker 2 executed tool",
+      rawEvent: { tool: "bash", toolCallId: "call-1", tokens: { prompt: 100, completion: 40, total: 140 } },
+    },
+    {
+      stepIndex: 2,
+      timestamp: "2026-10-10T07:00:30Z",
+      event: "verification_verdict_pass",
+      branchId: "2",
+      role: "verifier",
+      attemptId: "att-2",
+      phase: "verification",
+      summary: "Branch 2 verified",
+      rawEvent: { tokens: { prompt: 30, completion: 10, total: 40 } },
+    },
+  ];
+
+  // Step 0: only planner step
+  const state0 = reconstructStateAtStep(steps, 0);
+  assert.equal(state0.currentStep, 0);
+  assert.equal(state0.totalSteps, 3);
+  assert.equal(state0.isAtLiveTail, false);
+  assert.equal(state0.activeRole, "planner");
+  assert.equal(state0.cumulativeCost.totalTokens, 70);
+  assert.equal(state0.cumulativeCost.requestCount, 1);
+  assert.equal(state0.cumulativeCost.toolCallCount, 0);
+
+  // Step 1: worker step on branch 2
+  const state1 = reconstructStateAtStep(steps, 1);
+  assert.equal(state1.currentStep, 1);
+  assert.equal(state1.isAtLiveTail, false);
+  assert.equal(state1.activeBranch, "2");
+  assert.equal(state1.activeRole, "worker");
+  assert.equal(state1.cumulativeCost.totalTokens, 210); // 70 + 140
+  assert.equal(state1.cumulativeCost.toolCallCount, 1);
+  assert.equal(state1.branchStates["2"].status, "active");
+
+  // Step 2: final step (live tail)
+  const state2 = reconstructStateAtStep(steps, 2);
+  assert.equal(state2.currentStep, 2);
+  assert.equal(state2.isAtLiveTail, true);
+  assert.equal(state2.activeBranch, "2");
+  assert.equal(state2.activeRole, "verifier");
+  assert.equal(state2.cumulativeCost.totalTokens, 250); // 70 + 140 + 40
+  assert.equal(state2.branchStates["2"].status, "verified");
+
+  // Index clamping
+  const clampedNeg = reconstructStateAtStep(steps, -5);
+  assert.equal(clampedNeg.currentStep, 0);
+  const clampedExcess = reconstructStateAtStep(steps, 999);
+  assert.equal(clampedExcess.currentStep, 2);
+  assert.equal(clampedExcess.isAtLiveTail, true);
+});
+
+test("local-monitor-replay: createReplayController supports play, pause, step forward/backward, and seeking", () => {
+  const steps = [
+    { stepIndex: 0, timestamp: "2026-10-10T07:00:10Z", event: "step-0", branchId: "1", role: "worker", summary: "s0" },
+    { stepIndex: 1, timestamp: "2026-10-10T07:00:20Z", event: "step-1", branchId: "2", role: "worker", summary: "s1" },
+    { stepIndex: 2, timestamp: "2026-10-10T07:00:30Z", event: "step-2", branchId: "3", role: "worker", summary: "s2" },
+  ];
+
+  let lastNotifiedState = null;
+  const ctrl = createReplayController({
+    steps,
+    onStepChange: state => { lastNotifiedState = state; },
+  });
+
+  assert.equal(ctrl.getTotalSteps(), 3);
+  assert.equal(ctrl.getCurrentStep(), 0);
+  assert.equal(ctrl.isPlaying(), false);
+
+  // Step forward
+  ctrl.stepForward();
+  assert.equal(ctrl.getCurrentStep(), 1);
+  assert.equal(lastNotifiedState?.currentStep, 1);
+
+  ctrl.stepForward();
+  assert.equal(ctrl.getCurrentStep(), 2);
+  assert.equal(lastNotifiedState?.currentStep, 2);
+
+  // Cannot step forward past the end
+  ctrl.stepForward();
+  assert.equal(ctrl.getCurrentStep(), 2);
+
+  // Step backward
+  ctrl.stepBackward();
+  assert.equal(ctrl.getCurrentStep(), 1);
+  assert.equal(lastNotifiedState?.currentStep, 1);
+
+  ctrl.stepBackward();
+  assert.equal(ctrl.getCurrentStep(), 0);
+
+  // Cannot step backward past 0
+  ctrl.stepBackward();
+  assert.equal(ctrl.getCurrentStep(), 0);
+
+  // Seeking via goToStep
+  ctrl.goToStep(2);
+  assert.equal(ctrl.getCurrentStep(), 2);
+  assert.equal(lastNotifiedState?.currentStep, 2);
+
+  // jumpToStart and jumpToLive
+  ctrl.jumpToStart();
+  assert.equal(ctrl.getCurrentStep(), 0);
+  assert.equal(lastNotifiedState?.currentStep, 0);
+
+  ctrl.jumpToLive();
+  assert.equal(ctrl.getCurrentStep(), 2);
+  assert.equal(lastNotifiedState?.currentStep, 2);
+
+  // Play and Pause
+  ctrl.play();
+  assert.equal(ctrl.isPlaying(), true);
+  ctrl.pause();
+  assert.equal(ctrl.isPlaying(), false);
+
+  ctrl.destroy();
+  assert.equal(ctrl.isPlaying(), false);
+});
+
+test("local-monitor-conversations: matchesConversationFilter and filterConversationRecords filter records by query, role, and branch", () => {
+  const records = [
+    { id: "r1", role: "planner", branchId: null, text: "Plan to build payment checkout flow" },
+    { id: "r2", role: "worker", branchId: "1", text: "Implemented stripe webhook listener", kind: "message" },
+    { id: "r3", role: "worker", branchId: "2", summary: "Added paypal checkout handler", toolCall: { name: "edit_file" } },
+    { id: "r4", role: "verifier", branchId: "2", text: "Verification result: tests pass", toolOutcome: { output: "All tests passed" } },
+    { id: "r5", role: "worker", branchId: "3", text: "Alternative payment gateway attempt" },
+  ];
+
+  // 1. Role filtering
+  const plannerRecords = filterConversationRecords(records, { role: "planner" });
+  assert.equal(plannerRecords.length, 1);
+  assert.equal(plannerRecords[0].id, "r1");
+
+  const verifierRecords = filterConversationRecords(records, { role: "verifier" });
+  assert.equal(verifierRecords.length, 1);
+  assert.equal(verifierRecords[0].id, "r4");
+
+  // 2. Branch filtering
+  const branch2Records = filterConversationRecords(records, { branchId: "2" });
+  assert.equal(branch2Records.length, 2);
+  assert.deepEqual(branch2Records.map(r => r.id), ["r3", "r4"]);
+
+  // Normalized branch input: "branch-2" or "b2" matches "2"
+  const branch2Normalized = filterConversationRecords(records, { branchId: "branch-2" });
+  assert.equal(branch2Normalized.length, 2);
+
+  // 3. Text query filtering
+  const stripeRecords = filterConversationRecords(records, { query: "stripe" });
+  assert.equal(stripeRecords.length, 1);
+  assert.equal(stripeRecords[0].id, "r2");
+
+  const paypalRecords = filterConversationRecords(records, { query: "PAYPAL" }); // case-insensitive
+  assert.equal(paypalRecords.length, 1);
+  assert.equal(paypalRecords[0].id, "r3");
+
+  const toolOutputRecords = filterConversationRecords(records, { query: "All tests passed" });
+  assert.equal(toolOutputRecords.length, 1);
+  assert.equal(toolOutputRecords[0].id, "r4");
+
+  // 4. Combined filters (AND logic)
+  const combinedMatch = filterConversationRecords(records, { role: "worker", branchId: "2", query: "paypal" });
+  assert.equal(combinedMatch.length, 1);
+  assert.equal(combinedMatch[0].id, "r3");
+
+  const combinedNoMatch = filterConversationRecords(records, { role: "verifier", branchId: "2", query: "paypal" });
+  assert.equal(combinedNoMatch.length, 0);
+
+  // 5. Empty filters return original records
+  assert.equal(filterConversationRecords(records, {}).length, 5);
+
+  // 6. shouldAutoFollow logic
+  assert.equal(shouldAutoFollow({ followToggleChecked: true, userHasScrolledUp: false }), true);
+  assert.equal(shouldAutoFollow({ followToggleChecked: true, userHasScrolledUp: true }), false);
+  assert.equal(shouldAutoFollow({ followToggleChecked: false, userHasScrolledUp: false }), false);
+  assert.equal(shouldAutoFollow({ followToggleChecked: false, userHasScrolledUp: true }), false);
+});
+
+test("local-monitor-export: exportSessionJson serializes snapshot to valid JSON", () => {
+  const snapshot = {
+    run: { id: "run-export-test", status: "COMPLETED" },
+    events: [{ id: "e1", event: "finish" }],
+    champion: { branch: "2" },
+  };
+
+  const prettyJson = exportSessionJson(snapshot, { pretty: true });
+  assert.ok(prettyJson.includes("\n  \"run\": {"));
+  const parsed = JSON.parse(prettyJson);
+  assert.equal(parsed.run.id, "run-export-test");
+  assert.equal(parsed.champion.branch, "2");
+
+  const compactJson = exportSessionJson(snapshot, { pretty: false });
+  assert.ok(!compactJson.includes("\n"));
+  assert.deepEqual(JSON.parse(compactJson), snapshot);
+
+  // Safe with null/undefined
+  assert.equal(exportSessionJson(null), "{}");
+});
+
+test("local-monitor-export: generateStaticHtmlBundle creates standalone self-contained offline HTML", () => {
+  const snapshot = {
+    run: { id: "run-bundle-test" },
+    sourceLabel: "Unit test suite",
+    events: [
+      { timestamp: "2026-10-10T07:00:00Z", role: "planner", event: "plan", summary: "Generated plan" },
+      { timestamp: "2026-10-10T07:00:10Z", role: "worker", branchId: "1", event: "code", summary: "Edited code" },
+    ],
+    champion: "1",
+  };
+
+  const bundle = generateStaticHtmlBundle(snapshot, "/* custom css */");
+  assert.ok(bundle.startsWith("<!doctype html>"));
+  assert.ok(bundle.includes("<title>Pi Swarm · Session Export (run-bundle-test)</title>"));
+  assert.ok(bundle.includes("/* custom css */"));
+  assert.ok(bundle.includes("4-Branch Comparison"));
+  assert.ok(bundle.includes("Recorded Events"));
+  assert.ok(bundle.includes('<script id="session-snapshot" type="application/json">'));
+  assert.ok(bundle.includes("Generated by Pi Swarm Standalone Exporter"));
+
+  // Ensure safe escaping of HTML tags inside embedded JSON
+  const evilSnapshot = { text: "</script><script>alert('xss')</script>" };
+  const evilBundle = generateStaticHtmlBundle(evilSnapshot);
+  assert.ok(!evilBundle.includes("</script><script>alert('xss')</script>"));
+  assert.ok(evilBundle.includes("\\u003c/script\\u003e"));
+
+  // triggerDownload is safe in Node.js
+  const downloadResult = triggerDownload("test.json", "{}");
+  assert.equal(downloadResult, false);
+});
+
+test("server serves local-monitor-replay.mjs and local-monitor-export.mjs with application/javascript and supports HEAD requests", async (t) => {
+  const server = createLocalMonitorServer({
+    runDirectory: FIXTURE,
+    journalFile: path.join(FIXTURE, "attempt-journal.jsonl"),
+    manifestFile: path.join(FIXTURE, "RUN_MANIFEST.json"),
+    accountingFile: path.join(FIXTURE, "accounting.json"),
+    mode: "replay",
+    sourceLabel: "Synthetic offline fixture",
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const port = server.address().port;
+
+  // 1. GET /local-monitor-replay.mjs
+  const getReplay = await fetch(`http://127.0.0.1:${port}/local-monitor-replay.mjs`);
+  assert.equal(getReplay.status, 200);
+  assert.match(getReplay.headers.get("content-type"), /javascript/);
+  const replayBody = await getReplay.text();
+  assert.match(replayBody, /indexTimelineSteps/);
+  assert.match(replayBody, /reconstructStateAtStep/);
+  assert.match(replayBody, /createReplayController/);
+
+  // HEAD /local-monitor-replay.mjs
+  const headReplay = await fetch(`http://127.0.0.1:${port}/local-monitor-replay.mjs`, { method: "HEAD" });
+  assert.equal(headReplay.status, 200);
+  assert.ok(Number(headReplay.headers.get("content-length")) > 0);
+  assert.equal((await headReplay.text()).length, 0);
+
+  // 2. GET /local-monitor-export.mjs
+  const getExport = await fetch(`http://127.0.0.1:${port}/local-monitor-export.mjs`);
+  assert.equal(getExport.status, 200);
+  assert.match(getExport.headers.get("content-type"), /javascript/);
+  const exportBody = await getExport.text();
+  assert.match(exportBody, /exportSessionJson/);
+  assert.match(exportBody, /generateStaticHtmlBundle/);
+  assert.match(exportBody, /triggerDownload/);
+
+  // HEAD /local-monitor-export.mjs
+  const headExport = await fetch(`http://127.0.0.1:${port}/local-monitor-export.mjs`, { method: "HEAD" });
+  assert.equal(headExport.status, 200);
+  assert.ok(Number(headExport.headers.get("content-length")) > 0);
+  assert.equal((await headExport.text()).length, 0);
+
+  // POST returns 405
+  const postReplay = await fetch(`http://127.0.0.1:${port}/local-monitor-replay.mjs`, { method: "POST" });
+  assert.equal(postReplay.status, 405);
+});

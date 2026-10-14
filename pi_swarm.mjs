@@ -7057,13 +7057,21 @@ async function main() {
     await startLocalMonitorCli(args.slice(1));
     return;
   }
+  if (args[0] === "--verify-offline") {
+    const verifyScript = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "scripts/verify-offline.mjs");
+    const { runOfflineVerificationCli } = await import(pathToFileURL(verifyScript).href);
+    await runOfflineVerificationCli(args.slice(1));
+    return;
+  }
   await loadDotEnv();
   const [workspaceArg, outArg, ...taskParts] = process.argv.slice(2);
   const task = taskParts.join(" ").trim();
-  if (!workspaceArg || !outArg || !task || workspaceArg === "--help") {
+  const isHelp = workspaceArg === "--help" || workspaceArg === "-h";
+  if (!workspaceArg || !outArg || !task || isHelp) {
     console.log('Usage: node pi_swarm.mjs WORKSPACE OUTPUT_DIR "task"');
     console.log("View recorded state: node pi_swarm.mjs --scoreboard OUTPUT_DIR_OR_RUN_JSON [--watch]");
     console.log("Launch local monitor: node pi_swarm.mjs --monitor [--run OUTPUT_DIR] [--mode replay|live-tail] [--port 4173]");
+    console.log("Run offline verification: node pi_swarm.mjs --verify-offline [--output OUTPUT_DIR]");
     console.log("Replay recorded actions: node pi_swarm.mjs --replay WORLD_JSON INPUT_JSON OUTPUT_JSON");
     console.log("Compare recorded policy outputs: node pi_swarm.mjs --compare WORLD_JSON INPUT_JSON OUTPUT_JSON");
     console.log("Planner, workers, comparators, and verifiers use the installed Pi SDK in-process.");
@@ -7077,7 +7085,7 @@ async function main() {
     console.log("PI_SWARM_MAX_TREES defaults to 2 (PI_SWARM_MAX_ROUNDS is a compatibility alias).");
     console.log("PI_SWARM_MAX_EXPANSIONS defaults to 3 per branch; PI_SWARM_MAX_STAGNANT_EXPANSIONS defaults to 1.");
     console.log("Opt-in evaluated updates: PI_SWARM_POLICY_IMPROVEMENT=1 and PI_SWARM_POLICY_EVAL_TASKS=/path/tasks.json.");
-    process.exitCode = workspaceArg === "--help" ? 0 : 2;
+    process.exitCode = isHelp ? 0 : 2;
     return;
   }
 

@@ -1,0 +1,190 @@
+// Pure ESM Session Export Subsystem: Standalone Static HTML & Structured JSON
+// Zero external npm dependencies
+
+/**
+ * Escapes HTML characters for safe embedding.
+ */
+function escapeHtml(str) {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+/**
+ * Exports session snapshot as formatted JSON string.
+ *
+ * @param {object} snapshot - Live monitor snapshot object
+ * @param {object} [options={}]
+ * @param {boolean} [options.pretty=true] - Indent with 2 spaces
+ * @returns {string} Serialized JSON string
+ */
+export function exportSessionJson(snapshot, { pretty = true } = {}) {
+  if (!snapshot || typeof snapshot !== "object") return "{}";
+  return JSON.stringify(snapshot, null, pretty ? 2 : 0);
+}
+
+/**
+ * Generates a standalone, self-contained static HTML bundle embedding the snapshot.
+ * Requires 0 external network requests, works via file:// protocol.
+ *
+ * @param {object} snapshot - Live monitor snapshot object
+ * @param {string} [cssText=""] - Optional extra CSS to embed inline
+ * @returns {string} Standalone HTML document string
+ */
+export function generateStaticHtmlBundle(snapshot, cssText = "") {
+  const safeJson = JSON.stringify(snapshot ?? {})
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("&", "\\u0026");
+
+  const runId = snapshot?.run?.id ?? snapshot?.sessionId ?? "snapshot";
+  const sourceLabel = snapshot?.sourceLabel ?? "Static Pi Swarm Export";
+  const exportedAt = new Date().toISOString();
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Pi Swarm · Session Export (${escapeHtml(runId)})</title>
+    <style>
+      :root {
+        --bg-color: #0d1117;
+        --card-bg: #161b22;
+        --border-color: #30363d;
+        --text-color: #c9d1d9;
+        --text-bright: #f0f6fc;
+        --text-muted: #8b949e;
+        --gold: #f1e05a;
+        --green: #2ea043;
+        --red: #f85149;
+        --blue: #58a6ff;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body { background: var(--bg-color); color: var(--text-color); padding: 1.5rem; line-height: 1.5; }
+      header { border-bottom: 1px solid var(--border-color); padding-bottom: 1rem; margin-bottom: 1.5rem; }
+      h1 { font-size: 1.5rem; color: var(--text-bright); display: flex; align-items: center; gap: 0.5rem; }
+      .badge { display: inline-block; padding: 0.2rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: bold; background: var(--card-bg); border: 1px solid var(--border-color); }
+      .badge-gold { border-color: var(--gold); color: var(--gold); }
+      .meta { font-size: 0.85rem; color: var(--text-muted); margin-top: 0.5rem; }
+      .branches-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+      .card { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 1rem; }
+      .card-champion { border-color: var(--gold); box-shadow: 0 0 10px rgba(241, 224, 90, 0.2); }
+      .card h2 { font-size: 1.1rem; color: var(--text-bright); margin-bottom: 0.5rem; }
+      .events-section { margin-top: 2rem; }
+      .events-table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.85rem; }
+      .events-table th, .events-table td { border: 1px solid var(--border-color); padding: 0.5rem; text-align: left; }
+      .events-table th { background: #21262d; color: var(--text-bright); }
+      .footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.75rem; color: var(--text-muted); }
+      ${cssText}
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Pi Swarm Local Monitor <span class="badge badge-gold">Export</span></h1>
+      <p class="meta">Run: <strong>${escapeHtml(runId)}</strong> · Source: ${escapeHtml(sourceLabel)} · Exported: ${escapeHtml(exportedAt)}</p>
+    </header>
+
+    <main>
+      <section>
+        <h2 style="font-size: 1.2rem; color: var(--text-bright); margin-bottom: 0.75rem;">4-Branch Comparison</h2>
+        <div class="branches-grid" id="branches-display"></div>
+      </section>
+
+      <section class="events-section">
+        <h2 style="font-size: 1.2rem; color: var(--text-bright); margin-bottom: 0.75rem;">Recorded Events</h2>
+        <table class="events-table">
+          <thead>
+            <tr><th>#</th><th>Time (UTC)</th><th>Role</th><th>Branch</th><th>Event</th><th>Summary</th></tr>
+          </thead>
+          <tbody id="events-display"></tbody>
+        </table>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Generated by Pi Swarm Standalone Exporter · Zero external network requests · Fully self-contained
+    </footer>
+
+    <script id="session-snapshot" type="application/json">${safeJson}</script>
+    <script>
+      (function() {
+        try {
+          const raw = document.getElementById("session-snapshot").textContent;
+          const data = JSON.parse(raw);
+          const branchesDiv = document.getElementById("branches-display");
+          const eventsTbody = document.getElementById("events-display");
+
+          // Render Branches
+          const branchIds = ["1", "2", "3", "4"];
+          const championId = data.champion ?? data.projectedChampion ?? null;
+
+          branchIds.forEach(id => {
+            const card = document.createElement("div");
+            card.className = "card" + (String(championId) === id ? " card-champion" : "");
+            const isChamp = String(championId) === id;
+            card.innerHTML = "<h2>Branch " + id + (isChamp ? " 🏆 CHAMPION" : "") + "</h2>" +
+              "<p style='color: var(--text-muted); font-size: 0.85rem;'>Status: Recorded</p>";
+            branchesDiv.appendChild(card);
+          });
+
+          // Render Events
+          const events = Array.isArray(data.events) ? data.events : [];
+          if (events.length === 0) {
+            eventsTbody.innerHTML = "<tr><td colspan='6' style='text-align:center;'>No events in snapshot</td></tr>";
+          } else {
+            events.slice(0, 100).forEach((ev, idx) => {
+              const tr = document.createElement("tr");
+              tr.innerHTML = "<td>" + (idx + 1) + "</td>" +
+                "<td>" + (ev.timestamp ?? ev.at ?? "—") + "</td>" +
+                "<td>" + (ev.role ?? "—") + "</td>" +
+                "<td>" + (ev.branchId ?? "—") + "</td>" +
+                "<td>" + (ev.event ?? ev.kind ?? "event") + "</td>" +
+                "<td>" + (ev.summary ?? ev.label ?? ev.text ?? "—") + "</td>";
+              eventsTbody.appendChild(tr);
+            });
+          }
+        } catch (e) {
+          console.error("Export render error", e);
+        }
+      })();
+    </script>
+  </body>
+</html>`;
+}
+
+/**
+ * Triggers a browser file download of given content.
+ * Safe in Node.js environments (no-op returning false).
+ *
+ * @param {string} filename - Target filename (e.g. "session.json" or "export.html")
+ * @param {string} content - Text content to download
+ * @param {string} [mimeType="text/plain"] - MIME type
+ * @returns {boolean} True if download was initiated
+ */
+export function triggerDownload(filename, content, mimeType = "text/plain") {
+  if (typeof document === "undefined" || typeof Blob === "undefined" || typeof URL === "undefined") {
+    return false;
+  }
+  try {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+    return true;
+  } catch (err) {
+    console.error("Failed to trigger download:", err);
+    return false;
+  }
+}
