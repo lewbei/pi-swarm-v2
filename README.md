@@ -12,6 +12,19 @@ PI_SWARM_CHECK=/path/to/check.json node pi_swarm.mjs /path/to/workspace /path/to
 
 The output directory must be new and outside the source workspace. Verified selection requires executable checks and the configured local Docker image. Four fixed branches revise independently; selection waits until all branches finish.
 
+### Official Benchmark (`benchmarks/humaneval-plus/`)
+
+`benchmarks/humaneval-plus/` is tracked as an empty folder in Git (`.gitkeep`), while downloaded dataset files and generated task workspaces inside `benchmarks/humaneval-plus/*` are gitignored. To materialize and run an official HumanEval+ task locally:
+
+```sh
+python3 benchmarks/humaneval-plus/prepare_task.py HumanEval/132
+PI_SWARM_CHECK="$PWD/benchmarks/humaneval-plus/tasks/HumanEval_132/check.json" \
+  node pi_swarm.mjs \
+  "$PWD/benchmarks/humaneval-plus/tasks/HumanEval_132/workspace" \
+  "$PWD/benchmarks/humaneval-plus/runs/HumanEval_132/out" \
+  "Implement task.md."
+```
+
 ## Comparative selection
 
 After all four branches finish, only each final revision with successful worker execution, executable PASS and fresh exact-revision ACCEPT enters the pool. Zero qualified candidates means no export; one is `SOLE_VERIFIED`, with no superiority claim. Multiple qualified solutions receive a read-only DiffusionGemma comparison using the same Pi SDK/model. The rubric is task fit, robustness, source-supported efficiency and clarity. The controller validates the input digest, complete candidate assessments and candidate-scoped source references, then rechecks artifacts and trusted checks. Malformed output has one bounded format recovery; exhausted or UNKNOWN comparison preserves all eligible solutions as `VERIFIED_CANDIDATES`, leaves `champion` null, and stops without a guessed ranking. Copies are exported to `OUTPUT_DIR/verified/T1/A1` (and each other eligible final revision); CLI exit status is zero. Artifact/check integrity, world publication and export failures remain fatal.
