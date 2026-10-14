@@ -612,7 +612,15 @@ function snapshotConversationSignature(snapshot) {
   return JSON.stringify([
     snapshot?.events?.length ?? 0,
     snapshot?.events?.at(-1)?.eventKey ?? snapshot?.events?.at(-1)?.at ?? null,
+    snapshot?.log?.combinedCount ?? null,
+    snapshot?.stream?.lastEventAt ?? null,
     snapshot?.attempts?.length ?? 0,
+    (snapshot?.attempts ?? []).map(attempt => [
+      attempt?.contextKey ?? null,
+      attempt?.status ?? null,
+      attempt?.toolCallsKnown ?? null,
+      attempt?.finishedAt ?? null,
+    ]),
     snapshot?.run?.status ?? null,
   ]);
 }

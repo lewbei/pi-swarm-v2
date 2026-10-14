@@ -7051,12 +7051,19 @@ async function main() {
     await showScoreboard(args[1], args[2] === "--watch");
     return;
   }
+  if (args[0] === "--monitor") {
+    const monitorScript = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "scripts/local-monitor-server.mjs");
+    const { startLocalMonitorCli } = await import(pathToFileURL(monitorScript).href);
+    await startLocalMonitorCli(args.slice(1));
+    return;
+  }
   await loadDotEnv();
   const [workspaceArg, outArg, ...taskParts] = process.argv.slice(2);
   const task = taskParts.join(" ").trim();
   if (!workspaceArg || !outArg || !task || workspaceArg === "--help") {
     console.log('Usage: node pi_swarm.mjs WORKSPACE OUTPUT_DIR "task"');
     console.log("View recorded state: node pi_swarm.mjs --scoreboard OUTPUT_DIR_OR_RUN_JSON [--watch]");
+    console.log("Launch local monitor: node pi_swarm.mjs --monitor [--run OUTPUT_DIR] [--mode replay|live-tail] [--port 4173]");
     console.log("Replay recorded actions: node pi_swarm.mjs --replay WORLD_JSON INPUT_JSON OUTPUT_JSON");
     console.log("Compare recorded policy outputs: node pi_swarm.mjs --compare WORLD_JSON INPUT_JSON OUTPUT_JSON");
     console.log("Planner, workers, comparators, and verifiers use the installed Pi SDK in-process.");

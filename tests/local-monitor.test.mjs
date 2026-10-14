@@ -20,6 +20,7 @@ import {
   readBoundedJsonl,
   readOptionalJson,
   redactText,
+  resolveMonitorConfig,
   sanitizeForDisplay,
 } from "../scripts/local-monitor-server.mjs";
 
@@ -1502,5 +1503,36 @@ test("conversations view renders expanded chat bubbles and auto-refreshes when l
   const renderedText = textOf(nodes.get("conversation-history"));
   assert.match(renderedText, /Initial live user prompt/);
   assert.match(renderedText, /Streaming live assistant reply/);
+
+  // In-place attempt updates (e.g. toolCallsKnown or status changing without a new events entry) also trigger refresh.
+  context.__renderLiveConversations({
+    ...baseSnapshot,
+    events: [
+      ...baseSnapshot.events,
+      { eventKey: "ev-2", at: "2026-10-10T07:00:02Z", treeId: "T1", branchId: "A", revisionId: "A1", role: "worker" },
+    ],
+    attempts: [{ role: "worker", status: "COMPLETED", toolCallsKnown: 2, finishedAt: "2026-10-10T07:00:03Z", treeId: "T1", branchId: "A", revisionId: "A1", contextKey: "ctx-live-1" }],
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(conversationLoads, 3, "in-place attempt status/tool updates auto-refresh the active conversation");
 });
+
+test("parseArgs and resolveMonitorConfig support omitted --run, positional run paths, and pi_swarm.mjs --monitor", async () => {
+  const defaultParsed = parseArgs(["--port", "8787", "--sessions-root", path.dirname(FIXTURE)]);
+  assert.equal(defaultParsed.runDirectory, null);
+  assert.equal(defaultParsed.port, 8787);
+  const resolved = await resolveMonitorConfig(defaultParsed);
+  assert.equal(typeof resolved.runDirectory, "string");
+  assert.equal(resolved.runDirectory.length > 0, true);
+
+  const positionalFile = parseArgs([path.join(FIXTURE, "run.json"), "--mode", "live-tail"]);
+  assert.equal(positionalFile.runDirectory, FIXTURE);
+  assert.equal(positionalFile.mode, "live-tail");
+
+  const swarmPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../pi_swarm.mjs");
+  const invalidMonitor = spawnSync(process.execPath, [swarmPath, "--monitor", "--host", "0.0.0.0"], { encoding: "utf8" });
+  assert.equal(invalidMonitor.status, 2);
+  assert.match(invalidMonitor.stderr, /Usage: node pi_swarm\.mjs --monitor/);
+});
+
 

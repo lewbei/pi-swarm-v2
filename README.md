@@ -26,10 +26,12 @@ PI_SWARM_CHECK="$PWD/benchmarks/humaneval-plus/tasks/HumanEval_132/check.json" \
 
 ### Live Monitor (`--monitor`)
 
-Launch the read-only live web dashboard and SSE stream directly from `pi_swarm.mjs`:
+Launch the read-only local web dashboard (with **Timeline** and live-following **Conversations** views) directly from `pi_swarm.mjs` or `npm run monitor`:
 
 ```sh
+npm run monitor
 node pi_swarm.mjs --monitor --port 8787
+node pi_swarm.mjs --monitor --run /path/to/output --mode live-tail --port 4173
 ```
 
 ## NVIDIA NIM HTTP limits

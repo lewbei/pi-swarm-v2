@@ -1027,7 +1027,11 @@ async function sendStatic(response, filename, contentType) {
   }
 }
 
-export function createLocalMonitorServer(config) {
+export function createLocalMonitorServer(rawConfig) {
+  const config = {
+    ...rawConfig,
+    runDirectory: rawConfig?.runDirectory ? path.resolve(rawConfig.runDirectory) : resolveSessionsRoot(rawConfig ?? {}),
+  };
   let sessionIndex = null;
   const tickets = ticketFunctions();
   const server = createServer(async (request, response) => {
@@ -1042,7 +1046,7 @@ export function createLocalMonitorServer(config) {
     const hostIsLoopback = !!parsedHost && !parsedHost.username && !parsedHost.password
       && parsedHost.pathname === "/" && !parsedHost.search && !parsedHost.hash
       && loopbackHosts.has(parsedHost.hostname.toLowerCase()) && hostPort === port;
-    if (!new Set(["127.0.0.1", "::ffff:127.0.0.1"]).has(request.socket.remoteAddress) || !hostIsLoopback) {
+    if (!new Set(["127.0.0.1", "::ffff:127.0.0.1", "::1"]).has(request.socket.remoteAddress) || !hostIsLoopback) {
       sendJson(response, 403, { error: "Loopback access only." });
       return;
     }
@@ -1123,27 +1127,53 @@ export function parseArgs(argv) {
     ["--accounting", "accountingFile"], ["--source-label", "sourceLabel"]]);
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index];
+    if (index === 0 && !flag.startsWith("--") && !options.runDirectory) {
+      options.runDirectory = flag;
+      continue;
+    }
     const key = flags.get(flag);
     if (!key || !argv[index + 1] || argv[index + 1].startsWith("--")) throw new Error("Invalid local monitor arguments.");
     options[key] = argv[++index];
   }
-  if (!options.runDirectory || !["replay", "live-tail"].includes(options.mode)) throw new Error("Invalid local monitor arguments.");
+  if (!["replay", "live-tail"].includes(options.mode)) throw new Error("Invalid local monitor arguments.");
   options.port = Number(options.port);
   if (!Number.isSafeInteger(options.port) || options.port < 1 || options.port > 65535) throw new Error("Invalid local monitor arguments.");
+  if (options.runDirectory && path.basename(options.runDirectory) === "run.json") {
+    options.runDirectory = path.dirname(options.runDirectory);
+  }
   for (const key of ["runDirectory", "sessionsRoot", "journalFile", "manifestFile", "accountingFile"]) {
     if (options[key]) options[key] = path.resolve(options[key]);
   }
   return options;
 }
 
-async function main() {
-  let config;
-  try { config = parseArgs(process.argv.slice(2)); }
-  catch { console.error("Usage: node scripts/local-monitor-server.mjs --run <run-dir> [--sessions-root <reports-dir>] [--journal <file>] [--manifest <file>] [--accounting <file>] [--source-label <label>] [--mode replay|live-tail] [--port 4173]"); process.exitCode = 2; return; }
-  const server = createLocalMonitorServer(config);
-  server.listen(config.port, "127.0.0.1", () => {
-    console.log(`Pi Swarm local monitor listening at http://127.0.0.1:${config.port}/ (${config.mode})`);
-  });
+export async function resolveMonitorConfig(options) {
+  if (options.runDirectory) return options;
+  const discovered = await discoverSessions(options);
+  return {
+    ...options,
+    runDirectory: discovered.entries[0]?.directory ?? resolveSessionsRoot(options),
+  };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) await main();
+export async function startLocalMonitorCli(argv = process.argv.slice(2)) {
+  let config;
+  try { config = await resolveMonitorConfig(parseArgs(argv)); }
+  catch {
+    console.error("Usage: node pi_swarm.mjs --monitor [--run <run-dir>] [--sessions-root <reports-dir>] [--journal <file>] [--manifest <file>] [--accounting <file>] [--source-label <label>] [--mode replay|live-tail] [--port 4173]");
+    process.exitCode = 2;
+    return null;
+  }
+  const server = createLocalMonitorServer(config);
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(config.port, "127.0.0.1", () => {
+      console.log(`Pi Swarm local monitor listening at http://127.0.0.1:${config.port}/ (${config.mode})`);
+      resolve();
+    });
+  });
+  return server;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) await startLocalMonitorCli();
+
