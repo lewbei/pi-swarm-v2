@@ -164,7 +164,11 @@ function renderSessions() {
   else if (sessionIndex.state === "partial") status.textContent = sessionIndex.truncated
     ? "Showing a bounded session index; some records may be omitted."
     : "Some saved run records could not be read.";
-  else status.textContent = `${sessions.length} persisted run${sessions.length === 1 ? "" : "s"}`;
+  else {
+    const verifiedRuns = sessions.filter(s => String(s.status ?? "").toUpperCase() === "VERIFIED_CANDIDATE"
+      || (Number.isSafeInteger(s.verifiedCandidateCount) && s.verifiedCandidateCount > 0)).length;
+    status.textContent = `${sessions.length} persisted run${sessions.length === 1 ? "" : "s"}${verifiedRuns > 0 ? ` · ${verifiedRuns}/${sessions.length} verified` : ""}`;
+  }
 
   if (!visible.length && sessionIndex.state !== "loading") {
     list.append(element("p", "no-data", sessions.length ? "No saved runs match this search." : "No sessions to display."));
@@ -186,7 +190,9 @@ function renderSessions() {
     button.append(element("span", "session-meta", session.startedAt ? formatTime(session.startedAt, true) : "Start time not recorded"));
     const provider = [session.provider, session.model].filter(Boolean).join(" · ");
     if (provider) button.append(element("span", "session-provider", provider));
-    button.append(element("span", "session-provider", session.eventsAvailable ? "Saved event log" : "Run summary only"));
+    const verifiedBadge = Number.isSafeInteger(session.verifiedCandidateCount) && session.verifiedCandidateCount > 0
+      ? ` · ${session.verifiedCandidateCount} verified` : "";
+    button.append(element("span", "session-provider", `${session.eventsAvailable ? "Saved event log" : "Run summary only"}${verifiedBadge}`));
     button.addEventListener("click", () => void selectSession(session.sessionKey));
     item.append(button);
     list.append(item);
