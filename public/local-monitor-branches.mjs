@@ -80,7 +80,7 @@ export function formatVerdictSummary(verdict) {
     const s = verdict.trim();
     const upper = s.toUpperCase();
     let status = "unknown";
-    if (["PASS", "PASSED", "ACCEPT", "ACCEPTED", "SUCCEEDED", "VERIFIED"].includes(upper) || upper.startsWith("PASS")) {
+    if (["PASS", "PASSED", "ACCEPT", "ACCEPTED", "SUCCEEDED", "VERIFIED", "SOLVED"].includes(upper) || upper.startsWith("PASS")) {
       status = "pass";
     } else if (["FAIL", "FAILED", "REJECT", "REJECTED"].includes(upper) || upper.startsWith("FAIL") || upper.includes("ERROR")) {
       status = "fail";
@@ -107,7 +107,7 @@ export function formatVerdictSummary(verdict) {
   let status = "unknown";
   if (rawStatus === "BLOCKED" || verdict.blocked) {
     status = "blocked";
-  } else if (verdict.passed === true || ["PASS", "PASSED", "ACCEPT", "ACCEPTED", "SUCCEEDED", "VERIFIED"].includes(rawStatus)) {
+  } else if (verdict.passed === true || ["PASS", "PASSED", "ACCEPT", "ACCEPTED", "SUCCEEDED", "VERIFIED", "SOLVED"].includes(rawStatus)) {
     status = "pass";
   } else if (verdict.passed === false || ["FAIL", "FAILED", "REJECT", "REJECTED"].includes(rawStatus) || verdict.blocker) {
     status = "fail";
@@ -292,6 +292,11 @@ export function buildBranchComparisonModel(snapshot) {
         isPlaceholder: true,
         isChampion: false,
         championReason: "",
+        assignmentTitle: null,
+        strategy: null,
+        acceptanceStatus: "unknown",
+        workerSummary: null,
+        verifierSummary: null,
         latestRevision: null,
         latestRevisionUid: null,
         revisionCount: 0,
@@ -307,6 +312,7 @@ export function buildBranchComparisonModel(snapshot) {
         diff: null,
         diffStat: "No diff",
         files: [],
+        artifactFiles: [],
         metrics: { durationMs: 0, durationText: "--", checks: { passed: 0, failed: 0, total: 0 } },
         raw: null
       };
@@ -344,7 +350,9 @@ export function buildBranchComparisonModel(snapshot) {
 
     const diff = raw.diff || latestRev?.diff || null;
     const modifiedFilesCount = latestRev?.modifiedFilesCount ?? raw.modifiedFilesCount ?? (diff ? 1 : 0);
-    const diffStat = diff?.summary || latestRev?.diffSummary || (diff ? `+${diff.additions || 0} -${diff.deletions || 0}` : (modifiedFilesCount > 0 ? `${modifiedFilesCount} files modified` : "No diff"));
+    const diffStat = diff?.summary || latestRev?.diffSummary || (diff && (diff.additions != null || diff.deletions != null) ? `+${diff.additions || 0} -${diff.deletions || 0}` : (modifiedFilesCount > 0 ? `${modifiedFilesCount} files modified` : "No diff"));
+    const artifactFiles = Array.isArray(latestRev?.artifactFiles) ? latestRev.artifactFiles : (Array.isArray(raw.artifactFiles) ? raw.artifactFiles : []);
+    const checksSummaryText = totalChecks > 0 ? `${passedChecks}/${totalChecks} passed` : (latestRev?.checks?.summary || verdictSummary.summary);
 
     return {
       id: canId,
@@ -356,6 +364,11 @@ export function buildBranchComparisonModel(snapshot) {
       isPlaceholder: Boolean(raw.isPlaceholder),
       isChampion,
       championReason,
+      assignmentTitle: raw.assignmentTitle || null,
+      strategy: raw.strategy || null,
+      acceptanceStatus: latestRev?.acceptanceStatus || raw.acceptanceStatus || "unknown",
+      workerSummary: latestRev?.workerSummary || raw.workerSummary || null,
+      verifierSummary: latestRev?.verifierSummary || raw.verifierSummary || null,
       latestRevision: latestRev?.revisionId || latestRev?.id || null,
       latestRevisionUid: latestRev?.revisionUid || null,
       revisionCount: revisions.length,
@@ -368,11 +381,12 @@ export function buildBranchComparisonModel(snapshot) {
         failed: failedChecks,
         total: totalChecks,
         status: verdictSummary.status,
-        summary: verdictSummary.summary,
+        summary: checksSummaryText,
+        detailSummary: latestRev?.checks?.summary || null,
         items: checkItems,
         ...(raw.checks && typeof raw.checks === "object" ? raw.checks : {})
       },
-      checksSummary: totalChecks > 0 ? `${passedChecks}/${totalChecks} passed` : verdictSummary.summary,
+      checksSummary: checksSummaryText,
       durations: raw.durations || { totalMs: durationMs },
       durationMs,
       durationText,
@@ -380,6 +394,7 @@ export function buildBranchComparisonModel(snapshot) {
       diff,
       diffStat,
       files: latestRev?.files || raw.files || [],
+      artifactFiles,
       metrics: {
         durationMs,
         durationText,
@@ -663,9 +678,11 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
     const verdictSummary = b.verdictSummary || formatVerdictSummary(b.verdict || b.status);
     const badgeStatus = verdictSummary.status || "unknown";
     const statusBadge = `<span class="status-badge status-${badgeStatus}">${escapeHtml(b.status || verdictSummary.label)}</span>`;
+    const isAccepted = String(b.acceptanceStatus || "").toUpperCase() === "ACCEPTED" || String(b.status || "").toUpperCase() === "SOLVED";
+    const verifiedBadge = isAccepted ? `<span class="status-badge status-pass">✓ Verified</span>` : "";
 
     const nameText = escapeHtml(b.displayName || b.name || `Branch ${b.branchId || b.id}`);
-    const idText = escapeHtml(b.branchId || b.id);
+    const idText = escapeHtml(b.rawBranchId || b.branchId || b.id);
     const checksSummary = escapeHtml(b.checks?.summary || b.checksSummary || "Undecided");
     const durationText = escapeHtml(b.durationText || (b.durations?.totalMs ? `${(b.durations.totalMs / 1000).toFixed(1)}s` : "--"));
     const diffStat = escapeHtml(b.diff?.summary || b.diffStat || "");
@@ -679,20 +696,76 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
       revisionChipsHtml = `<div class="rev-stepper">${chips}</div>`;
     }
 
+    const checkItems = Array.isArray(b.checks?.items) ? b.checks.items : [];
+    const checkItemsHtml = checkItems.length > 0
+      ? `<div class="branch-criteria-pills">${checkItems.map(item => {
+          const st = String(item.status || "").toLowerCase();
+          const ok = st === "pass" || st === "passed" || st === "true";
+          const cls = ok ? "criterion-pill is-pass" : (st === "fail" || st === "failed" ? "criterion-pill is-fail" : "criterion-pill");
+          const icon = ok ? "✓" : (st === "fail" || st === "failed" ? "✗" : "•");
+          return `<span class="${cls}">${icon} ${escapeHtml(item.name || item.id || item.status)}</span>`;
+        }).join("")}</div>`
+      : "";
+
+    const strategyHtml = b.strategy
+      ? `<div class="branch-strategy"><strong>Strategy:</strong> ${escapeHtml(b.strategy)}</div>`
+      : "";
+
+    const workerNote = typeof b.workerSummary === "string" && b.workerSummary.trim()
+      ? b.workerSummary.trim()
+      : (typeof b.workerSummary?.summary === "string" ? b.workerSummary.summary.trim() : "");
+    const verifierNote = typeof b.verifierSummary === "string" && b.verifierSummary.trim()
+      ? b.verifierSummary.trim()
+      : (typeof b.verifierSummary?.summary === "string"
+          ? b.verifierSummary.summary.trim()
+          : (verdictSummary.evidenceSnippet || ""));
+
+    const summariesHtml = (workerNote || verifierNote)
+      ? `<div class="branch-summaries">
+          ${workerNote ? `<div class="branch-summary-item"><span class="branch-summary-role">Worker</span><p>${escapeHtml(workerNote)}</p></div>` : ""}
+          ${verifierNote ? `<div class="branch-summary-item"><span class="branch-summary-role is-verifier">Verifier</span><p>${escapeHtml(verifierNote)}</p></div>` : ""}
+        </div>`
+      : "";
+
+    const artifactFiles = Array.isArray(b.artifactFiles) ? b.artifactFiles.filter(f => f.name !== "task.md") : [];
+    let artifactsHtml = "";
+    if (artifactFiles.length > 0) {
+      const filesBlocks = artifactFiles.map(file => `
+        <div class="branch-artifact-file">
+          <div class="branch-artifact-header">
+            <span class="branch-artifact-name">${escapeHtml(file.name)}</span>
+            <span class="branch-artifact-meta">${file.lineCount || 0} lines · ${file.bytes || 0} B</span>
+          </div>
+          <pre class="branch-artifact-code">${escapeHtml(file.content)}</pre>
+        </div>`).join("");
+      artifactsHtml = `
+        <details class="branch-artifacts-details" open>
+          <summary class="branch-artifacts-summary">Generated Artifacts (${artifactFiles.length})</summary>
+          <div class="branch-artifacts-body">${filesBlocks}</div>
+        </details>`;
+    } else if (b.diff && (Array.isArray(b.diff.lines) || Array.isArray(b.diff))) {
+      artifactsHtml = `
+        <details class="branch-artifacts-details" open>
+          <summary class="branch-artifacts-summary">Code Diff</summary>
+          <div class="branch-artifacts-body">${renderDiffHtml(b.diff)}</div>
+        </details>`;
+    }
+
     const blockers = b.blockers || verdictSummary.blockers || [];
     const blockersHtml = blockers.length > 0
       ? `<div class="branch-blockers"><strong>Blockers:</strong> <ul>${blockers.map(bl => `<li>${escapeHtml(bl)}</li>`).join("")}</ul></div>`
       : "";
 
     return `
-<article class="${cardClass}" data-branch-id="${idText}" ${isChamp ? 'data-champion="true"' : ""}>
+<article class="${cardClass}" data-branch-id="${escapeHtml(b.branchId || b.id)}" ${isChamp ? 'data-champion="true"' : ""}>
   ${champRibbon}
   <header class="branch-card-header">
     <div class="branch-card-title-group">
       <h3 class="branch-card-title">${nameText}</h3>
-      <span class="branch-card-id">${idText}</span>
+      <span class="branch-card-id">Branch ${idText}</span>
     </div>
     <div class="branch-card-badges">
+      ${verifiedBadge}
       ${statusBadge}
     </div>
   </header>
@@ -711,8 +784,12 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
         <span class="branch-metric-data">${b.revisions?.length ?? b.revisionCount ?? 0}</span>
       </div>
     </div>
+    ${checkItemsHtml}
     ${revisionChipsHtml}
-    ${diffStat ? `<div class="branch-diff-stat"><span>Diff:</span> <span>${diffStat}</span></div>` : ""}
+    ${diffStat && diffStat !== "No diff" ? `<div class="branch-diff-stat"><span>Artifacts:</span> <span>${diffStat}</span></div>` : ""}
+    ${strategyHtml}
+    ${summariesHtml}
+    ${artifactsHtml}
     ${blockersHtml}
     ${b.championReason ? `<div class="champion-reason"><em>${escapeHtml(b.championReason)}</em></div>` : ""}
   </div>

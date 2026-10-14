@@ -691,6 +691,32 @@ function latestTimestamp(records) {
   return stamps[0]?.value ?? null;
 }
 
+function parseStdoutChecks(stdout) {
+  if (typeof stdout !== "string" || !stdout.trim()) return { items: [], summary: null };
+  const items = [];
+  let summary = null;
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const m = line.match(/^CRITERION:\s*([A-Za-z0-9_.-]+)=([A-Za-z0-9_.-]+)(?:\s+(.+))?$/i);
+    if (m) {
+      const id = sanitizeForDisplay(m[1]);
+      const status = sanitizeForDisplay(m[2]);
+      const detail = m[3] ? sanitizeForDisplay(m[3].trim()) : null;
+      items.push({
+        id,
+        name: detail ? `${id} ${detail}` : id,
+        status,
+      });
+      continue;
+    }
+    if (/^(PASS|FAIL|BLOCKED):/i.test(line)) {
+      summary = sanitizeForDisplay(line);
+    }
+  }
+  return { items, summary };
+}
+
 function projectBranches(run) {
   const championBranchId = run?.champion?.branchId ?? run?.championBranchId ?? null;
   const championRevisionId = run?.champion?.revisionId ?? run?.championRevisionId ?? null;
@@ -702,117 +728,153 @@ function projectBranches(run) {
         ? [{ id: "T1", status: run?.status ?? "unknown", startedAt: run?.startedAt, finishedAt: run?.finishedAt, branches: run.branches }]
         : []);
 
-  return rawTrees.map(tree => ({
-    treeId: sanitizeForDisplay(tree.id ?? null),
-    status: sanitizeForDisplay(tree.status ?? "unknown"),
-    startedAt: timestampOf({ startedAt: tree.startedAt }),
-    finishedAt: timestampOf({ startedAt: tree.finishedAt }),
-    plannerAttempts: Array.isArray(tree.plannerAttempts) ? tree.plannerAttempts.length : null,
-    branches: (Array.isArray(tree.branches) ? tree.branches : []).map(branch => {
-      const branchId = sanitizeForDisplay(branch.id ?? branch.branchId ?? null);
-      const isChampionBranch = Boolean(championBranchId && branchId === championBranchId);
-      return {
-        branchId,
-        status: sanitizeForDisplay(branch.status ?? "unknown"),
-        isChampion: isChampionBranch,
-        revisionCount: Array.isArray(branch.revisions) ? branch.revisions.length : null,
-        revisions: (Array.isArray(branch.revisions) ? branch.revisions : []).map(revision => {
-          const revisionId = sanitizeForDisplay(revision.id ?? revision.revisionId ?? null);
-          const revisionUid = sanitizeForDisplay(revision.uid ?? revision.revisionUid ?? null);
-          const isChampionRevision = Boolean(
-            isChampionBranch && (
-              (!championRevisionId && !championRevisionUid) ||
-              (championRevisionId && revisionId === championRevisionId) ||
-              (championRevisionUid && revisionUid === championRevisionUid)
-            )
-          );
-          const startedAt = timestampOf({ startedAt: revision.startedAt });
-          const finishedAt = timestampOf({ startedAt: revision.finishedAt });
-          const elapsedMs = Number.isSafeInteger(revision.elapsedMs)
-            ? revision.elapsedMs
-            : (Number.isSafeInteger(revision.durationMs)
-                ? revision.durationMs
-                : (startedAt && finishedAt ? Math.max(0, new Date(finishedAt).getTime() - new Date(startedAt).getTime()) : null));
+  return rawTrees.map(tree => {
+    const rawAssignments = Array.isArray(tree.plan?.assignments) ? tree.plan.assignments : [];
+    const plan = tree.plan ? {
+      summary: sanitizeForDisplay(tree.plan.summary ?? null),
+      assignments: rawAssignments.map(a => ({
+        branchId: sanitizeForDisplay(a.branchId ?? null),
+        title: sanitizeForDisplay(a.title ?? null),
+        strategy: sanitizeForDisplay(a.strategy ?? null),
+      })),
+    } : null;
 
-          const rawChecks = revision.checks;
-          const checkItems = Array.isArray(rawChecks?.items)
-            ? rawChecks.items.map(item => ({
-                id: sanitizeForDisplay(item.id ?? item.checkId ?? null),
-                name: sanitizeForDisplay(item.name ?? item.title ?? item.id ?? ""),
-                status: sanitizeForDisplay(item.status ?? item.result ?? "unknown"),
-              }))
-            : (Array.isArray(rawChecks?.criteria)
-                ? rawChecks.criteria.map(c => ({
-                    id: sanitizeForDisplay(c.id ?? null),
-                    name: sanitizeForDisplay(c.name ?? c.description ?? c.id ?? ""),
-                    status: sanitizeForDisplay(c.status ?? "unknown"),
-                  }))
-                : []);
+    return {
+      treeId: sanitizeForDisplay(tree.id ?? null),
+      status: sanitizeForDisplay(tree.status ?? "unknown"),
+      startedAt: timestampOf({ startedAt: tree.startedAt }),
+      finishedAt: timestampOf({ startedAt: tree.finishedAt }),
+      plannerAttempts: Array.isArray(tree.plannerAttempts) ? tree.plannerAttempts.length : null,
+      plan,
+      branches: (Array.isArray(tree.branches) ? tree.branches : []).map(branch => {
+        const branchId = sanitizeForDisplay(branch.id ?? branch.branchId ?? null);
+        const isChampionBranch = Boolean(championBranchId && branchId === championBranchId);
+        const matchedAssignment = rawAssignments.find(a => String(a.branchId ?? "") === String(branchId ?? "")) ?? branch.assignment ?? null;
+        return {
+          branchId,
+          status: sanitizeForDisplay(branch.status ?? "unknown"),
+          isChampion: isChampionBranch,
+          assignmentTitle: sanitizeForDisplay(matchedAssignment?.title ?? branch.title ?? null),
+          strategy: sanitizeForDisplay(matchedAssignment?.strategy ?? branch.strategy ?? matchedAssignment?.instruction ?? null),
+          revisionCount: Array.isArray(branch.revisions) ? branch.revisions.length : null,
+          revisions: (Array.isArray(branch.revisions) ? branch.revisions : []).map(revision => {
+            const revisionId = sanitizeForDisplay(revision.id ?? revision.revisionId ?? null);
+            const revisionUid = sanitizeForDisplay(revision.uid ?? revision.revisionUid ?? null);
+            const isChampionRevision = Boolean(
+              isChampionBranch && (
+                (!championRevisionId && !championRevisionUid) ||
+                (championRevisionId && revisionId === championRevisionId) ||
+                (championRevisionUid && revisionUid === championRevisionUid)
+              )
+            );
+            const startedAt = timestampOf({ startedAt: revision.startedAt });
+            const finishedAt = timestampOf({ startedAt: revision.finishedAt });
+            const elapsedMs = Number.isSafeInteger(revision.elapsedMs)
+              ? revision.elapsedMs
+              : (Number.isSafeInteger(revision.durationMs)
+                  ? revision.durationMs
+                  : (startedAt && finishedAt ? Math.max(0, new Date(finishedAt).getTime() - new Date(startedAt).getTime()) : null));
 
-          const rawVerdict = revision.verdict ?? revision.verifierRecord;
-          const verdict = {
-            decision: sanitizeForDisplay(rawVerdict?.decision ?? (revision.verifierStatus === "NOT_RUN" ? "NOT_RUN" : (revision.verifierStatus || "UNKNOWN"))),
-            blockers: Array.isArray(rawVerdict?.blockers) ? rawVerdict.blockers.map(b => sanitizeForDisplay(String(b))) : [],
-            evidence: sanitizeForDisplay(typeof rawVerdict?.evidence === "string" ? rawVerdict.evidence : (Array.isArray(rawVerdict?.evidence) ? rawVerdict.evidence.join("\n") : (revision.verifierSummary || ""))),
-            protocolFailure: Boolean(rawVerdict?.protocolFailure),
-          };
+            const rawChecks = revision.checks;
+            const parsedStdout = parseStdoutChecks(rawChecks?.stdout);
+            const checkItems = Array.isArray(rawChecks?.items) && rawChecks.items.length > 0
+              ? rawChecks.items.map(item => ({
+                  id: sanitizeForDisplay(item.id ?? item.checkId ?? null),
+                  name: sanitizeForDisplay(item.name ?? item.title ?? item.id ?? ""),
+                  status: sanitizeForDisplay(item.status ?? item.result ?? "unknown"),
+                }))
+              : (Array.isArray(rawChecks?.criteria) && rawChecks.criteria.length > 0
+                  ? rawChecks.criteria.map(c => ({
+                      id: sanitizeForDisplay(c.id ?? null),
+                      name: sanitizeForDisplay(c.name ?? c.description ?? c.id ?? ""),
+                      status: sanitizeForDisplay(c.status ?? "unknown"),
+                    }))
+                  : parsedStdout.items);
 
-          const modifiedFilesCount = Number.isSafeInteger(revision.diff?.filesChanged)
-            ? revision.diff.filesChanged
-            : (Array.isArray(revision.modifiedFiles)
-                ? revision.modifiedFiles.length
-                : (Array.isArray(revision.diff?.files)
-                    ? revision.diff.files.length
-                    : (revision.diff?.changed ? 1 : 0)));
+            const rawVerdict = revision.verdict ?? revision.verifierRecord;
+            const verdict = {
+              decision: sanitizeForDisplay(rawVerdict?.decision ?? (revision.verifierStatus === "NOT_RUN" ? "NOT_RUN" : (revision.verifierStatus || "UNKNOWN"))),
+              blockers: Array.isArray(rawVerdict?.blockers) ? rawVerdict.blockers.map(b => sanitizeForDisplay(String(b))) : [],
+              evidence: sanitizeForDisplay(typeof rawVerdict?.evidence === "string" ? rawVerdict.evidence : (Array.isArray(rawVerdict?.evidence) ? rawVerdict.evidence.join("\n") : (revision.verifierSummary || ""))),
+              protocolFailure: Boolean(rawVerdict?.protocolFailure),
+            };
 
-          const fileCount = Number.isSafeInteger(revision.reviewArtifactSnapshot?.fileCount)
-            ? revision.reviewArtifactSnapshot.fileCount
-            : (Number.isSafeInteger(revision.fileCount) ? revision.fileCount : null);
+            const artifactFiles = Array.isArray(revision.artifactFiles)
+              ? revision.artifactFiles.map(file => ({
+                  name: sanitizeForDisplay(file.name ?? "file"),
+                  content: sanitizeForDisplay(file.content ?? ""),
+                  bytes: Number.isSafeInteger(file.bytes) ? file.bytes : 0,
+                  lineCount: Number.isSafeInteger(file.lineCount) ? file.lineCount : 0,
+                }))
+              : [];
 
-          return {
-            revisionId,
-            revisionUid,
-            parentRevisionId: sanitizeForDisplay(revision.parentRevisionId ?? null),
-            parentRevisionUid: sanitizeForDisplay(revision.parentRevisionUid ?? null),
-            parentArtifactSha256: sanitizeForDisplay(revision.parentArtifactSha256 ?? null),
-            status: sanitizeForDisplay(revision.status ?? "unknown"),
-            workerStatus: sanitizeForDisplay(revision.workerStatus ?? "unknown"),
-            verifierStatus: sanitizeForDisplay(revision.verifierStatus ?? "unknown"),
-            acceptanceStatus: sanitizeForDisplay(revision.acceptanceStatus ?? "unknown"),
-            artifactSha256: sanitizeForDisplay(revision.artifactSha256 ?? null),
-            workerSummary: safeProjection(revision.workerSummary ?? null),
-            verifierSummary: safeProjection(revision.verifier ?? null),
-            checkStatus: sanitizeForDisplay(revision.checks?.status ?? revision.checks?.outcome ?? null),
-            isChampion: isChampionRevision,
-            startedAt,
-            finishedAt,
-            elapsedMs,
-            durationMs: elapsedMs,
-            verdict,
-            checks: {
-              status: sanitizeForDisplay(rawChecks?.status ?? rawChecks?.outcome ?? revision.checkStatus ?? "unknown"),
-              items: checkItems,
-            },
-            diff: {
-              changed: Boolean(revision.diff?.changed),
-              reviewable: Boolean(revision.diff?.reviewable),
-              text: sanitizeForDisplay(revision.diff?.text ?? null),
-              filesChanged: Number.isSafeInteger(revision.diff?.filesChanged) ? revision.diff.filesChanged : null,
-            },
-            modifiedFilesCount,
-            fileCount,
-            statusPills: {
+            const generatedArtifacts = artifactFiles.filter(f => f.name !== "task.md");
+            const totalArtifactLines = generatedArtifacts.reduce((acc, f) => acc + (f.lineCount || 0), 0);
+
+            const modifiedFilesCount = Number.isSafeInteger(revision.diff?.filesChanged)
+              ? revision.diff.filesChanged
+              : (Array.isArray(revision.modifiedFiles)
+                  ? revision.modifiedFiles.length
+                  : (Array.isArray(revision.diff?.files)
+                      ? revision.diff.files.length
+                      : (revision.diff?.changed ? 1 : generatedArtifacts.length)));
+
+            const fileCount = Number.isSafeInteger(revision.reviewArtifactSnapshot?.fileCount)
+              ? revision.reviewArtifactSnapshot.fileCount
+              : (Number.isSafeInteger(revision.fileCount) ? revision.fileCount : (artifactFiles.length || null));
+
+            const diffSummary = generatedArtifacts.length > 0
+              ? `+${totalArtifactLines} lines · ${generatedArtifacts.map(f => f.name).join(", ")}`
+              : null;
+
+            return {
+              revisionId,
+              revisionUid,
+              parentRevisionId: sanitizeForDisplay(revision.parentRevisionId ?? null),
+              parentRevisionUid: sanitizeForDisplay(revision.parentRevisionUid ?? null),
+              parentArtifactSha256: sanitizeForDisplay(revision.parentArtifactSha256 ?? null),
               status: sanitizeForDisplay(revision.status ?? "unknown"),
-              worker: sanitizeForDisplay(revision.workerStatus ?? "unknown"),
-              verifier: sanitizeForDisplay(revision.verifierStatus ?? "unknown"),
-              checks: sanitizeForDisplay(rawChecks?.status ?? rawChecks?.outcome ?? null),
-              verdict: sanitizeForDisplay(rawVerdict?.decision ?? null),
-            },
-          };
-        }),
-      };
-    }),
-  }));
+              workerStatus: sanitizeForDisplay(revision.workerStatus ?? "unknown"),
+              verifierStatus: sanitizeForDisplay(revision.verifierStatus ?? "unknown"),
+              acceptanceStatus: sanitizeForDisplay(revision.acceptanceStatus ?? "unknown"),
+              artifactSha256: sanitizeForDisplay(revision.artifactSha256 ?? null),
+              workerSummary: safeProjection(revision.workerSummary ?? null),
+              verifierSummary: safeProjection(revision.verifier ?? null),
+              checkStatus: sanitizeForDisplay(revision.checks?.status ?? revision.checks?.outcome ?? null),
+              isChampion: isChampionRevision,
+              startedAt,
+              finishedAt,
+              elapsedMs,
+              durationMs: elapsedMs,
+              verdict,
+              checks: {
+                status: sanitizeForDisplay(rawChecks?.status ?? rawChecks?.outcome ?? revision.checkStatus ?? "unknown"),
+                summary: parsedStdout.summary,
+                items: checkItems,
+              },
+              diff: {
+                changed: Boolean(revision.diff?.changed || generatedArtifacts.length > 0),
+                reviewable: Boolean(revision.diff?.reviewable || generatedArtifacts.length > 0),
+                text: sanitizeForDisplay(revision.diff?.text ?? null),
+                filesChanged: Number.isSafeInteger(revision.diff?.filesChanged) ? revision.diff.filesChanged : (generatedArtifacts.length || null),
+                summary: diffSummary,
+              },
+              artifactFiles,
+              modifiedFilesCount,
+              fileCount,
+              statusPills: {
+                status: sanitizeForDisplay(revision.status ?? "unknown"),
+                worker: sanitizeForDisplay(revision.workerStatus ?? "unknown"),
+                verifier: sanitizeForDisplay(revision.verifierStatus ?? "unknown"),
+                checks: sanitizeForDisplay(rawChecks?.status ?? rawChecks?.outcome ?? null),
+                verdict: sanitizeForDisplay(rawVerdict?.decision ?? null),
+              },
+            };
+          }),
+        };
+      }),
+    };
+  });
 }
 
 export function buildSnapshot({ run, events = [], journal = [], manifest = null, accounting = null,
@@ -903,6 +965,7 @@ export function buildSnapshot({ run, events = [], journal = [], manifest = null,
     run: run ? {
       id: sanitizeForDisplay(run.runId ?? null),
       status: sanitizeForDisplay(run.status ?? "unknown"),
+      task: sanitizeForDisplay(run.task ?? null),
       startedAt: timestampOf({ startedAt: run.startedAt }),
       finishedAt: timestampOf({ startedAt: run.finishedAt }),
       provider: sanitizeForDisplay(run.provider ?? manifest?.model?.provider ?? null),
@@ -947,6 +1010,49 @@ export function buildSnapshot({ run, events = [], journal = [], manifest = null,
   };
 }
 
+async function attachRevisionArtifacts(runDirectory, run) {
+  if (!runDirectory || !run || !Array.isArray(run.trees)) return;
+  for (const tree of run.trees) {
+    const treeId = String(tree?.id ?? "");
+    if (!treeId || !Array.isArray(tree.branches)) continue;
+    for (const branch of tree.branches) {
+      const branchId = String(branch?.id ?? branch?.branchId ?? "");
+      if (!branchId || !Array.isArray(branch.revisions)) continue;
+      for (const revision of branch.revisions) {
+        const revId = String(revision?.id ?? revision?.revisionId ?? "");
+        if (!revId) continue;
+        const wsDir = path.join(runDirectory, "trees", treeId, "branches", branchId, "revisions", revId, "workspace");
+        try {
+          const entries = await readdir(wsDir, { withFileTypes: true });
+          const files = [];
+          for (const entry of entries) {
+            if (!entry.isFile() || entry.name.startsWith(".") || entry.name === "task.md") continue;
+            const fullPath = path.join(wsDir, entry.name);
+            const stat = await lstat(fullPath).catch(() => null);
+            if (!stat || !stat.isFile() || stat.size > 16384) continue;
+            const content = await readFile(fullPath, "utf8").catch(() => null);
+            if (typeof content !== "string") continue;
+            files.push({
+              name: entry.name,
+              content,
+              bytes: stat.size,
+              lineCount: content.split(/\r?\n/).filter(Boolean).length,
+            });
+          }
+          files.sort((a, b) => {
+            if (a.name.startsWith("solution")) return -1;
+            if (b.name.startsWith("solution")) return 1;
+            return a.name.localeCompare(b.name);
+          });
+          revision.artifactFiles = files;
+        } catch {
+          // Workspace directory may not exist for synthetic fixtures
+        }
+      }
+    }
+  }
+}
+
 export async function loadSnapshot({ runDirectory, journalFile, manifestFile, accountingFile, mode = "replay", sourceLabel = null, nowMs = Date.now() }) {
   const [runState, eventLog, journalLog, manifestState, accountingState] = await Promise.all([
     readOptionalJson(path.join(runDirectory, "run.json")),
@@ -955,6 +1061,7 @@ export async function loadSnapshot({ runDirectory, journalFile, manifestFile, ac
     readOptionalJson(manifestFile),
     readOptionalJson(accountingFile),
   ]);
+  await attachRevisionArtifacts(runDirectory, runState.value);
   return buildSnapshot({ run: runState.value, events: eventLog.rows, journal: journalLog.rows,
     eventReferences: eventLog.references, journalReferences: journalLog.references,
     manifest: manifestState.value, accounting: accountingState.value, mode, sourceLabel, nowMs,

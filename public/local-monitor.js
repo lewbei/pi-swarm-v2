@@ -431,14 +431,28 @@ function renderTop(snapshot) {
   $("run-time").textContent = times.join(" · ") || "Run timestamps not recorded";
 
   const budget = snapshot.budget ?? {};
-  $("metric-budget").textContent = Number.isSafeInteger(budget.charged) && Number.isSafeInteger(budget.total)
-    ? `${budget.charged} / ${budget.total}` : "Unknown";
+  const usage = run?.usage;
+  const nativeHttpObserved = usage?.physicalAttemptAccounting?.nativeHttpAttemptsObserved;
+  const sdkTurns = usage?.totals?.attempts ?? snapshot.attempts?.length ?? null;
+  const toolCalls = usage?.totals?.toolCallsKnown ?? null;
+  if (Number.isSafeInteger(budget.charged) && Number.isSafeInteger(budget.total)) {
+    $("metric-budget").textContent = `${budget.charged} / ${budget.total}`;
+  } else if (Number.isSafeInteger(nativeHttpObserved)) {
+    $("metric-budget").textContent = `${nativeHttpObserved} HTTP calls`;
+  } else if (Number.isSafeInteger(sdkTurns)) {
+    $("metric-budget").textContent = `${sdkTurns} SDK turns`;
+  } else {
+    $("metric-budget").textContent = "Unknown";
+  }
   const budgetNotes = [];
   if (Number.isSafeInteger(budget.dispatched)) budgetNotes.push(`${budget.dispatched} HTTP dispatch${budget.dispatched === 1 ? "" : "es"}`);
+  else if (Number.isSafeInteger(nativeHttpObserved)) budgetNotes.push(`${nativeHttpObserved} native HTTP dispatches`);
   if (Number.isSafeInteger(budget.remaining)) budgetNotes.push(`${budget.remaining} remaining`);
+  if (Number.isSafeInteger(sdkTurns)) budgetNotes.push(`${sdkTurns} role attempt${sdkTurns === 1 ? "" : "s"}`);
+  if (Number.isSafeInteger(toolCalls)) budgetNotes.push(`${toolCalls} tool call${toolCalls === 1 ? "" : "s"}`);
+  if (Number.isSafeInteger(run?.verifiedCandidateCount)) budgetNotes.push(`${run.verifiedCandidateCount} verified`);
   $("metric-budget-note").textContent = budgetNotes.join(" · ") || "Charged attempts and dispatches not recorded";
 
-  const usage = run?.usage;
   const tokens = usage?.tokens;
   const complete = tokens?.completeness === "complete" && Number.isSafeInteger(tokens.total);
   $("metric-usage").textContent = complete ? `${tokens.total.toLocaleString()} tokens` : "Unknown";
@@ -1714,20 +1728,38 @@ function renderFooter(snapshot) {
 function renderBranchesView(snapshot) {
   const container = $("branches-container");
   if (!container) return;
+  const model = typeof buildBranchComparisonModel === "function" ? buildBranchComparisonModel(snapshot) : null;
   if (typeof renderBranchCardsToElement === "function") {
     renderBranchCardsToElement(container, snapshot);
-  } else if (typeof buildBranchComparisonModel === "function" && typeof renderBranchCards === "function") {
-    const model = buildBranchComparisonModel(snapshot);
+  } else if (model && typeof renderBranchCards === "function") {
     container.innerHTML = renderBranchCards(model);
+  }
+  const taskText = cleanText(snapshot?.run?.task || "");
+  const planSummary = cleanText(snapshot?.run?.trees?.[0]?.plan?.summary || "");
+  if (taskText || planSummary) {
+    const banner = document.createElement("div");
+    banner.className = "task-plan-banner";
+    const taskBox = taskText
+      ? `<div class="task-plan-box"><div class="task-plan-label">Benchmark Task Prompt</div><pre class="task-plan-text">${escapeHtml(taskText)}</pre></div>`
+      : "";
+    const planBox = planSummary
+      ? `<div class="task-plan-box"><div class="task-plan-label">Planner Shared Strategy (4 Workers)</div><div class="task-plan-text">${escapeHtml(planSummary)}</div></div>`
+      : "";
+    banner.innerHTML = `<div class="task-plan-grid">${taskBox}${planBox}</div>`;
+    container.prepend(banner);
   }
   const summaryEl = $("branches-summary");
   if (summaryEl && snapshot) {
     const champ = snapshot.champion || snapshot.projectedChampion || null;
-    if (champ && (champ.branch || champ.winner)) {
-      summaryEl.textContent = `Champion: Branch ${champ.branch || champ.winner}`;
-    } else {
-      summaryEl.textContent = "4 branches compared";
-    }
+    const champBranch = champ?.branch || champ?.winner || model?.champion?.branch || null;
+    const verifiedCount = model?.branches ? model.branches.filter((b) => b.verdictSummary?.status === "pass").length : 0;
+    const totalCount = model?.branches ? model.branches.length : 4;
+    const champLabel = champBranch
+      ? `Champion: Branch ${String(champBranch).replace(/^branch-/i, "").toUpperCase()}`
+      : "4 branches compared";
+    summaryEl.textContent = verifiedCount > 0
+      ? `${champLabel} · ${verifiedCount}/${totalCount} verified`
+      : champLabel;
   }
 }
 
