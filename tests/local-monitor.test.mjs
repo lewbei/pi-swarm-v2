@@ -2303,3 +2303,91 @@ test("server serves local-monitor-replay.mjs and local-monitor-export.mjs with a
   const postReplay = await fetch(`http://127.0.0.1:${port}/local-monitor-replay.mjs`, { method: "POST" });
   assert.equal(postReplay.status, 405);
 });
+
+test("full render(snapshot) renders task/plan banner, verified counts, and live HTTP metrics without ReferenceError", async () => {
+  const nodes = new Map();
+  let generated = 0;
+  const makeNode = (id, tag = "div") => {
+    const node = {
+      id, tag, className: "", textContent: "", innerHTML: "", hidden: false, value: "",
+      children: [], dataset: {}, style: { setProperty() {} }, scrollLeft: 0, scrollTop: 0, clientWidth: 800,
+      classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+      setAttribute() {}, getAttribute() { return null; }, addEventListener() {},
+      append(...items) { this.children.push(...items); },
+      appendChild(child) { this.children.push(child); return child; },
+      prepend(...items) { this.children.unshift(...items); },
+      replaceChildren(...items) { this.children = [...items]; },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+    };
+    nodes.set(id, node);
+    return node;
+  };
+  const getNode = id => nodes.get(id) ?? makeNode(id);
+  const browserUrl = new URL("http://127.0.0.1:4173/?view=branches");
+  const context = {
+    URL, URLSearchParams, location: browserUrl,
+    buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx,
+    isCurrentSnapshotResponse, ledgerPageWindow,
+    attemptDisclosureIdentity, bindDisclosureState, mergeConversationRecords,
+    filterConversationRecords, matchesConversationFilter, shouldAutoFollow,
+    createReplayController, indexTimelineSteps, reconstructStateAtStep,
+    exportSessionJson, generateStaticHtmlBundle, triggerDownload,
+    buildBranchComparisonModel, formatVerdictSummary, renderBranchCards, renderBranchCardsToElement,
+    history: { replaceState() {}, pushState() {} },
+    document: { getElementById: getNode, createElement: tag => makeNode(`gen-${generated++}`, tag) },
+    window: { addEventListener() {} },
+    ResizeObserver: class { observe() {} },
+    setInterval() {}, clearInterval() {}, setTimeout() {}, clearTimeout() {},
+    async fetch() { return { ok: true, json: async () => ({}) }; },
+  };
+  const client = await readFile(new URL("../public/local-monitor.js", import.meta.url), "utf8");
+  runInNewContext(client.replace(/^import [^\n]+;\n/gm, "").replace(/^void initialize\(\);\s*$/m, "") + `
+    globalThis.__testFullRender = snapshot => {
+      render(snapshot);
+    };
+  `, context, { timeout: 1000 });
+
+  const snapshot = {
+    sourceLabel: "HumanEval_0",
+    loadedAt: "2026-10-14T10:00:00Z",
+    stream: { mode: "live-tail", freshness: "live", reason: "Active" },
+    budget: { charged: null, total: null, reason: "Accounting file was not configured." },
+    cancellation: { state: "not-observed", reason: "None" },
+    attempts: [{ role: "planner" }, { role: "worker" }, { role: "verifier" }],
+    conversations: [],
+    events: [
+      { type: "nim_http_Stat", raw: { dispatches: 20 } },
+      { type: "sdk_tool_execution_end" },
+    ],
+    run: {
+      runId: "run-he0",
+      status: "SOLVED",
+      provider: "nvidia-nim",
+      model: "google/gemma-4-31b-it",
+      startedAt: "2026-10-14T09:55:00Z",
+      finishedAt: "2026-10-14T09:57:00Z",
+      task: "def has_close_elements(numbers, threshold): ...",
+      verifiedCandidateCount: 4,
+      usage: {
+        physicalAttemptAccounting: { nativeHttpAttemptsObserved: 20 },
+        totals: { attempts: 12, toolCallsKnown: 9 },
+      },
+      trees: [{
+        treeId: "T1",
+        plan: { summary: "Compare all pairs with nested loops." },
+        branches: [
+          { branchId: "A", status: "SOLVED", strategy: "Nested loop pair check", revisions: [{ revisionId: "A1", status: "ACCEPTED", verdict: { decision: "ACCEPT", blockers: [] }, checks: { status: "PASS", summary: "PASS: 1006 assertions", items: [{ id: "humaneval_base", name: "humaneval_base (7/7)", status: "PASS" }] }, artifactFiles: [{ name: "solution.py", content: "def has_close_elements(): pass", bytes: 30, lineCount: 1 }] }] },
+        ],
+      }],
+    },
+  };
+
+  context.__testFullRender(snapshot);
+  assert.equal(getNode("metric-budget").textContent, "20 HTTP calls");
+  assert.match(getNode("metric-budget-note").textContent, /20 native HTTP dispatches/);
+  assert.match(getNode("branches-summary").textContent, /1\/4 verified/);
+  assert.equal(getNode("branches-container").children.length, 1);
+  assert.equal(getNode("branches-container").children[0].className, "task-plan-banner");
+});
+

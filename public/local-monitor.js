@@ -46,6 +46,21 @@ function safeText(value, fallback = "Unknown") {
   try { return JSON.stringify(value); } catch { return fallback; }
 }
 
+function cleanText(value) {
+  if (value === null || value === undefined) return "";
+  return String(value).trim();
+}
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return "";
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function statusClass(status) {
   const value = String(status ?? "unknown").toLowerCase();
   if (/failed|error|blocked/.test(value)) return "bad";
