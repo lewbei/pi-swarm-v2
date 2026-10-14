@@ -150,7 +150,7 @@ function renderSessions() {
   const status = $("sessions-status");
   const query = $("session-search").value.trim().toLocaleLowerCase();
   const sessions = sessionIndex.sessions ?? [];
-  const visible = sessions.filter(session => [session.runId, session.status, session.provider, session.model, session.startedAt]
+  const visible = sessions.filter(session => [session.runId, session.taskTitle, session.status, session.provider, session.model, session.startedAt]
     .some(value => String(value ?? "").toLocaleLowerCase().includes(query)));
   list.replaceChildren();
   $("session-count").textContent = query ? `${visible.length} / ${sessions.length}` : `${sessions.length} saved`;
@@ -182,6 +182,7 @@ function renderSessions() {
     titleLine.append(element("span", "session-title", title));
     titleLine.append(element("span", `session-status ${statusClass(session.status) || "unknown"}`, prettyStatus(session.status)));
     button.append(titleLine);
+    if (session.taskTitle) button.append(element("span", "session-provider", session.taskTitle));
     button.append(element("span", "session-meta", session.startedAt ? formatTime(session.startedAt, true) : "Start time not recorded"));
     const provider = [session.provider, session.model].filter(Boolean).join(" · ");
     if (provider) button.append(element("span", "session-provider", provider));

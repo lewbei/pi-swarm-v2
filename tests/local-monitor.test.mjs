@@ -593,7 +593,15 @@ test("session index lists persisted run records, prefers the configured run for 
   const writeRun = (directory, run) => writeFile(path.join(directory, "run.json"), JSON.stringify(run));
   await writeRun(active, { runId: "run-a", status: "FAILED", startedAt: "2026-10-10T07:00:00Z", provider: "mock" });
   await writeRun(duplicate, { runId: "run-a", status: "DUPLICATE", startedAt: "2026-10-10T07:00:00Z" });
-  await writeRun(newest, { runId: "run-b", status: "VERIFIED_CANDIDATE", startedAt: "2026-10-10T08:00:00Z", provider: "mock" });
+  await writeRun(newest, {
+    runId: "run-b",
+    task: "# Official Benchmark Task: HumanEval/2 (`truncate_number`)\n\nCreate solution.py",
+    status: "VERIFIED_CANDIDATE",
+    champion: { branchId: "A", revisionId: "A1" },
+    verifiedCandidates: [],
+    startedAt: "2026-10-10T08:00:00Z",
+    provider: "mock",
+  });
   await writeRun(legacy, { status: "FAILED", startedAt: "2026-10-10T06:00:00Z" });
   await writeFile(path.join(active, "events.jsonl"), `${JSON.stringify({ at: "2026-10-10T07:00:01Z", type: "run_start" })}\n`);
 
@@ -602,6 +610,8 @@ test("session index lists persisted run records, prefers the configured run for 
   assert.equal(index.sessions.length, 3);
   assert.equal(index.activeSessionKey, index.sessions.find(session => session.runId === "run-a").sessionKey);
   assert.equal(index.sessions[0].runId, "run-b");
+  assert.equal(index.sessions[0].taskTitle, "Official Benchmark Task: HumanEval/2 (truncate_number)");
+  assert.equal(index.sessions[0].verifiedCandidateCount, 1);
   assert.equal(index.sessions.find(session => session.runId === "run-a").status, "FAILED");
   assert.equal(index.sessions.find(session => session.runId === "run-a").eventsAvailable, true);
   const idless = index.sessions.find(session => session.runId === null);

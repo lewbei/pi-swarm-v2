@@ -893,6 +893,24 @@ function projectBranches(run) {
   });
 }
 
+function countVerifiedCandidates(run) {
+  if (!run || typeof run !== "object") return null;
+  if (Array.isArray(run.verifiedCandidates) && run.verifiedCandidates.length > 0) {
+    return run.verifiedCandidates.length;
+  }
+  if (Array.isArray(run.trees) && run.trees.length > 0) {
+    let solved = 0;
+    for (const tree of run.trees) {
+      for (const branch of tree?.branches ?? []) {
+        if (String(branch?.status ?? "").toUpperCase() === "SOLVED") solved++;
+      }
+    }
+    if (solved > 0) return solved;
+  }
+  if (run.champion) return 1;
+  return Array.isArray(run.verifiedCandidates) ? 0 : null;
+}
+
 export function buildSnapshot({ run, events = [], journal = [], manifest = null, accounting = null,
   mode = "replay", sourceLabel = null, nowMs = Date.now(), sourceStates = {}, eventReferences = [], journalReferences = [] }) {
   const seenEventKeys = new Set();
@@ -1000,7 +1018,7 @@ export function buildSnapshot({ run, events = [], journal = [], manifest = null,
       champion: sanitizeForDisplay(run.champion ? { status: run.champion.status ?? "unknown",
         treeId: run.champion.treeId ?? null, branchId: run.champion.branchId ?? null,
         revisionId: run.champion.revisionId ?? null, artifactSha256: run.champion.artifactSha256 ?? null } : null),
-      verifiedCandidateCount: Array.isArray(run.verifiedCandidates) ? run.verifiedCandidates.length : null,
+      verifiedCandidateCount: countVerifiedCandidates(run),
     } : null,
     arms,
     budget: { total: Number.isSafeInteger(totalBudget) ? totalBudget : null,
@@ -1170,17 +1188,23 @@ async function discoverSessions(config = {}) {
     }
     const rawRunId = typeof run.runId === "string" && run.runId.trim() ? run.runId.trim()
       : typeof run.id === "string" && run.id.trim() ? run.id.trim() : null;
+    const rawTaskTitle = typeof run.task === "string"
+      ? (run.task.split(/\r?\n/).find(line => line.trim()) ?? "").replace(/^#+\s*/, "").replace(/`/g, "").trim()
+      : "";
+    const taskTitle = rawTaskTitle ? sanitizeForDisplay(rawTaskTitle.slice(0, 80)) : null;
     const sessionKey = sessionKeyFor(rawRunId, directory, sessionsRoot);
     const active = activePaths.has(directory);
+    const verifiedCandidateCount = countVerifiedCandidates(run);
     const summary = {
       sessionKey,
       runId: sanitizeForDisplay(rawRunId),
+      taskTitle,
       status: sanitizeForDisplay(run.status ?? "unknown"),
       startedAt: timestampOf({ startedAt: run.startedAt }),
       finishedAt: timestampOf({ startedAt: run.finishedAt }),
       provider: sanitizeForDisplay(run.provider ?? null),
       model: sanitizeForDisplay(run.model ?? null),
-      verifiedCandidateCount: Array.isArray(run.verifiedCandidates) ? run.verifiedCandidates.length : null,
+      verifiedCandidateCount,
       eventsAvailable: await hasSavedEvents(directory),
     };
     const candidate = { ...summary, directory, active, orderPath: path.relative(sessionsRoot, directory) };
