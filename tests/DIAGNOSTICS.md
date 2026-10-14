@@ -89,3 +89,21 @@ Offline SDK replay uses deterministic native SSE and no network. The live adapte
 The live inspector checks frozen source hashes, unchanged creation events, source/check/champion bytes, the before/after recall receipts, actual provider-native calls and returned tool text, protected parent diagnosis, scoreboard active counts, parent inheritance, genuine file repair, fresh review and selection after all branches finish. Its own core checks implement frozen F6; archived inspectors retain their historical diagnostic criteria. The separate exported champion Docker replay is retained. Controller receipts alone do not establish provider delivery.
 
 Earlier attempts remain under `live`, `live-retry` and `live-retry-2`, with their incomplete combined-gate results and classified observations. The Part 5 report explains the diagnostic changes and the inspector dependency correction. Positive and tampered-evidence regressions operate on copies of the saved source-frozen live fixture and make no provider requests.
+
+## Root-cause failure debugging & environment drift doctor
+
+`diagnostics/inspect-problem.mjs` provides a read-only root-cause debugger for both `pi_swarm.mjs` run directories (`run.json` + `events.jsonl`) and the deterministic acceptance pilot (`reports/2026-10-07-deterministic-acceptance-pilot`). Rather than forcing users to grep raw multi-megabyte JSON artifacts, it classifies each revision or pilot case into explicit failure stages (`WORKER_EXECUTION_ERROR`, `CHECK_COUNTEREXAMPLE_FAILURE`, `CHECK_ARTIFACT_INTEGRITY_ERROR`, `VERIFIER_PROTOCOL_FAILURE`, `VERIFIER_FALSE_BLOCKER_ON_PASS`, `STAGNATED_SAME_ARTIFACT`, `STAGNATED_SAME_FAILURE`, `VERIFIED_ACCEPTED`), formats exact executed check counterexamples (`input -> expected vs actual`) and terminal traceback lines, surfaces interrupted in-flight slots with write-ahead step journal tooling (`WriteAheadStepJournal`), and cross-checks LLM verifier `BLOCKER` text against executed check receipts to quarantine hallucinated syntax errors or misquoted counterexamples (`buildWitnessFirstDiagnosis`).
+
+```bash
+node tests/diagnostics/inspect-problem.mjs reports/2026-10-07-deterministic-acceptance-pilot --cell Q3/repeat1 --cell Q4/repeat1 --cell Q5/repeat1
+node tests/diagnostics/inspect-problem.mjs reports/2026-10-07-planner-equation-update/green-final/all-failure/run/run.json
+node --test tests/diagnostics/inspect-problem.test.mjs
+```
+
+`diagnostics/check-env-drift.mjs` compares a frozen SHA-256 manifest (`before.json`) against current disk state and separates blocking repository file tampering (`REPO_FILE_DRIFT`) from external global SDK upgrades (`EXTERNAL_SDK_DRIFT`, such as `@earendil-works/pi-coding-agent` upgrading from `1.0.4` to `1.1.0`), printing actionable remediation advice.
+
+```bash
+node tests/diagnostics/check-env-drift.mjs reports/2026-10-07-deterministic-acceptance-pilot/usage-fix/before.json
+node --test tests/diagnostics/check-env-drift.test.mjs
+```
+
