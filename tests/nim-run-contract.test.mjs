@@ -15,7 +15,7 @@ import {
   readNimLimiterSettings,
   readNimRunBudgetSettings,
   validateInheritedNimBrokerSnapshot,
-} from "../nim-http-limiter.mjs";
+} from "../pi_swarm.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const URL = "https://integrate.api.nvidia.com/v1/chat/completions";

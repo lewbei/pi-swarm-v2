@@ -12,7 +12,7 @@ import {
   parseRetryAfter,
   readNimLimiterSettings,
   startNimHttpLimiterBroker,
-} from "../nim-http-limiter.mjs";
+} from "../pi_swarm.mjs";
 
 const NIM_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 const settings = (overrides = {}) => ({

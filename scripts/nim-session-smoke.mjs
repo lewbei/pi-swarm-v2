@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { acquireNimRunLock, disablePiSdkRetries, installNimHttpLimiter, isNimModel,
-  readNimLimiterSettings, readNimRunBudgetSettings, verifyNimRunLockJoin } from "./nim-http-limiter.mjs";
+  readNimLimiterSettings, readNimRunBudgetSettings, verifyNimRunLockJoin } from "../pi_swarm.mjs";
 
 const LIVE_OPT_IN = "I_AUTHORIZE_ONE_NIM_REQUEST";
 const LIVE_OPT_IN_ENV = "PI_SWARM_ALLOW_LIVE_NIM_SMOKE";
@@ -319,7 +319,7 @@ export async function runNimSessionSmoke({ mode, outputPath }) {
     globalThis.fetch = fixtureFetch(undefined, scenario);
   }
   const sourceBytes = await readFile(new URL(import.meta.url));
-  const limiterBytes = await readFile(new URL("./nim-http-limiter.mjs", import.meta.url));
+  const limiterBytes = await readFile(new URL("../pi_swarm.mjs", import.meta.url));
   const sdkEntry = await findSdkEntry();
   const sdkPackagePath = path.resolve(path.dirname(sdkEntry), "../package.json");
   const sdkPackageBytes = await readFile(sdkPackagePath);

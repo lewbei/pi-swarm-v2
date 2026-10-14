@@ -3,18 +3,2137 @@
 // One planner freezes a shared plan per tree; branch-local revision loops finish before selection.
 // The source workspace is not changed. Copies are not OS security sandboxes.
 
-import { appendFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { lstatSync } from "node:fs";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { tmpdir } from "node:os";
+import { constants, lstatSync } from "node:fs";
+import { access, appendFile, chmod, cp, link, lstat, mkdir, mkdtemp, open, opendir, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { connect, createServer } from "node:net";
+import { hostname, tmpdir } from "node:os";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
-import { acquireNimRunLock, disablePiSdkRetries, installNimHttpLimiter, isNimModel, readNimLimiterSettings,
-  readNimRunBudgetSettings, verifyNimRunLockJoin } from "./nim-http-limiter.mjs";
-import { decideEmptyOutputRecovery } from "./empty-output-recovery.mjs";
-import { createScopedFileToolDefinitions } from "./file-tool-boundary.mjs";
-import { readBranchConfiguration } from "./branch-config.mjs";
-import { canReleaseOwnerLock, runProcess } from "./process-runner.mjs";
+import { Worker } from "node:worker_threads";
+
+// --- Inlined runtime modules (branch-config, empty-output-recovery, process-runner, file-tool-boundary, nim-http-limiter) ---
+
+const ALL_BRANCH_IDS = Object.freeze(["A", "B", "C", "D"]);
+
+export function readBranchConfiguration(raw = process.env.PI_SWARM_BRANCH_COUNT) {
+  const value = raw === undefined ? "4" : String(raw).trim();
+  if (value !== "1" && value !== "4") {
+    throw new Error("PI_SWARM_BRANCH_COUNT must be 1 or 4");
+  }
+  const count = Number(value);
+  return Object.freeze({ count, ids: Object.freeze(ALL_BRANCH_IDS.slice(0, count)) });
+}
+
+const READ_ONLY_BUILTIN_TOOLS = new Set(["find", "grep", "ls", "read"]);
+
+const retry = reason => Object.freeze({ decision: "RETRY", reason });
+const stop = reason => Object.freeze({ decision: "STOP_UNRESOLVED", reason });
+
+function nonemptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+/**
+ * Decide whether a successful model request with no assistant text may be
+ * retried. Tool execution is unknown unless the caller supplies complete,
+ * identity-matched lifecycle evidence. Raw arguments and results are never
+ * needed or accepted by this policy.
+ */
+export function decideEmptyOutputRecovery({ toolExecutions, telemetryComplete } = {}) {
+  if (telemetryComplete !== true || !Array.isArray(toolExecutions)) {
+    return stop("tool_execution_telemetry_incomplete");
+  }
+
+  if (toolExecutions.length === 0) return retry("no_tool_execution_started");
+
+  const seenIds = new Set();
+  for (const execution of toolExecutions) {
+    if (!execution || typeof execution !== "object" || Array.isArray(execution)
+      || Object.keys(execution).some(key => ![
+        "startToolCallId", "endToolCallId", "startToolName", "endToolName", "outcome", "toolProvenance",
+      ].includes(key))) {
+      return stop("tool_execution_record_invalid");
+    }
+
+    const { startToolCallId, endToolCallId, startToolName, endToolName, outcome, toolProvenance } = execution;
+    if (!nonemptyString(startToolCallId) || !nonemptyString(startToolName)) {
+      return stop("tool_execution_start_identity_missing");
+    }
+    if (!nonemptyString(endToolCallId) || !nonemptyString(endToolName) || !["COMPLETED", "FAILED"].includes(outcome)) {
+      return stop("tool_execution_completion_unknown");
+    }
+    if (startToolCallId !== endToolCallId || startToolName !== endToolName) {
+      return stop("tool_execution_identity_mismatch");
+    }
+    if (seenIds.has(startToolCallId)) return stop("tool_execution_identity_reused");
+    seenIds.add(startToolCallId);
+
+    if (toolProvenance !== "TRUSTED_BUILTIN_READ_ONLY" || !READ_ONLY_BUILTIN_TOOLS.has(startToolName)) {
+      return stop("tool_execution_not_proven_read_only");
+    }
+  }
+
+  return retry("completed_trusted_read_only_tool_activity");
+}
+
+const STDERR_TAIL_BYTES = 8_000;
+
+function decodeCaptured(buffer) {
+  let end = buffer.length;
+  let prefixStart = 0;
+  while (prefixStart < end && (buffer[prefixStart] & 0xc0) === 0x80) prefixStart++;
+  if (end) {
+    let suffixStart = end - 1;
+    while (suffixStart > 0 && (buffer[suffixStart] & 0xc0) === 0x80) suffixStart--;
+    const lead = buffer[suffixStart];
+    const expectedBytes = lead >= 0xf0 && lead <= 0xf4 ? 4 : lead >= 0xe0 && lead <= 0xef ? 3
+      : lead >= 0xc2 && lead <= 0xdf ? 2 : 1;
+    if (expectedBytes > end - suffixStart) end = suffixStart;
+  }
+  const text = buffer.subarray(prefixStart, end).toString("utf8");
+  return { text, parserBytes: Buffer.byteLength(text) };
+}
+
+export function canReleaseOwnerLock({ lockLease, transportSettled, unresolvedSdkRequests, unresolvedChildProcesses }) {
+  return !lockLease || (!!transportSettled && unresolvedSdkRequests === 0 && unresolvedChildProcesses !== true);
+}
+
+export function runProcess(command, args, cwd, limitBytes, options = {}) {
+  return new Promise((resolve, reject) => {
+    try { if (!options.allowAfterDeadline) options.assertRunActive?.("subprocess " + command); }
+    catch (error) { reject(error); return; }
+    const ownsProcessGroup = process.platform !== "win32";
+    const child = spawn(command, args, { cwd, env: options.env || process.env,
+      stdio: ["ignore", "pipe", "pipe"], detached: ownsProcessGroup });
+    let stdout = Buffer.alloc(0);
+    let stderr = Buffer.alloc(0);
+    let tooLarge = false;
+    let timedOut = false;
+    let cancelledByRun = false;
+    let outputBytesObserved = 0;
+    let stdoutBytesObserved = 0;
+    let stderrBytesObserved = 0;
+    let killTimer;
+    const controls = options.processControl || {};
+    const signalTree = (signal) => {
+      if (controls.signalTree) return controls.signalTree(child.pid, signal, child);
+      try {
+        if (ownsProcessGroup && child.pid) process.kill(-child.pid, signal);
+        else child.kill(signal);
+      } catch { /* The child or its group may already have exited. */ }
+    };
+    const processGroupExists = () => {
+      if (controls.processGroupExists) return controls.processGroupExists(child.pid, child);
+      if (!ownsProcessGroup || !child.pid) return false;
+      try { process.kill(-child.pid, 0); return true; }
+      catch (error) { return error?.code === "EPERM"; }
+    };
+    const stop = () => {
+      signalTree("SIGTERM");
+      killTimer ||= setTimeout(() => signalTree("SIGKILL"), 2_000);
+      killTimer.unref();
+    };
+    const finishGroupCleanup = async () => {
+      if (!processGroupExists()) return true;
+      signalTree("SIGTERM");
+      const waitForExit = async (timeoutMs) => {
+        const until = Date.now() + timeoutMs;
+        while (processGroupExists() && Date.now() < until) {
+          await new Promise(resolveWait => setTimeout(resolveWait, 50));
+        }
+      };
+      await waitForExit(options.cleanupTermGraceMs ?? 2_000);
+      if (processGroupExists()) {
+        signalTree("SIGKILL");
+        await waitForExit(options.cleanupKillGraceMs ?? 500);
+      }
+      return !processGroupExists();
+    };
+    const appendStdout = (chunk) => {
+      stdoutBytesObserved += chunk.byteLength;
+      if (stdout.byteLength + chunk.byteLength <= limitBytes || limitBytes <= 4_000) {
+        if (stdout.byteLength < limitBytes) {
+          const remaining = limitBytes - stdout.byteLength;
+          stdout = Buffer.concat([stdout, chunk.subarray(0, remaining)]);
+        }
+      } else {
+        const combined = Buffer.concat([stdout, chunk]);
+        const marker = Buffer.from("\n...[truncated]...\n", "utf8");
+        const tailLen = 1_980;
+        const headLen = limitBytes - marker.byteLength - tailLen;
+        stdout = Buffer.concat([
+          combined.subarray(0, headLen),
+          marker,
+          combined.subarray(combined.byteLength - tailLen),
+        ]);
+      }
+    };
+    const appendStderr = (chunk) => {
+      stderrBytesObserved += chunk.byteLength;
+      stderr = Buffer.concat([stderr, chunk]);
+      if (stderr.byteLength > STDERR_TAIL_BYTES) stderr = stderr.subarray(-STDERR_TAIL_BYTES);
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop();
+    }, options.timeoutMs || 600_000);
+    const runSignal = options.signal || null;
+    const onRunAbort = () => {
+      cancelledByRun = true;
+      stop();
+    };
+    if (runSignal?.aborted) onRunAbort();
+    else runSignal?.addEventListener("abort", onRunAbort, { once: true });
+
+    child.stdout.on("data", (chunk) => {
+      appendStdout(chunk);
+      outputBytesObserved += chunk.byteLength;
+      if (outputBytesObserved > limitBytes) {
+        tooLarge = true;
+        stop();
+      }
+    });
+    child.stderr.on("data", (chunk) => {
+      appendStderr(chunk);
+      outputBytesObserved += chunk.byteLength;
+      if (outputBytesObserved > limitBytes) {
+        tooLarge = true;
+        stop();
+      }
+    });
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      clearTimeout(killTimer);
+      runSignal?.removeEventListener("abort", onRunAbort);
+      reject(new Error("Could not start " + command + ": " + error.message));
+    });
+    child.once("close", async (code, signal) => {
+      clearTimeout(timer);
+      runSignal?.removeEventListener("abort", onRunAbort);
+      const descendantsTerminated = await finishGroupCleanup();
+      clearTimeout(killTimer);
+      if (!descendantsTerminated) options.onUnresolvedChildProcesses?.();
+      const parsedStdout = decodeCaptured(stdout);
+      const parsedStderr = decodeCaptured(stderr);
+      resolve({ code, signal, stdout: parsedStdout.text, stderr: parsedStderr.text, tooLarge,
+        timedOut, cancelledByRun, descendantsTerminated, outputLimitBytes: limitBytes, outputBytesObserved,
+        stdoutBytesObserved, stderrBytesObserved, stdoutBytesCaptured: stdout.byteLength, stderrBytesCaptured: stderr.byteLength,
+        stdoutParserInputBytes: parsedStdout.parserBytes, stderrParserInputBytes: parsedStderr.parserBytes,
+        runCancellationAcknowledged: cancelledByRun && code !== null && descendantsTerminated });
+    });
+  });
+}
+
+const BLOCKED_NAMES = new Set([
+  ".git", ".svn", ".hg", ".pi", ".codex", ".testguard", "node_modules",
+  ".ssh", ".aws", ".azure", ".docker", ".kube", ".gnupg", ".npmrc", ".netrc", ".git-credentials",
+  "auth.json", "credentials", "credentials.json", "credential.json",
+  "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "token.json", "access_token", "refresh_token",
+  "service-account.json", "service_account.json",
+]);
+const MAX_SEARCH_OUTPUT_BYTES = 200_000;
+const MAX_SEARCH_PATTERN_CHARS = 1024;
+const MAX_SEARCH_FILES = 1024;
+const MAX_SEARCH_ENTRIES = 5000;
+const MAX_SEARCH_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_SEARCH_TOTAL_BYTES = 16 * 1024 * 1024;
+const MAX_IGNORE_FILE_BYTES = 64 * 1024;
+const MAX_SEARCH_DURATION_MS = 5000;
+const MAX_REGEX_TASK_MS = 1000;
+const MAX_SEARCH_MATCHES = 1000;
+const MAX_SEARCH_CONTEXT_LINES = 100;
+const MAX_FIND_RESULTS = 1000;
+
+const REGEX_MATCH_WORKER_SOURCE = String.raw`
+const { parentPort } = require("node:worker_threads");
+parentPort.on("message", ({ id, source, flags, text, maxMatches }) => {
+  try {
+    const expression = new RegExp(source, flags);
+    const lines = text.split(/\r\n|\n|\r/);
+    const indices = [];
+    for (let index = 0; index < lines.length; index++) {
+      expression.lastIndex = 0;
+      if (expression.test(lines[index])) {
+        indices.push(index);
+        if (indices.length >= maxMatches) break;
+      }
+    }
+    parentPort.postMessage({ id, indices });
+  } catch (error) {
+    parentPort.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
+  }
+});
+`;
+
+function searchLimitError(reason) {
+  const error = new Error(`Search stopped: ${reason}; no partial results returned.`);
+  error.code = "PI_SWARM_SEARCH_LIMIT";
+  return error;
+}
+
+function abortSearchError() {
+  const error = new Error("Operation aborted");
+  error.code = "ABORT_ERR";
+  return error;
+}
+
+function createSearchBudget(signal) {
+  const deadline = performance.now() + MAX_SEARCH_DURATION_MS;
+  let entries = 0;
+  let files = 0;
+  let bytes = 0;
+  return {
+    check() {
+      if (signal?.aborted) throw abortSearchError();
+      if (performance.now() >= deadline) throw searchLimitError(`the ${MAX_SEARCH_DURATION_MS} ms time limit was reached`);
+    },
+    addEntry(isDirectory) {
+      this.check();
+      entries++;
+      if (entries > MAX_SEARCH_ENTRIES) throw searchLimitError(`the ${MAX_SEARCH_ENTRIES} entry limit was reached`);
+      if (!isDirectory) {
+        files++;
+        if (files > MAX_SEARCH_FILES) throw searchLimitError(`the ${MAX_SEARCH_FILES} file limit was reached`);
+      }
+    },
+    addBytes(amount) {
+      this.check();
+      if (bytes + amount > MAX_SEARCH_TOTAL_BYTES) {
+        throw searchLimitError(`the ${MAX_SEARCH_TOTAL_BYTES} byte total-read limit was reached`);
+      }
+      bytes += amount;
+    },
+    remainingBytes() {
+      this.check();
+      return MAX_SEARCH_TOTAL_BYTES - bytes;
+    },
+    remainingMs() {
+      this.check();
+      return Math.max(1, deadline - performance.now());
+    },
+  };
+}
+
+async function readBoundedFile(filePath, maxBytes, budget) {
+  let handle;
+  try {
+    budget.check();
+    const noFollow = constants.O_NOFOLLOW || 0;
+    handle = await open(filePath, constants.O_RDONLY | noFollow);
+    budget.check();
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error("Search input is no longer a regular file");
+    if (info.size > maxBytes) throw searchLimitError(`a file exceeded the ${maxBytes} byte per-file limit`);
+    const remainingBytes = budget.remainingBytes();
+    if (info.size > remainingBytes) {
+      throw searchLimitError(`the ${MAX_SEARCH_TOTAL_BYTES} byte total-read limit would be exceeded`);
+    }
+    const allowedBytes = Math.min(maxBytes, remainingBytes);
+    const buffer = Buffer.alloc(allowedBytes + 1);
+    let bytesRead = 0;
+    while (bytesRead < buffer.length) {
+      budget.check();
+      const requestBytes = Math.min(64 * 1024, buffer.length - bytesRead);
+      const result = await handle.read(buffer, bytesRead, requestBytes, bytesRead);
+      budget.check();
+      if (!result.bytesRead) break;
+      bytesRead += result.bytesRead;
+      if (bytesRead > maxBytes) throw searchLimitError(`a file exceeded the ${maxBytes} byte per-file limit`);
+      if (bytesRead > allowedBytes) {
+        throw searchLimitError(`the ${MAX_SEARCH_TOTAL_BYTES} byte total-read limit was reached`);
+      }
+    }
+    budget.addBytes(bytesRead);
+    return buffer.subarray(0, bytesRead);
+  } finally {
+    await handle?.close().catch(() => {});
+  }
+}
+
+function createRegexMatcher(source, flags, budget, signal) {
+  const worker = new Worker(REGEX_MATCH_WORKER_SOURCE, { eval: true });
+  let closed = false;
+  let termination = null;
+  let requestId = 0;
+  let pending = null;
+
+  const settle = (error, indices) => {
+    if (!pending) return;
+    const current = pending;
+    pending = null;
+    clearTimeout(current.timer);
+    signal?.removeEventListener("abort", current.onAbort);
+    if (error) current.reject(error);
+    else current.resolve(indices);
+  };
+  const onMessage = message => {
+    if (!pending || message?.id !== pending.id) return;
+    if (message.error) {
+      settle(new Error("Invalid grep regular expression"));
+      return;
+    }
+    try {
+      budget.check();
+      settle(null, message.indices);
+    } catch (error) {
+      settle(error);
+    }
+  };
+  const onError = error => settle(error);
+  const onExit = code => {
+    if (!closed && pending) settle(new Error(`Search worker exited unexpectedly (${code})`));
+  };
+  worker.on("message", onMessage);
+  worker.on("error", onError);
+  worker.on("exit", onExit);
+
+  const terminate = () => {
+    if (!termination) {
+      closed = true;
+      termination = worker.terminate().catch(() => {});
+    }
+    return termination;
+  };
+  return {
+    match(text, maxMatches) {
+      budget.check();
+      if (closed) throw new Error("Search worker is no longer available");
+      return new Promise((resolve, reject) => {
+        const id = ++requestId;
+        const timeoutMs = Math.max(1, Math.min(MAX_REGEX_TASK_MS, budget.remainingMs()));
+        const onAbort = () => {
+          settle(abortSearchError());
+          void terminate();
+        };
+        const timer = setTimeout(() => {
+          settle(searchLimitError(`the ${MAX_REGEX_TASK_MS} ms regular-expression time limit was reached`));
+          void terminate();
+        }, timeoutMs);
+        pending = { id, resolve, reject, timer, onAbort };
+        signal?.addEventListener("abort", onAbort, { once: true });
+        if (signal?.aborted) {
+          onAbort();
+          return;
+        }
+        try { worker.postMessage({ id, source, flags, text, maxMatches }); }
+        catch (error) { settle(error); }
+      });
+    },
+    async close() {
+      if (pending) settle(abortSearchError());
+      await terminate();
+      worker.removeListener("message", onMessage);
+      worker.removeListener("error", onError);
+      worker.removeListener("exit", onExit);
+    },
+  };
+}
+
+function denied() {
+  return new Error("File access denied by the assigned-workspace boundary");
+}
+
+function isWindowsAbsolute(input) {
+  return /^[a-z]:[\\/]/i.test(input) || /^\\\\/.test(input);
+}
+
+function containsTraversal(input) {
+  return input.split(/[\\/]+/).some(part => part === "..");
+}
+
+function isBlockedName(name) {
+  const lower = name.toLowerCase();
+  return BLOCKED_NAMES.has(lower)
+    || /^\.env(?:\.|$)/i.test(name)
+    || /^(?:auth|credential|credentials)(?:\.[^.]+)?$/i.test(name)
+    || /^(?:id_rsa|id_ed25519|id_ecdsa|id_dsa)(?:\.pub)?$/i.test(name)
+    || /\.(?:pem|key)$/i.test(name);
+}
+
+function hasBlockedComponent(root, candidate) {
+  const relative = path.relative(root, candidate);
+  return relative.split(path.sep).some(isBlockedName);
+}
+
+function toGlobRegex(pattern) {
+  let source = "^";
+  for (let i = 0; i < pattern.length; i++) {
+    const char = pattern[i];
+    if (char === "*" && pattern[i + 1] === "*") {
+      i++;
+      if (pattern[i + 1] === "/") {
+        source += "(?:.*/)?";
+        i++;
+      } else {
+        source += ".*";
+      }
+    } else if (char === "*") {
+      source += "[^/]*";
+    } else if (char === "?") {
+      source += "[^/]";
+    } else if (char === "[") {
+      const end = pattern.indexOf("]", i + 1);
+      if (end > i + 1) {
+        let characterClass = pattern.slice(i + 1, end);
+        if (characterClass.startsWith("!")) characterClass = "^" + characterClass.slice(1);
+        source += "[" + characterClass.replaceAll("\\", "\\\\") + "]";
+        i = end;
+      } else {
+        source += "\\[";
+      }
+    } else {
+      source += char.replace(/[|\\{}()[\]^$+?.]/g, "\\$&");
+    }
+  }
+  return new RegExp(source + "$");
+}
+
+function assertSearchPattern(pattern) {
+  if (typeof pattern !== "string" || pattern.includes("\0") || pattern.startsWith("/")
+      || isWindowsAbsolute(pattern) || containsTraversal(pattern)) throw denied();
+}
+
+function matchesGlob(relativePath, pattern) {
+  const normalizedPattern = pattern.replaceAll("\\", "/");
+  const candidate = normalizedPattern.includes("/")
+    ? relativePath
+    : path.posix.basename(relativePath);
+  return toGlobRegex(normalizedPattern).test(candidate);
+}
+
+function parseIgnoreRules(contents, base) {
+  const rules = [];
+  for (const sourceLine of contents.split(/\r\n|\n|\r/)) {
+    let line = sourceLine.trimEnd();
+    if (!line || line.startsWith("#")) continue;
+    let negated = false;
+    if (line.startsWith("\\#") || line.startsWith("\\!")) line = line.slice(1);
+    else if (line.startsWith("!")) {
+      negated = true;
+      line = line.slice(1);
+    }
+    if (!line || containsTraversal(line)) continue;
+    const directoryOnly = line.endsWith("/");
+    const anchored = line.startsWith("/");
+    line = line.replace(/^\//, "").replace(/\/$/, "");
+    if (!line) continue;
+    if (line.length > MAX_SEARCH_PATTERN_CHARS) {
+      throw searchLimitError(`a .gitignore pattern exceeded the ${MAX_SEARCH_PATTERN_CHARS} character limit`);
+    }
+    rules.push({ base, pattern: line.replaceAll("\\", "/"), directoryOnly, negated, anchored });
+  }
+  return rules;
+}
+
+function ignoreRuleMatches(rule, relativePath, isDirectory) {
+  if (rule.base && relativePath !== rule.base && !relativePath.startsWith(rule.base + "/")) return false;
+  const local = rule.base ? relativePath.slice(rule.base.length).replace(/^\//, "") : relativePath;
+  if (!local) return false;
+  if (rule.directoryOnly) {
+    const parts = local.split("/");
+    const directoryParts = isDirectory ? parts.length : parts.length - 1;
+    for (let length = 1; length <= directoryParts; length++) {
+      const candidate = parts.slice(0, length).join("/");
+      if (rule.anchored ? toGlobRegex(rule.pattern).test(candidate) : matchesGlob(candidate, rule.pattern)) return true;
+    }
+    return false;
+  }
+  if (rule.anchored) return toGlobRegex(rule.pattern).test(local);
+  if (rule.pattern.includes("/")) return matchesGlob(local, rule.pattern);
+  return local.split("/").some(part => matchesGlob(part, rule.pattern));
+}
+
+function isIgnored(rules, relativePath, isDirectory) {
+  let ignored = false;
+  for (const rule of rules) {
+    if (ignoreRuleMatches(rule, relativePath, isDirectory)) ignored = !rule.negated;
+  }
+  return ignored;
+}
+
+class FileAccessPolicy {
+  constructor(workspaceRoot, readOnlyRoots, workerWritable) {
+    this.workspaceRoot = workspaceRoot;
+    this.readOnlyRoots = readOnlyRoots;
+    this.workerWritable = workerWritable;
+  }
+
+  #lexicalRoot(candidate, write) {
+    if (write) {
+      if (!this.workerWritable) throw denied();
+      if (this.readOnlyRoots.some(root => within(root, candidate))) throw denied();
+      if (!within(this.workspaceRoot, candidate)) throw denied();
+      return this.workspaceRoot;
+    }
+    const roots = [this.workspaceRoot, ...this.readOnlyRoots]
+      .sort((a, b) => b.length - a.length);
+    return roots.find(root => within(root, candidate)) || null;
+  }
+
+  #physicalRoot(candidate, write) {
+    if (write) {
+      if (!this.workerWritable || !within(this.workspaceRoot, candidate)
+          || this.readOnlyRoots.some(root => within(root, candidate))) return null;
+      return this.workspaceRoot;
+    }
+    const roots = [this.workspaceRoot, ...this.readOnlyRoots]
+      .sort((a, b) => b.length - a.length);
+    return roots.find(root => within(root, candidate)) || null;
+  }
+
+  scopeRoot(candidate) {
+    return [this.workspaceRoot, ...this.readOnlyRoots]
+      .filter(root => within(root, candidate))
+      .sort((a, b) => b.length - a.length)[0] || null;
+  }
+
+  async authorize(input, { write = false, cwd = this.workspaceRoot } = {}) {
+    if (typeof input !== "string" || input.length === 0 || input.includes("\0")
+        || input.startsWith("~") || isWindowsAbsolute(input) || containsTraversal(input)) throw denied();
+    const lexicalPath = path.resolve(cwd, input);
+    const lexicalRoot = this.#lexicalRoot(lexicalPath, write);
+    if (!lexicalRoot || hasBlockedComponent(lexicalRoot, lexicalPath)) throw denied();
+
+    // Resolve the existing prefix so missing-file writes remain safe through symlink parents.
+    let current = lexicalPath;
+    const suffix = [];
+    while (true) {
+      let info;
+      try {
+        info = await lstat(current);
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw denied();
+        const parent = path.dirname(current);
+        if (parent === current) throw denied();
+        suffix.unshift(path.basename(current));
+        current = parent;
+        continue;
+      }
+
+      let resolved;
+      try {
+        resolved = await realpath(current);
+      } catch {
+        // Includes dangling symlinks: they cannot be treated as a safe new-file parent.
+        throw denied();
+      }
+      if (suffix.length && !(await stat(resolved)).isDirectory()) throw denied();
+      const physicalPath = path.resolve(resolved, ...suffix);
+      const physicalRoot = this.#physicalRoot(physicalPath, write);
+      if (!physicalRoot || hasBlockedComponent(physicalRoot, physicalPath)) throw denied();
+      return physicalPath;
+    }
+  }
+}
+
+async function createPolicy({ workspaceRoot, readOnlyInputs, role }) {
+  const workspace = await realpath(path.resolve(workspaceRoot));
+  if (!(await stat(workspace)).isDirectory()) throw new Error("Assigned workspace must be a directory");
+  const readOnlyRoots = [];
+  for (const inputRoot of readOnlyInputs) {
+    const resolved = await realpath(path.resolve(inputRoot));
+    if (!(await stat(resolved)).isDirectory()) throw new Error("Read-only file inputs must be directories");
+    if (resolved !== workspace && !readOnlyRoots.includes(resolved)) readOnlyRoots.push(resolved);
+  }
+  return new FileAccessPolicy(workspace, readOnlyRoots, role === "worker");
+}
+
+function wrapPathTool(definition, policy, { write = false } = {}) {
+  const execute = definition.execute;
+  definition.execute = async (toolCallId, params, signal, onUpdate, ctx) => {
+    const input = params?.path ?? ".";
+    await policy.authorize(input, { write });
+    return execute(toolCallId, params, signal, onUpdate, ctx);
+  };
+  return definition;
+}
+
+function safeReadOperations(policy, sdk) {
+  const checked = async (filePath, write = false) => policy.authorize(filePath, { write });
+  return {
+    access: async filePath => access(await checked(filePath), constants.R_OK),
+    readFile: async filePath => readFile(await checked(filePath)),
+    detectImageMimeType: typeof sdk.detectSupportedImageMimeTypeFromFile === "function"
+      ? async filePath => sdk.detectSupportedImageMimeTypeFromFile(await checked(filePath))
+      : undefined,
+  };
+}
+
+function safeEditOperations(policy) {
+  return {
+    access: async filePath => access(await policy.authorize(filePath, { write: true }), constants.R_OK | constants.W_OK),
+    readFile: async filePath => readFile(await policy.authorize(filePath, { write: true })),
+    writeFile: async (filePath, content) => writeFile(await policy.authorize(filePath, { write: true }), content, "utf8"),
+  };
+}
+
+function safeWriteOperations(policy) {
+  return {
+    mkdir: async directory => mkdir(await policy.authorize(directory, { write: true }), { recursive: true }),
+    writeFile: async (filePath, content) => writeFile(await policy.authorize(filePath, { write: true }), content, "utf8"),
+  };
+}
+
+function safeExists(policy) {
+  return async absolutePath => {
+    const safePath = await policy.authorize(absolutePath);
+    try {
+      await lstat(safePath);
+      return true;
+    } catch (error) {
+      if (error?.code === "ENOENT") return false;
+      throw error;
+    }
+  };
+}
+
+function safeFindOperations(policy) {
+  const signalContext = new AsyncLocalStorage();
+  return {
+    withSignal: (signal, operation) => signalContext.run(signal, operation),
+    exists: safeExists(policy),
+    glob: async (pattern, searchRoot, options = {}) => {
+      assertSearchPattern(pattern);
+      if (pattern.length > MAX_SEARCH_PATTERN_CHARS) {
+        throw searchLimitError(`a find pattern exceeded the ${MAX_SEARCH_PATTERN_CHARS} character limit`);
+      }
+      const signal = signalContext.getStore();
+      const budget = createSearchBudget(signal);
+      const safeRoot = await policy.authorize(searchRoot);
+      const ignore = options.ignore ?? [];
+      if (!Array.isArray(ignore)) throw new Error("Invalid find ignore patterns");
+      for (const globPattern of ignore) {
+        assertSearchPattern(globPattern);
+        if (globPattern.length > MAX_SEARCH_PATTERN_CHARS) {
+          throw searchLimitError(`a find ignore pattern exceeded the ${MAX_SEARCH_PATTERN_CHARS} character limit`);
+        }
+      }
+      const requestedLimit = Number.isFinite(options.limit) ? Math.floor(options.limit) : MAX_FIND_RESULTS;
+      const maxResults = Math.max(1, requestedLimit);
+      if (maxResults > MAX_FIND_RESULTS) {
+        throw searchLimitError(`the ${MAX_FIND_RESULTS} result limit was exceeded`);
+      }
+      const results = [];
+      for await (const entry of walkEntries(policy, safeRoot, budget)) {
+        budget.check();
+        if (entry.isDirectory) continue;
+        const relative = path.relative(safeRoot, entry.path).split(path.sep).join("/");
+        if (ignore.some(globPattern => matchesGlob(relative, globPattern))) continue;
+        if (!matchesGlob(relative, pattern)) continue;
+        results.push(relative);
+        if (results.length >= maxResults) break;
+      }
+      return results;
+    },
+  };
+}
+
+function safeLsOperations(policy) {
+  return {
+    exists: safeExists(policy),
+    stat: async absolutePath => stat(await policy.authorize(absolutePath)),
+    readdir: async absolutePath => readdir(await policy.authorize(absolutePath)),
+  };
+}
+
+async function* walkEntries(policy, startPath, budget) {
+  const root = await policy.authorize(startPath);
+  const scopeRoot = policy.scopeRoot(root);
+  if (!scopeRoot) throw denied();
+  const rootInfo = await stat(root);
+  budget.check();
+  if (!rootInfo.isDirectory()) {
+    budget.addEntry(false);
+    yield { path: root, isDirectory: false };
+    return;
+  }
+  const loadDirectoryRules = async (directory, inheritedRules) => {
+    budget.check();
+    const ignorePath = path.join(directory, ".gitignore");
+    let safeIgnorePath;
+    let ignoreInfo;
+    try {
+      safeIgnorePath = await policy.authorize(ignorePath);
+      ignoreInfo = await lstat(safeIgnorePath);
+    } catch {
+      // A missing or inaccessible ignore file does not widen file access beyond this workspace.
+      return inheritedRules;
+    }
+    if (!ignoreInfo.isFile()) return inheritedRules;
+    let bytes;
+    try { bytes = await readBoundedFile(safeIgnorePath, MAX_IGNORE_FILE_BYTES, budget); }
+    catch (error) {
+      if (error?.code === "ENOENT" || error?.code === "EACCES" || error?.code === "EPERM") return inheritedRules;
+      throw error;
+    }
+    const base = path.relative(scopeRoot, directory).split(path.sep).join("/");
+    return [...inheritedRules, ...parseIgnoreRules(bytes.toString("utf8"), base)];
+  };
+  const walk = async function* (directory, inheritedRules) {
+    budget.check();
+    const rules = await loadDirectoryRules(directory, inheritedRules);
+    budget.check();
+    const directoryHandle = await opendir(directory);
+    try {
+      budget.check();
+      for await (const entry of directoryHandle) {
+        budget.addEntry(entry.isDirectory());
+        const candidate = path.join(directory, entry.name);
+        if (isBlockedName(entry.name) || entry.isSymbolicLink()) continue;
+        let safePath;
+        try {
+          safePath = await policy.authorize(candidate);
+        } catch {
+          continue;
+        }
+        const info = await lstat(safePath);
+        budget.check();
+        if (info.isSymbolicLink()) continue;
+        const relative = path.relative(scopeRoot, safePath).split(path.sep).join("/");
+        if (isIgnored(rules, relative, info.isDirectory())) continue;
+        if (info.isDirectory()) {
+          yield { path: safePath, isDirectory: true };
+          yield* walk(safePath, rules);
+        } else if (info.isFile()) {
+          yield { path: safePath, isDirectory: false };
+        }
+      }
+      budget.check();
+    } finally {
+      await directoryHandle.close().catch(() => {});
+    }
+  };
+  const ancestors = [];
+  for (let parent = path.dirname(root); within(scopeRoot, parent); parent = path.dirname(parent)) {
+    budget.check();
+    ancestors.unshift(parent);
+    if (parent === scopeRoot) break;
+  }
+  let inheritedRules = [];
+  for (const ancestor of ancestors) inheritedRules = await loadDirectoryRules(ancestor, inheritedRules);
+  yield* walk(root, inheritedRules);
+}
+
+function escapeRegexLiteral(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+async function* singleFileEntry(filePath, budget) {
+  budget.addEntry(false);
+  yield { path: filePath, isDirectory: false };
+}
+
+function makeSafeGrepDefinition(definition, policy) {
+  definition.execute = async (_toolCallId, params, signal) => {
+    const { pattern, path: requestedPath = ".", glob, ignoreCase, literal, context, limit } = params;
+    if (typeof pattern !== "string" || pattern.includes("\0")) throw new Error("Invalid grep pattern");
+    if (pattern.length > MAX_SEARCH_PATTERN_CHARS) {
+      throw searchLimitError(`a grep pattern exceeded the ${MAX_SEARCH_PATTERN_CHARS} character limit`);
+    }
+    if (glob !== undefined) {
+      assertSearchPattern(glob);
+      if (glob.length > MAX_SEARCH_PATTERN_CHARS) {
+        throw searchLimitError(`a grep file glob exceeded the ${MAX_SEARCH_PATTERN_CHARS} character limit`);
+      }
+    }
+    const budget = createSearchBudget(signal);
+    budget.check();
+    const searchPath = await policy.authorize(requestedPath);
+    const searchInfo = await stat(searchPath);
+    budget.check();
+    if (!searchInfo.isDirectory() && !searchInfo.isFile()) throw denied();
+    const source = literal ? escapeRegexLiteral(pattern) : pattern;
+    const flags = ignoreCase ? "i" : "";
+    let expression;
+    try {
+      expression = new RegExp(source, flags);
+    } catch {
+      throw new Error("Invalid grep regular expression");
+    }
+    const maxMatches = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 100;
+    const contextLines = Number.isFinite(context) ? Math.max(0, Math.floor(context)) : 0;
+    if (maxMatches > MAX_SEARCH_MATCHES) {
+      throw searchLimitError(`the ${MAX_SEARCH_MATCHES} match limit was exceeded`);
+    }
+    if (contextLines > MAX_SEARCH_CONTEXT_LINES) {
+      throw searchLimitError(`the ${MAX_SEARCH_CONTEXT_LINES} context-line limit was exceeded`);
+    }
+    let matches = 0;
+    let outputBytes = 0;
+    let outputLimitReached = false;
+    const output = [];
+    const matcher = createRegexMatcher(source, flags, budget, signal);
+    const entries = searchInfo.isDirectory()
+      ? walkEntries(policy, searchPath, budget)
+      : singleFileEntry(searchPath, budget);
+    try {
+      for await (const file of entries) {
+        budget.check();
+        if (file.isDirectory) continue;
+        const relative = searchInfo.isDirectory()
+          ? path.relative(searchPath, file.path).split(path.sep).join("/")
+          : path.basename(file.path);
+        if (glob && !matchesGlob(relative, glob)) continue;
+        const safeFile = await policy.authorize(file.path);
+        const contents = await readBoundedFile(safeFile, MAX_SEARCH_FILE_BYTES, budget);
+        const content = contents.toString("utf8");
+        const lines = content.split(/\r\n|\n|\r/);
+        const matched = await matcher.match(content, maxMatches - matches);
+        matches += matched.length;
+        const selected = new Set();
+        for (const index of matched) {
+          for (let current = Math.max(0, index - contextLines);
+            current <= Math.min(lines.length - 1, index + contextLines); current++) selected.add(current);
+        }
+        for (const index of [...selected].sort((a, b) => a - b)) {
+          budget.check();
+          const isMatch = matched.includes(index);
+          const row = `${relative}${isMatch ? ":" : "-"}${index + 1}${isMatch ? ": " : "- "}${lines[index]}`;
+          const bytes = Buffer.byteLength(row) + 1;
+          if (outputBytes + bytes > MAX_SEARCH_OUTPUT_BYTES) {
+            outputLimitReached = true;
+            break;
+          }
+          output.push(row);
+          outputBytes += bytes;
+        }
+        if (outputLimitReached || matches >= maxMatches) break;
+      }
+    } finally { await matcher.close(); }
+    const text = output.join("\n") || "No matches found";
+    const details = outputLimitReached ? { outputLimitReached: true } : undefined;
+    return { content: [{ type: "text", text }], details };
+  };
+  return wrapPathTool(definition, policy);
+}
+
+/**
+ * Create SDK-native file tool definitions whose paths stay inside one assigned workspace
+ * or an explicitly configured read-only input. This is application-level containment,
+ * not an operating-system sandbox; another process can still race path checks.
+ */
+export async function createScopedFileToolDefinitions(sdk, {
+  workspaceRoot,
+  role,
+  readOnlyInputs = [],
+} = {}) {
+  if (!sdk || !["planner", "worker"].includes(role) || typeof workspaceRoot !== "string") {
+    throw new TypeError("A Pi SDK, assigned workspace, and planner/worker role are required");
+  }
+  const policy = await createPolicy({ workspaceRoot, readOnlyInputs, role });
+  const cwd = policy.workspaceRoot;
+  const definitions = [];
+  const requireFactory = name => {
+    const factory = sdk[name];
+    if (typeof factory !== "function") throw new Error(`Installed Pi SDK is missing ${name}`);
+    return factory;
+  };
+
+  definitions.push(wrapPathTool(requireFactory("createReadToolDefinition")(cwd, {
+    operations: safeReadOperations(policy, sdk),
+  }), policy));
+
+  if (role === "planner") {
+    definitions.push(makeSafeGrepDefinition(requireFactory("createGrepToolDefinition")(cwd), policy));
+    const findOperations = safeFindOperations(policy);
+    const findDefinition = requireFactory("createFindToolDefinition")(cwd, { operations: findOperations });
+    const findExecute = findDefinition.execute;
+    findDefinition.execute = (toolCallId, params, signal, onUpdate, ctx) =>
+      findOperations.withSignal(signal, () => findExecute(toolCallId, params, signal, onUpdate, ctx));
+    definitions.push(wrapPathTool(findDefinition, policy));
+    definitions.push(wrapPathTool(requireFactory("createLsToolDefinition")(cwd, {
+      operations: safeLsOperations(policy),
+    }), policy));
+  } else {
+    definitions.push(wrapPathTool(requireFactory("createWriteToolDefinition")(cwd, {
+      operations: safeWriteOperations(policy),
+    }), policy, { write: true }));
+    definitions.push(wrapPathTool(requireFactory("createEditToolDefinition")(cwd, {
+      operations: safeEditOperations(policy),
+    }), policy, { write: true }));
+  }
+
+  return definitions;
+}
+
+export const NIM_LIMITER_SOCKET_ENV = "PI_SWARM_NIM_LIMITER_SOCKET";
+
+const DEFAULTS = Object.freeze({
+  requestsPerMinute: 10,
+  maxInflight: 1,
+  max429Retries: 3,
+  backoffBaseMs: 1_000,
+  backoffMaxMs: 30_000,
+  pollIntervalMs: 25,
+  windowMs: 60_000,
+  minSpacingMs: 6_000,
+});
+const RUN_BUDGET_DEFAULTS = Object.freeze({ maxHttpAttempts: 200, maxElapsedMs: 3_600_000 });
+const MAX_429_RETRIES = 20;
+const MAX_INFLIGHT = 1_000;
+const MAX_RATE = 10_000;
+const MAX_BACKOFF_MS = 24 * 60 * 60 * 1_000;
+const NIM_HOST = "integrate.api.nvidia.com";
+const BROKER_METHODS = new Set(["acquire", "start", "markInvoked", "cancelBeforeInvoke", "observe", "release", "snapshot", "reconcile"]);
+const SAFE_TRANSPORT_ERROR_CODES = new Set(["ABORT_ERR", "EACCES", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET",
+  "EHOSTDOWN", "EHOSTUNREACH", "EPIPE", "ENETDOWN", "ENETRESET", "ENETUNREACH", "ENOTFOUND", "ETIMEDOUT"]);
+
+function safeTransportErrorCode(error) {
+  let current = error;
+  for (let depth = 0; current && depth < 4; depth++, current = current.cause) {
+    if (SAFE_TRANSPORT_ERROR_CODES.has(current.code)) return current.code;
+  }
+  return null;
+}
+
+function parseIntegerSetting(env, name, fallback, min, max) {
+  const raw = env[name];
+  if (raw === undefined || raw === "") return fallback;
+  if (typeof raw !== "string" || !/^\d+$/.test(raw)) throw new Error(name + " must be an integer in range");
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < min || value > max) throw new Error(name + " must be an integer in range");
+  return value;
+}
+
+export function readNimLimiterSettings(env = process.env) {
+  const settings = {
+    requestsPerMinute: parseIntegerSetting(env, "PI_SWARM_NIM_REQUESTS_PER_MINUTE", DEFAULTS.requestsPerMinute, 1, MAX_RATE),
+    maxInflight: parseIntegerSetting(env, "PI_SWARM_NIM_MAX_INFLIGHT", DEFAULTS.maxInflight, 1, MAX_INFLIGHT),
+    max429Retries: parseIntegerSetting(env, "PI_SWARM_NIM_MAX_429_RETRIES", DEFAULTS.max429Retries, 0, MAX_429_RETRIES),
+    backoffBaseMs: parseIntegerSetting(env, "PI_SWARM_NIM_BACKOFF_BASE_MS", DEFAULTS.backoffBaseMs, 0, MAX_BACKOFF_MS),
+    backoffMaxMs: parseIntegerSetting(env, "PI_SWARM_NIM_BACKOFF_MAX_MS", DEFAULTS.backoffMaxMs, 0, MAX_BACKOFF_MS),
+    pollIntervalMs: parseIntegerSetting(env, "PI_SWARM_NIM_POLL_INTERVAL_MS", DEFAULTS.pollIntervalMs, 1, 10_000),
+    windowMs: 60_000,
+    minSpacingMs: parseIntegerSetting(env, "PI_SWARM_NIM_MIN_SPACING_MS", DEFAULTS.minSpacingMs, 0, MAX_BACKOFF_MS),
+  };
+  return Object.freeze(settings);
+}
+
+export function readNimRunBudgetSettings(env = process.env) {
+  const unsupportedStrictLimits = ["PI_SWARM_MAX_TOTAL_TOKENS", "PI_SWARM_MAX_OUTPUT_TOKENS", "PI_SWARM_MAX_SPEND_USD"]
+    .filter(name => env[name] !== undefined && env[name] !== "");
+  if (unsupportedStrictLimits.length) {
+    throw new Error("Strict token or spend ceiling is unsupported without validated provider capacity and pricing: "
+      + unsupportedStrictLimits.join(", "));
+  }
+  return Object.freeze({
+    maxHttpAttempts: parseIntegerSetting(env, "PI_SWARM_NIM_MAX_RUN_ATTEMPTS", RUN_BUDGET_DEFAULTS.maxHttpAttempts, 1, 1_000_000),
+    maxElapsedMs: parseIntegerSetting(env, "PI_SWARM_MAX_RUN_ELAPSED_MS", RUN_BUDGET_DEFAULTS.maxElapsedMs, 1, 7 * 24 * 60 * 60 * 1_000),
+    source: env.PI_SWARM_NIM_MAX_RUN_ATTEMPTS !== undefined || env.PI_SWARM_MAX_RUN_ELAPSED_MS !== undefined
+      ? "user-configured" : "offline-engineering-defaults",
+    tokenCeiling: null,
+    outputTokenCeiling: null,
+    spendCeilingUsd: null,
+    unavailableCeilings: ["input_tokens", "output_tokens", "total_tokens", "spend_usd"],
+  });
+}
+
+export function parseRetryAfter(value, wallNowMs = Date.now()) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const trimmed = value.trim();
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const milliseconds = Number(trimmed) * 1_000;
+    return Number.isFinite(milliseconds) ? milliseconds : null;
+  }
+  if (!/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(trimmed)) return null;
+  const timestamp = Date.parse(trimmed);
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toUTCString() !== trimmed) return null;
+  return Math.max(0, timestamp - wallNowMs);
+}
+
+function makeAbortError() {
+  const error = new Error("The operation was aborted");
+  error.name = "AbortError";
+  return error;
+}
+
+function sleepWithAbort(ms, signal, sleep) {
+  if (signal?.aborted) return Promise.reject(makeAbortError());
+  if (!signal) return Promise.resolve(sleep(ms));
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener("abort", onAbort);
+      if (error) reject(error);
+      else resolve();
+    };
+    const onAbort = () => finish(makeAbortError());
+    signal.addEventListener("abort", onAbort, { once: true });
+    if (signal.aborted) onAbort();
+    else Promise.resolve().then(() => sleep(ms)).then(() => finish(), finish);
+  });
+}
+
+function linkedAbortController(signal) {
+  const controller = new AbortController();
+  const forwardAbort = () => controller.abort(signal?.reason);
+  if (signal?.aborted) forwardAbort();
+  else signal?.addEventListener("abort", forwardAbort, { once: true });
+  return {
+    signal: controller.signal,
+    abort(reason) { if (!controller.signal.aborted) controller.abort(reason); },
+    cleanup() { signal?.removeEventListener("abort", forwardAbort); },
+  };
+}
+
+function processIsAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid < 1) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM";
+  }
+}
+
+export function createNimHttpLimiterBroker(options = {}) {
+  const settings = { ...DEFAULTS, ...(options.settings || options) };
+  const budgetOptions = options.budget || options;
+  const now = options.nowMonotonicMs || monotonicNowMs;
+  const random = options.random || Math.random;
+  const active = new Map();
+  const attempts = [];
+  const lifecycleAttempts = [];
+  const possibleAttempts = [];
+  const reservations = [];
+  const attemptsByPermit = new Map();
+  let pendingStarts = 0;
+  let blockedUntilMs = 0;
+  let backoffLevel = 0;
+  let nextAllowedAtMs = Number.NEGATIVE_INFINITY;
+  let serial = Promise.resolve();
+  const startedAtMonotonicMs = Number.isFinite(options.startedAtMonotonicMs) ? options.startedAtMonotonicMs : now();
+  const maxElapsedMs = Number.isSafeInteger(budgetOptions.maxElapsedMs) && budgetOptions.maxElapsedMs > 0
+    ? budgetOptions.maxElapsedMs : RUN_BUDGET_DEFAULTS.maxElapsedMs;
+  const maxHttpAttempts = Number.isSafeInteger(budgetOptions.maxHttpAttempts) && budgetOptions.maxHttpAttempts > 0
+    ? budgetOptions.maxHttpAttempts : RUN_BUDGET_DEFAULTS.maxHttpAttempts;
+  const runId = typeof options.runId === "string" ? options.runId : null;
+
+  function chargedAttemptCount() {
+    return lifecycleAttempts.length + possibleAttempts.length + pendingStarts;
+  }
+
+  function recordPossibleSubmission(permit, nowMs, reason) {
+    if (!permit?.pendingStart) return null;
+    pendingStarts = Math.max(0, pendingStarts - 1);
+    permit.pendingStart = false;
+    const reservation = reservations.find(item => item.reservationId === permit.reservationId);
+    if (!reservation || reservation.state !== "RESERVED_NOT_SUBMITTED") return null;
+    reservation.state = "SUBMISSION_UNKNOWN";
+    reservation.terminalAtMonotonicMs = nowMs;
+    reservation.terminalReason = reason;
+    reservation.outcome = "SUBMISSION_UNKNOWN";
+    reservation.possibleAtMonotonicMs = nowMs;
+    // The native call may have happened after authorization and before the
+    // owner died or lost its broker acknowledgement. Charge it conservatively
+    // at detection time for the rolling window.
+    let index = attempts.findIndex(timestamp => timestamp > nowMs);
+    if (index < 0) index = attempts.length;
+    attempts.splice(index, 0, nowMs);
+    nextAllowedAtMs = Math.max(nextAllowedAtMs, nowMs + settings.minSpacingMs);
+    const possibleAttempt = {
+      httpAttemptId: permit.context?.httpAttemptId || null,
+      retryOfHttpAttemptId: permit.context?.retryOfHttpAttemptId || null,
+      reservationId: permit.reservationId,
+      runId,
+      outcome: "SUBMISSION_UNKNOWN",
+      possibleOnly: true,
+      possibleAtMonotonicMs: nowMs,
+      reason,
+      ...permit.context,
+    };
+    possibleAttempts.push(possibleAttempt);
+    return { reservation: { ...reservation }, attempt: { ...possibleAttempt } };
+  }
+
+  function locked(action) {
+    const previous = serial;
+    let release;
+    serial = new Promise(resolve => { release = resolve; });
+    return previous.then(action).finally(release);
+  }
+
+  function prune(nowMs) {
+    const cutoff = nowMs - settings.windowMs;
+    while (attempts.length && attempts[0] <= cutoff) attempts.shift();
+    for (const [id, permit] of active) {
+      if (!processIsAlive(permit.pid)) {
+        if (permit.pendingStart) {
+          recordPossibleSubmission(permit, nowMs, "owner_died_before_dispatch_acknowledgement");
+        }
+        const attempt = attemptsByPermit.get(id);
+        if (attempt && attempt.outcome === "SUBMITTED") {
+          attempt.outcome = "OUTCOME_UNKNOWN";
+          attempt.terminalAtMonotonicMs = nowMs;
+        }
+        const submittedReservation = permit.reservationId
+          && reservations.find(item => item.reservationId === permit.reservationId);
+        if (submittedReservation && submittedReservation.state === "SUBMITTED") {
+          submittedReservation.state = "SUBMITTED_TERMINAL";
+          submittedReservation.terminalAtMonotonicMs = nowMs;
+          submittedReservation.outcome = attempt?.outcome || "OUTCOME_UNKNOWN";
+        }
+        attemptsByPermit.delete(id);
+        active.delete(id);
+      }
+    }
+  }
+
+  function terminalDenial(nowMs) {
+    if (nowMs >= startedAtMonotonicMs + maxElapsedMs) return { reason: "deadline", terminal: true };
+    if (chargedAttemptCount() >= maxHttpAttempts) return { reason: "attempt_limit", terminal: true };
+    return null;
+  }
+
+  function snapshotUnsafe(nowMs) {
+    prune(nowMs);
+    return {
+      requestsInWindow: attempts.length,
+      reservedInWindow: pendingStarts,
+      inflight: active.size,
+      blockedUntilMs,
+      backoffLevel,
+      maxRequestsPerMinute: settings.requestsPerMinute,
+      windowMs: settings.windowMs,
+      maxInflight: settings.maxInflight,
+      minSpacingMs: settings.minSpacingMs,
+      max429Retries: settings.max429Retries,
+      backoffBaseMs: settings.backoffBaseMs,
+      backoffMaxMs: settings.backoffMaxMs,
+      pollIntervalMs: settings.pollIntervalMs,
+      runId,
+      maxHttpAttempts,
+      maxElapsedMs,
+      httpAttempts: lifecycleAttempts.length,
+      actualAcknowledgedHttpAttempts: lifecycleAttempts.length,
+      possibleSubmissionHttpAttempts: possibleAttempts.length,
+      chargedHttpAttempts: chargedAttemptCount(),
+      startedAtMonotonicMs,
+      deadlineAtMonotonicMs: startedAtMonotonicMs + maxElapsedMs,
+      elapsedMs: Math.max(0, nowMs - startedAtMonotonicMs),
+    };
+  }
+
+  function rateWaitMs(nowMs) {
+    if (attempts.length >= settings.requestsPerMinute) {
+      return Math.max(1, attempts[0] + settings.windowMs - nowMs);
+    }
+    return settings.pollIntervalMs;
+  }
+
+  return {
+    async acquire({ pid = process.pid } = {}) {
+      return locked(() => {
+        const nowMs = now();
+        prune(nowMs);
+        const denial = terminalDenial(nowMs);
+        if (denial) return { granted: false, ...denial, ...snapshotUnsafe(nowMs) };
+        const cooldownMs = Math.max(0, blockedUntilMs - nowMs);
+        if (cooldownMs > 0) return { granted: false, reason: "cooldown", waitMs: cooldownMs };
+        if (active.size >= settings.maxInflight) return { granted: false, reason: "inflight", waitMs: settings.pollIntervalMs };
+        if (attempts.length + pendingStarts >= settings.requestsPerMinute) {
+          return { granted: false, reason: "rate", waitMs: rateWaitMs(nowMs) };
+        }
+        const id = randomUUID();
+        active.set(id, { pid, grantedAtMs: nowMs, startedAtMs: null, context: {} });
+        return { granted: true, id, grantedAtMs: nowMs, inflight: active.size };
+      });
+    },
+    async start(id, context = {}) {
+      return locked(() => {
+        const nowMs = now();
+        prune(nowMs);
+        const permit = active.get(id);
+        if (!permit) return { started: false, reason: "permit-expired", waitMs: 1 };
+        const denial = terminalDenial(nowMs);
+        if (denial) return { started: false, granted: false, ...denial, ...snapshotUnsafe(nowMs) };
+        const cooldownMs = Math.max(0, blockedUntilMs - nowMs);
+        if (cooldownMs > 0) return { started: false, reason: "cooldown", waitMs: cooldownMs };
+        const spacingWaitMs = Math.max(0, nextAllowedAtMs - nowMs);
+        if (spacingWaitMs > 0) return { started: false, reason: "min-spacing", waitMs: spacingWaitMs };
+        if (settings.minSpacingMs > 0 && pendingStarts > 0) {
+          return { started: false, reason: "dispatch-pending", waitMs: settings.pollIntervalMs };
+        }
+        if (attempts.length + pendingStarts >= settings.requestsPerMinute) {
+          return { started: false, reason: "rate", waitMs: rateWaitMs(nowMs) };
+        }
+        pendingStarts++;
+        const reservationId = randomUUID();
+        permit.pendingStart = true;
+        permit.reservationId = reservationId;
+        permit.reservedAtMs = nowMs;
+        permit.context = { ...context };
+        nextAllowedAtMs = nowMs + settings.minSpacingMs;
+        const reservation = { reservationId, runId, state: "RESERVED_NOT_SUBMITTED", reservedAtMonotonicMs: nowMs,
+          terminalAtMonotonicMs: null, context: { ...context } };
+        reservations.push(reservation);
+        return { started: true, reservationId, reservedAtMs: nowMs, reservedAtMonotonicMs: nowMs,
+          ...snapshotUnsafe(nowMs) };
+      });
+    },
+    async cancelBeforeInvoke(id) {
+      return locked(() => {
+        const nowMs = now();
+        const permit = active.get(id);
+        if (!permit?.pendingStart) return { cancelled: false, ...snapshotUnsafe(nowMs) };
+        pendingStarts = Math.max(0, pendingStarts - 1);
+        permit.pendingStart = false;
+        const reservation = reservations.find(item => item.reservationId === permit.reservationId);
+        if (reservation && reservation.state === "RESERVED_NOT_SUBMITTED") {
+          reservation.state = "CANCELLED_BEFORE_SUBMISSION";
+          reservation.terminalAtMonotonicMs = nowMs;
+          reservation.terminalReason = "client_acknowledged_preinvoke_cancellation";
+        }
+        return { cancelled: true, terminalReservation: reservation ? { ...reservation } : null,
+          ...snapshotUnsafe(nowMs) };
+      });
+    },
+    async markInvoked(id, metadata = {}) {
+      if (Number.isFinite(metadata)) metadata = { invokedAtMs: metadata };
+      const { invokedAtMs, httpAttemptId = randomUUID(), retryOfHttpAttemptId = null, ...context } = metadata || {};
+      return locked(() => {
+        const nowMs = now();
+        const permit = active.get(id);
+        if (!permit || !permit.pendingStart) throw new Error("NIM limiter dispatch reservation is missing");
+        pendingStarts = Math.max(0, pendingStarts - 1);
+        permit.pendingStart = false;
+        const actualAt = Number.isFinite(invokedAtMs) ? Math.max(permit.reservedAtMs, Math.min(invokedAtMs, nowMs)) : nowMs;
+        permit.startedAtMs = actualAt;
+        nextAllowedAtMs = Math.max(nextAllowedAtMs, actualAt + settings.minSpacingMs);
+        let index = attempts.findIndex(timestamp => timestamp > actualAt);
+        if (index < 0) index = attempts.length;
+        attempts.splice(index, 0, actualAt);
+        const reservation = reservations.find(item => item.reservationId === permit.reservationId);
+        if (reservation) {
+          reservation.state = "SUBMITTED";
+          reservation.submittedAtMonotonicMs = actualAt;
+          reservation.httpAttemptId = httpAttemptId;
+        }
+        const attempt = { httpAttemptId, retryOfHttpAttemptId, runId, outcome: "SUBMITTED",
+          preparedAtMonotonicMs: permit.context?.preparedAtMonotonicMs ?? permit.grantedAtMs,
+          queuedAtMonotonicMs: permit.grantedAtMs, reservedAtMonotonicMs: permit.reservedAtMs,
+          submittedAtMonotonicMs: actualAt, responseAtMonotonicMs: null, terminalAtMonotonicMs: null,
+          status: null, ...permit.context, ...context };
+        lifecycleAttempts.push(attempt);
+        attemptsByPermit.set(id, attempt);
+        const state = snapshotUnsafe(nowMs);
+        return { invoked: true, httpAttemptId, invokedAtMs: actualAt, ...state };
+      });
+    },
+    async observe(id, { status, retryAfterMs = null } = {}) {
+      return locked(() => {
+        const nowMs = now();
+        const permit = active.get(id);
+        if (!permit) return { observed: false, ...snapshotUnsafe(nowMs) };
+        const attempt = attemptsByPermit.get(id);
+        if (attempt) {
+          attempt.responseAtMonotonicMs = nowMs;
+          attempt.status = Number.isInteger(status) ? status : null;
+          attempt.outcome = Number.isInteger(status) ? "RESPONSE_RECEIVED" : "OUTCOME_UNKNOWN";
+        }
+        const reservation = permit.reservationId && reservations.find(item => item.reservationId === permit.reservationId);
+        if (reservation && reservation.state === "SUBMITTED") {
+          reservation.responseAtMonotonicMs = nowMs;
+          reservation.outcome = Number.isInteger(status) ? "RESPONSE_RECEIVED" : "OUTCOME_UNKNOWN";
+        }
+        if (status === 429) {
+          backoffLevel++;
+          const exponential = settings.backoffBaseMs === 0 ? 0
+            : Math.min(settings.backoffBaseMs * (2 ** Math.min(backoffLevel - 1, 30)), settings.backoffMaxMs);
+          const jitteredBackoffMs = exponential === 0 ? 0 : Math.floor(exponential * (0.5 + random() * 0.5));
+          const backoffWaitMs = Math.max(jitteredBackoffMs, Number.isFinite(retryAfterMs) ? Math.max(0, retryAfterMs) : 0);
+          blockedUntilMs = Math.max(blockedUntilMs, nowMs + backoffWaitMs);
+          return { observed: true, status, retryAfterMs, jitteredBackoffMs, backoffWaitMs,
+            ...snapshotUnsafe(nowMs) };
+        }
+        if (Number.isInteger(status) && status >= 200 && status < 300) backoffLevel = 0;
+        return { observed: true, status: Number.isInteger(status) ? status : null,
+          backoffWaitMs: 0, ...snapshotUnsafe(nowMs) };
+      });
+    },
+    async release(id) {
+      return locked(() => {
+        const nowMs = now();
+        const permit = active.get(id);
+        let terminalReservation = null;
+        if (permit?.pendingStart) {
+          const possible = recordPossibleSubmission(permit, nowMs, "released_without_preinvoke_cancellation_acknowledgement");
+          terminalReservation = possible?.reservation || null;
+        }
+        const attempt = attemptsByPermit.get(id);
+        const submittedReservation = permit?.reservationId
+          && reservations.find(item => item.reservationId === permit.reservationId);
+        if (submittedReservation && submittedReservation.state === "SUBMITTED") {
+          submittedReservation.state = "SUBMITTED_TERMINAL";
+          submittedReservation.terminalAtMonotonicMs = nowMs;
+          submittedReservation.outcome = attempt?.outcome === "SUBMITTED" ? "OUTCOME_UNKNOWN" : attempt?.outcome || "OUTCOME_UNKNOWN";
+        }
+        if (attempt && attempt.outcome === "SUBMITTED") {
+          attempt.outcome = "OUTCOME_UNKNOWN";
+          attempt.terminalAtMonotonicMs = nowMs;
+        } else if (attempt) attempt.terminalAtMonotonicMs = nowMs;
+        attemptsByPermit.delete(id);
+        active.delete(id);
+        return { ...snapshotUnsafe(now()), terminalAttempt: attempt ? { ...attempt } : null, terminalReservation };
+      });
+    },
+    async snapshot() {
+      return locked(() => snapshotUnsafe(now()));
+    },
+    async reconcile() {
+      return locked(() => {
+        const nowMs = now();
+        prune(nowMs);
+        const elapsedMs = Math.max(0, nowMs - startedAtMonotonicMs);
+        const status = nowMs >= startedAtMonotonicMs + maxElapsedMs ? "DEADLINE"
+          : chargedAttemptCount() >= maxHttpAttempts ? "ATTEMPT_LIMIT" : "ACTIVE";
+        return { status, runId, startedAtMonotonicMs, deadlineAtMonotonicMs: startedAtMonotonicMs + maxElapsedMs,
+          elapsedMs, limits: { maxHttpAttempts, maxElapsedMs, requestsPerMinute: settings.requestsPerMinute,
+            maxInflight: settings.maxInflight, minSpacingMs: settings.minSpacingMs,
+            max429Retries: settings.max429Retries, backoffBaseMs: settings.backoffBaseMs,
+            backoffMaxMs: settings.backoffMaxMs, pollIntervalMs: settings.pollIntervalMs, windowMs: settings.windowMs },
+          attempts: lifecycleAttempts.map(item => ({ ...item, outcome: item.outcome === "SUBMITTED" ? "OUTCOME_UNKNOWN" : item.outcome })),
+          possibleAttempts: possibleAttempts.map(item => ({ ...item })),
+          counts: { actualAcknowledgedHttpAttempts: lifecycleAttempts.length,
+            possibleSubmissionHttpAttempts: possibleAttempts.length, chargedHttpAttempts: chargedAttemptCount() },
+          reservations: reservations.filter(item => ["RESERVED_NOT_SUBMITTED", "SUBMISSION_UNKNOWN"].includes(item.state))
+            .map(item => ({ ...item })),
+          activeReservations: reservations.filter(item => item.state === "RESERVED_NOT_SUBMITTED").map(item => ({ ...item })),
+          terminalReservations: reservations.filter(item => item.state !== "RESERVED_NOT_SUBMITTED").map(item => ({ ...item })),
+          snapshot: snapshotUnsafe(nowMs) };
+      });
+    },
+  };
+}
+
+function serializeError(error) {
+  return { name: error?.name === "AbortError" ? "AbortError" : "Error", message: "NIM limiter broker operation failed" };
+}
+
+function invokeBroker(method, args, broker) {
+  if (method === "acquire") return broker.acquire(args);
+  if (method === "start") return broker.start(args.id, args.context);
+  if (method === "markInvoked") return broker.markInvoked(args.id, args.metadata);
+  if (method === "cancelBeforeInvoke") return broker.cancelBeforeInvoke(args.id);
+  if (method === "observe") return broker.observe(args.id, args);
+  if (method === "release") return broker.release(args.id);
+  if (method === "reconcile") return broker.reconcile();
+  return broker.snapshot();
+}
+
+function respond(socket, request, broker) {
+  const { id, method, args = {} } = request;
+  if (!BROKER_METHODS.has(method)) {
+    socket.end(JSON.stringify({ id, error: { name: "Error", message: "Unknown broker operation" } }) + "\n");
+    return;
+  }
+  Promise.resolve(invokeBroker(method, args, broker)).then(result => {
+    socket.end(JSON.stringify({ id, result }) + "\n");
+  }, error => {
+    socket.end(JSON.stringify({ id, error: serializeError(error) }) + "\n");
+  });
+}
+
+export async function startNimHttpLimiterBroker({ settings = readNimLimiterSettings(), budget, directory, ...clockOptions } = {}) {
+  const ownsDirectory = !directory;
+  const brokerDirectory = directory || await mkdtemp(path.join(tmpdir(), "pi-nim-limit-"));
+  const socketPath = path.join(brokerDirectory, "limiter.sock");
+  const broker = createNimHttpLimiterBroker({ ...settings, ...budget, ...clockOptions });
+  const server = createServer(socket => {
+    let data = "";
+    socket.setEncoding("utf8");
+    socket.on("data", chunk => {
+      data += chunk;
+      const newline = data.indexOf("\n");
+      if (newline < 0) return;
+      const line = data.slice(0, newline);
+      try { respond(socket, JSON.parse(line), broker); }
+      catch { socket.end(JSON.stringify({ error: { name: "Error", message: "Invalid broker request" } }) + "\n"); }
+    });
+    socket.on("error", () => {});
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(socketPath, resolve);
+  });
+  await chmod(socketPath, 0o600);
+  return {
+    socketPath,
+    broker,
+    async close() {
+      await new Promise(resolve => server.close(() => resolve()));
+      await rm(socketPath, { force: true });
+      if (ownsDirectory) await rm(brokerDirectory, { recursive: true, force: true });
+    },
+  };
+}
+
+export function connectNimHttpLimiterBroker(socketPath) {
+  if (typeof socketPath !== "string" || !socketPath) throw new Error("NIM limiter broker socket is missing");
+  let sequence = 0;
+  const call = (method, args = {}) => new Promise((resolve, reject) => {
+    const id = ++sequence;
+    const socket = connect(socketPath);
+    let buffer = "";
+    let settled = false;
+    const finish = (error, result) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      if (error) reject(error);
+      else resolve(result);
+    };
+    socket.setTimeout(5_000, () => finish(new Error("NIM limiter broker timed out")));
+    socket.once("connect", () => socket.write(JSON.stringify({ id, method, args }) + "\n"));
+    socket.on("data", chunk => {
+      buffer += chunk.toString("utf8");
+      const newline = buffer.indexOf("\n");
+      if (newline < 0) return;
+      let reply;
+      try { reply = JSON.parse(buffer.slice(0, newline)); }
+      catch { finish(new Error("NIM limiter broker returned invalid data")); return; }
+      if (reply.id !== id) { finish(new Error("NIM limiter broker response identity changed")); return; }
+      if (reply.error) {
+        const error = new Error(reply.error.message || "NIM limiter broker failed");
+        error.name = reply.error.name || "Error";
+        finish(error);
+      } else finish(null, reply.result);
+    });
+    socket.once("error", () => finish(new Error("NIM limiter broker is unavailable")));
+    socket.once("end", () => {
+      if (!settled) finish(new Error("NIM limiter broker closed without a response"));
+    });
+  });
+  return Object.freeze({
+    acquire: args => call("acquire", args),
+    start: (id, context = {}) => call("start", { id, context }),
+    markInvoked: (id, metadata = {}) => call("markInvoked", { id, metadata }),
+    cancelBeforeInvoke: id => call("cancelBeforeInvoke", { id }),
+    observe: (id, response) => call("observe", { id, ...response }),
+    release: id => call("release", { id }),
+    snapshot: () => call("snapshot"),
+    reconcile: () => call("reconcile"),
+  });
+}
+
+export function validateInheritedNimBrokerSnapshot(observed, { settings, budget, env } = {}) {
+  const expectedStartedAt = Number(env?.PI_SWARM_RUN_STARTED_MONOTONIC_MS);
+  const expected = {
+    runId: env?.PI_SWARM_PARENT_RUN_ID,
+    startedAtMonotonicMs: expectedStartedAt,
+    maxHttpAttempts: budget?.maxHttpAttempts,
+    maxElapsedMs: budget?.maxElapsedMs,
+    maxRequestsPerMinute: settings?.requestsPerMinute,
+    windowMs: settings?.windowMs,
+    maxInflight: settings?.maxInflight,
+    minSpacingMs: settings?.minSpacingMs,
+    max429Retries: settings?.max429Retries,
+    backoffBaseMs: settings?.backoffBaseMs,
+    backoffMaxMs: settings?.backoffMaxMs,
+    pollIntervalMs: settings?.pollIntervalMs,
+  };
+  const mismatched = Object.entries(expected).filter(([key, value]) => value === undefined
+    || !Object.is(observed?.[key], value)).map(([key]) => key);
+  if (!Number.isFinite(expectedStartedAt) || mismatched.length) {
+    const error = new Error("Inherited NIM broker identity or settings do not match the verified run controller"
+      + (mismatched.length ? ": " + mismatched.join(", ") : ""));
+    error.code = "NIM_CONTROLLER_MISMATCH";
+    throw error;
+  }
+  return true;
+}
+
+function requestUrl(input) {
+  try {
+    const value = input instanceof Request ? input.url : input instanceof URL ? input.href : String(input);
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
+function isNimRequest(input, context) {
+  const url = requestUrl(input);
+  if (!url || url.protocol !== "https:") return false;
+  return url.hostname.toLowerCase() === NIM_HOST;
+}
+
+const IDENTITY_FIELDS = Object.freeze(["runId", "parentRunId", "taskSha256", "arm", "treeId", "role", "branchId",
+  "revisionId", "sdkInvocationId", "sdkRetryOf", "guidanceSha256", "policySha256", "sourceSha256",
+  "configurationSha256", "provider", "model", "api", "label"]);
+
+function safeAttemptContext(context = {}) {
+  const safe = {};
+  for (const field of IDENTITY_FIELDS) {
+    const value = context[field];
+    if (typeof value === "string" && value.length > 0 && value.length <= 256) safe[field] = value;
+  }
+  return safe;
+}
+
+function replayableBody(body) {
+  return body == null || typeof body === "string" || body instanceof ArrayBuffer
+    || ArrayBuffer.isView(body) || body instanceof Blob || body instanceof URLSearchParams
+    || (typeof FormData !== "undefined" && body instanceof FormData);
+}
+
+function copyResponseMetadata(source, target) {
+  for (const name of ["url", "redirected", "type"]) {
+    try { Object.defineProperty(target, name, { configurable: true, value: source[name] }); }
+    catch { /* The standard Response fields remain usable if metadata is read-only. */ }
+  }
+  return target;
+}
+
+export function createNimHttpLimiter({ broker, fetchImpl = globalThis.fetch, settings = readNimLimiterSettings(), allowNimFetch = true,
+  requireSdkContext = false, nowMonotonicMs = monotonicNowMs, wallNowMs = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  onEvent = () => {} } = {}) {
+  if (!broker || typeof broker.acquire !== "function" || typeof broker.start !== "function") {
+    throw new Error("NIM HTTP limiter requires a shared broker");
+  }
+  if (typeof fetchImpl !== "function") throw new Error("NIM HTTP limiter requires fetch");
+  const contextStorage = new AsyncLocalStorage();
+
+  async function emit(event) {
+    const context = contextStorage.getStore() || {};
+    const safeContext = { ...safeAttemptContext(context), label: typeof context.label === "string" ? context.label : "NIM HTTP" };
+    const eventIdentity = safeAttemptContext(context);
+    delete eventIdentity.label;
+    await onEvent({ ...eventIdentity, ...event }, safeContext);
+  }
+
+  async function getPermit(signal) {
+    const waitingSince = nowMonotonicMs();
+    let lastQueuedReason = null;
+    for (;;) {
+      if (signal?.aborted) throw makeAbortError();
+      const result = await broker.acquire({ pid: process.pid });
+      if (signal?.aborted) {
+        if (result.granted) await broker.release(result.id);
+        throw makeAbortError();
+      }
+      if (result.granted) return { ...result, queueWaitMs: Math.max(0, nowMonotonicMs() - waitingSince) };
+      if (result.terminal) {
+        const error = new Error("NIM run transport denied: " + result.reason);
+        error.code = result.reason === "deadline" ? "NIM_RUN_DEADLINE" : "NIM_RUN_ATTEMPT_LIMIT";
+        throw error;
+      }
+      if (result.reason !== lastQueuedReason) {
+        lastQueuedReason = result.reason;
+        await emit({ type: "nim_http_queued", reason: result.reason, waitMs: Math.max(0, result.waitMs),
+          requestsInWindow: (await broker.snapshot()).requestsInWindow,
+          maxRequestsPerMinute: settings.requestsPerMinute, maxInflight: settings.maxInflight });
+      }
+      await sleepWithAbort(Math.max(1, Math.min(result.waitMs, settings.pollIntervalMs)), signal, sleep);
+    }
+  }
+
+  async function startAttempt(permitId, signal, context) {
+    for (;;) {
+      if (signal?.aborted) throw makeAbortError();
+      const result = await broker.start(permitId, context);
+      if (result.started) return result;
+      if (result.terminal) return result;
+      await emit({ type: "nim_http_queued", reason: result.reason, waitMs: Math.max(0, result.waitMs),
+        requestsInWindow: result.requestsInWindow ?? 0,
+        maxRequestsPerMinute: settings.requestsPerMinute, maxInflight: settings.maxInflight });
+      await sleepWithAbort(Math.max(1, Math.min(result.waitMs, settings.pollIntervalMs)), signal, sleep);
+    }
+  }
+
+  async function fetchNim(input, init) {
+    if (!allowNimFetch) {
+      const error = new Error("Shared NIM broker socket is unavailable; native provider submission is blocked");
+      error.code = "NIM_CONTROLLER_UNAVAILABLE";
+      throw error;
+    }
+    // Build the effective request once so Request + init overrides survive a
+    // retry. Standard request properties live on this template; nonstandard
+    // transport options remain in init and are forwarded for every attempt.
+    const requestTemplate = input instanceof Request ? new Request(input, init) : null;
+    const callerSignal = init?.signal || requestTemplate?.signal;
+    const runSignal = contextStorage.getStore()?.signal;
+    const signal = callerSignal && runSignal && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([callerSignal, runSignal]) : callerSignal || runSignal;
+    let retries = 0;
+    let retryOfHttpAttemptId = null;
+    const mayReplay = !!requestTemplate || replayableBody(init?.body);
+    for (;;) {
+      if (signal?.aborted) throw makeAbortError();
+      const permit = await getPermit(signal);
+      const attemptSignal = linkedAbortController(signal);
+      const httpAttemptId = randomUUID();
+      const safeContext = safeAttemptContext(contextStorage.getStore() || {});
+      let releasePromise;
+      let transferred = false;
+      let nativeCallStarted = false;
+      let settledResponse;
+      let responseReceived;
+      let trackedResponse;
+      const release = () => releasePromise ||= (async () => {
+        if (!nativeCallStarted && typeof broker.cancelBeforeInvoke === "function") {
+          const cancellation = await broker.cancelBeforeInvoke(permit.id);
+          if (cancellation.terminalReservation) await emit({ type: "nim_http_reservation_terminal",
+            reservationId: cancellation.terminalReservation.reservationId,
+            terminalReason: cancellation.terminalReservation.terminalReason,
+            terminalAtMonotonicMs: cancellation.terminalReservation.terminalAtMonotonicMs });
+        }
+        const state = await broker.release(permit.id);
+        if (state.terminalReservation) await emit({ type: "nim_http_reservation_terminal",
+          reservationId: state.terminalReservation.reservationId,
+          terminalReason: state.terminalReservation.terminalReason,
+          terminalAtMonotonicMs: state.terminalReservation.terminalAtMonotonicMs });
+        if (state.terminalAttempt) await emit({ type: "nim_http_attempt_terminal",
+          httpAttemptId: state.terminalAttempt.httpAttemptId,
+          retryOfHttpAttemptId: state.terminalAttempt.retryOfHttpAttemptId,
+          outcome: state.terminalAttempt.outcome, status: state.terminalAttempt.status,
+          terminalAtMonotonicMs: state.terminalAttempt.terminalAtMonotonicMs });
+        return state;
+      })().finally(attemptSignal.cleanup);
+      try {
+        await emit({ type: "nim_http_permit_granted", queueWaitMs: permit.queueWaitMs,
+          inflight: permit.inflight, maxInflight: settings.maxInflight });
+        const started = await startAttempt(permit.id, signal, { ...safeContext,
+          preparedAtMonotonicMs: nowMonotonicMs(), httpAttemptId, retryOfHttpAttemptId });
+        if (started.terminal) {
+          const error = new Error("NIM run transport denied: " + started.reason);
+          error.code = started.reason === "deadline" ? "NIM_RUN_DEADLINE" : "NIM_RUN_ATTEMPT_LIMIT";
+          throw error;
+        }
+        if (signal?.aborted) throw makeAbortError();
+        await emit({ type: "nim_http_attempt_reserved", httpAttemptId, retryOfHttpAttemptId,
+          reservationId: started.reservationId, reservedAtMonotonicMs: started.reservedAtMonotonicMs,
+          maxHttpAttempts: started.maxHttpAttempts, httpAttempts: started.httpAttempts });
+        const attemptInput = requestTemplate ? requestTemplate.clone() : input;
+        // The effective Request owns standard overrides (including the body).
+        // Preserve custom native-fetch init options such as dispatcher/agent,
+        // but do not replace a fresh Request clone's body with the source body.
+        const attemptInit = { ...(init || {}), signal: attemptSignal.signal };
+        attemptInit.redirect = "error";
+        if (requestTemplate) delete attemptInit.body;
+        await emit({ type: "nim_http_fetch_dispatching", httpAttemptId, retryOfHttpAttemptId,
+          reservationId: started.reservationId, state: "DISPATCHING" });
+        if (signal?.aborted) throw makeAbortError();
+        const preDispatchNowMs = nowMonotonicMs();
+        if (Number.isFinite(started.deadlineAtMonotonicMs) && preDispatchNowMs >= started.deadlineAtMonotonicMs) {
+          const error = new Error("NIM run transport denied: deadline");
+          error.code = "NIM_RUN_DEADLINE";
+          throw error;
+        }
+        const invokedAtMs = preDispatchNowMs;
+        let pendingResponse;
+        nativeCallStarted = true;
+        try { pendingResponse = fetchImpl(attemptInput, attemptInit); }
+        catch (error) { pendingResponse = Promise.reject(error); }
+        // Attach rejection handling before broker IPC or async logging can
+        // yield, so a fast fetch rejection is never temporarily unhandled.
+        settledResponse = Promise.resolve(pendingResponse).then(
+          response => ({ response }), error => ({ error }));
+        const invocation = await broker.markInvoked(permit.id, { invokedAtMs, httpAttemptId, retryOfHttpAttemptId,
+          ...safeContext });
+        await emit({ type: "nim_http_attempt_submitted", httpAttemptId, retryOfHttpAttemptId,
+          reservedAtMonotonicMs: started.reservedAtMs,
+          requestsInWindow: invocation.requestsInWindow, reservedInWindow: invocation.reservedInWindow,
+          maxRequestsPerMinute: settings.requestsPerMinute });
+        await emit({ type: "nim_http_fetch_invoked", httpAttemptId, retryOfHttpAttemptId,
+          attempt: retries + 1, retry: retries > 0,
+          invokedAtMonotonicMs: invocation.invokedAtMs, requestsInWindow: invocation.requestsInWindow,
+          maxRequestsPerMinute: settings.requestsPerMinute, inflight: invocation.inflight,
+          maxInflight: settings.maxInflight, queueWaitMs: permit.queueWaitMs });
+        let response;
+        try {
+          const settled = await settledResponse;
+          if (settled.error) throw settled.error;
+          response = settled.response;
+          responseReceived = response;
+        } catch (error) {
+          await broker.observe(permit.id, { status: null });
+          await emit({ type: "nim_http_transport_error", attempt: retries + 1,
+            errorType: error?.name === "AbortError" ? "AbortError" : "FetchError",
+            errorCode: safeTransportErrorCode(error) });
+          await release();
+          throw error;
+        }
+
+        const retryAfterMs = response.status === 429
+          ? parseRetryAfter(response.headers.get("retry-after"), wallNowMs()) : null;
+        const observation = await broker.observe(permit.id, { status: response.status, retryAfterMs });
+        await emit({ type: "nim_http_response", httpAttemptId, retryOfHttpAttemptId,
+          attempt: retries + 1, status: response.status,
+          requestsInWindow: observation.requestsInWindow, inflight: observation.inflight,
+          retryAfterMs, backoffWaitMs: observation.backoffWaitMs,
+          blockedUntilMs: observation.blockedUntilMs });
+
+        trackedResponse = trackResponse(response, release, attemptSignal.signal);
+        if (response.status === 429 && retries < settings.max429Retries && mayReplay) {
+          retries++;
+          retryOfHttpAttemptId = httpAttemptId;
+          await trackedResponse.cancel("NIM rate-limit response will be retried");
+          trackedResponse = null;
+          await emit({ type: "nim_http_429_retry", retry: retries, max429Retries: settings.max429Retries,
+            retryAfterMs, backoffWaitMs: observation.backoffWaitMs, requestsInWindow: observation.requestsInWindow });
+          continue;
+        }
+        if (response.status === 429 && retries < settings.max429Retries && !mayReplay) {
+          await emit({ type: "nim_http_429_retry_skipped", attempt: retries + 1, reason: "request_body_not_replayable" });
+        }
+        if (response.status >= 400) {
+          const context = contextStorage.getStore();
+          if (context?.sdkInvocationId) context.nativeHttpError = true;
+        }
+        transferred = true;
+        return trackedResponse.response;
+      } catch (error) {
+        // If broker/logging fails after native fetch was invoked, stop transport
+        // work and drain/cancel any response before releasing its in-flight slot.
+        attemptSignal.abort(error);
+        if (trackedResponse) {
+          try { await trackedResponse.cancel(error); } catch { /* Preserve the original failure. */ }
+        } else if (responseReceived) {
+          try { await responseReceived.body?.cancel(error); } catch { /* Preserve the original failure. */ }
+        } else if (settledResponse) {
+          const settled = await settledResponse;
+          if (settled.response) {
+            try { await settled.response.body?.cancel(error); } catch { /* Preserve the original failure. */ }
+          }
+        }
+        await release();
+        throw error;
+      } finally {
+        if (!transferred) await release();
+      }
+    }
+  }
+
+  function fetch(input, init) {
+    const context = contextStorage.getStore();
+    if (requireSdkContext && !context?.sdkInvocationId) {
+      const error = new Error("Untracked native HTTP is blocked while the Pi SDK transport controller is installed");
+      error.code = "UNTRACKED_PROVIDER_ROUTE";
+      return Promise.reject(error);
+    }
+    if (isNimRequest(input, context)) {
+      if (context?.sdkInvocationId && !/^nvidia(?:-|$)/i.test(context.provider || "")) {
+        context.unsupportedProviderRoute = true;
+        const error = new Error("Configured SDK provider does not match the supported NVIDIA NIM route");
+        error.code = "UNSUPPORTED_PROVIDER_ROUTE";
+        return Promise.reject(error);
+      }
+      return fetchNim(input, init).catch(error => {
+        if (context?.sdkInvocationId) context.nativeRequestFailed = true;
+        throw error;
+      });
+    }
+    {
+      if (context?.provider || context?.sdkInvocationId) {
+        context.unsupportedProviderRoute = true;
+        const error = new Error("Native HTTP provider route is outside the supported NVIDIA NIM controller");
+        error.code = "UNSUPPORTED_PROVIDER_ROUTE";
+        return Promise.reject(error);
+      }
+      return fetchImpl(input, init);
+    }
+  }
+
+  return Object.freeze({
+    fetch,
+    runWithContext(context, action) { return contextStorage.run(context || {}, action); },
+    snapshot: () => broker.snapshot(),
+    reconcile: () => broker.reconcile?.() || broker.snapshot(),
+  });
+}
+
+function trackResponse(source, releasePermit, signal) {
+  if (!source.body) {
+    const response = copyResponseMetadata(source, new Response(null, {
+      status: source.status, statusText: source.statusText, headers: source.headers,
+    }));
+    void releasePermit().catch(() => {});
+    return { response, cancel: async () => {} };
+  }
+  const reader = source.body.getReader();
+  let releasePromise;
+  const release = () => releasePromise ||= releasePermit().finally(() => signal?.removeEventListener("abort", abort));
+  const abort = () => {
+    void reader.cancel(signal?.reason).catch(() => {}).then(release).catch(() => {});
+  };
+  const stream = new ReadableStream({
+    async pull(controller) {
+      try {
+        const { value, done } = await reader.read();
+        if (done) {
+          controller.close();
+          await release();
+        } else controller.enqueue(value);
+      } catch (error) {
+        controller.error(error);
+        await release();
+      }
+    },
+    async cancel(reason) {
+      try { await reader.cancel(reason); }
+      finally { await release(); }
+    },
+  });
+  if (signal) {
+    signal.addEventListener("abort", abort, { once: true });
+    if (signal.aborted) abort();
+  }
+  const response = copyResponseMetadata(source, new Response(stream, {
+    status: source.status, statusText: source.statusText, headers: source.headers,
+  }));
+  return {
+    response,
+    async cancel(reason) {
+      try { await response.body?.cancel(reason); }
+      finally { await release(); }
+    },
+  };
+}
+
+export async function installNimHttpLimiter({ env = process.env, settings = readNimLimiterSettings(env), budget = readNimRunBudgetSettings(env),
+  runId = null, startedAtMonotonicMs, onEvent = () => {} } = {}) {
+  const originalFetch = globalThis.fetch;
+  let server = null;
+  let broker;
+  let owner = false;
+  let socketAvailable = false;
+  let socketUnavailableCode = null;
+  const inheritedSocket = env[NIM_LIMITER_SOCKET_ENV];
+  const hasOwnerToken = typeof env.PI_SWARM_RUN_OWNER_TOKEN === "string" && env.PI_SWARM_RUN_OWNER_TOKEN.length > 0;
+  const hasOwnerPath = typeof env.PI_SWARM_RUN_LOCK_PATH === "string" && env.PI_SWARM_RUN_LOCK_PATH.length > 0;
+  if (hasOwnerToken !== hasOwnerPath) throw new Error("Inherited NIM transport requires both owner-lock path and token");
+  if ((hasOwnerToken || hasOwnerPath) && !inheritedSocket) {
+    throw new Error("Inherited NIM owner lease requires its shared broker socket; a fresh controller is not allowed");
+  }
+  if (inheritedSocket && !(hasOwnerToken && hasOwnerPath)) {
+    throw new Error("Inherited NIM broker socket has no verified owner-lock lease");
+  }
+  if (inheritedSocket) {
+    broker = connectNimHttpLimiterBroker(inheritedSocket);
+    const observed = await broker.snapshot();
+    validateInheritedNimBrokerSnapshot(observed, { settings, budget, env });
+    socketAvailable = true;
+  }
+  else {
+    try {
+      server = await startNimHttpLimiterBroker({ settings, budget, runId, startedAtMonotonicMs });
+      broker = server.broker;
+      env[NIM_LIMITER_SOCKET_ENV] = server.socketPath;
+      owner = true;
+      socketAvailable = true;
+    } catch (error) {
+      if (hasOwnerToken || hasOwnerPath) throw new Error("Inherited NIM controller is unavailable; child transport cannot safely start");
+      socketUnavailableCode = /^[A-Z0-9_]{2,40}$/.test(error?.code || "") ? error.code : "UNKNOWN";
+      broker = createNimHttpLimiterBroker({ ...settings, ...budget, runId, startedAtMonotonicMs });
+    }
+  }
+  const limiter = createNimHttpLimiter({ broker, settings, fetchImpl: originalFetch,
+    allowNimFetch: socketAvailable, requireSdkContext: true, onEvent });
+  globalThis.fetch = limiter.fetch;
+  return {
+    limiter,
+    broker,
+    owner,
+    socketAvailable,
+    socketUnavailableCode,
+    budget,
+    async close() {
+      if (globalThis.fetch === limiter.fetch) globalThis.fetch = originalFetch;
+      if (owner) {
+        if (env[NIM_LIMITER_SOCKET_ENV] === server.socketPath) delete env[NIM_LIMITER_SOCKET_ENV];
+        await server.close();
+      }
+    },
+  };
+}
+
+async function readBootId() {
+  try { return (await readFile("/proc/sys/kernel/random/boot_id", "utf8")).trim(); }
+  catch { return null; }
+}
+
+export function parseProcStatIdentity(statText) {
+  if (typeof statText !== "string") return null;
+  const closing = statText.lastIndexOf(")");
+  if (closing < 0) return null;
+  const fields = statText.slice(closing + 2).trim().split(/\s+/);
+  if (["Z", "X", "x"].includes(fields[0])) return null;
+  const startTicks = fields[19]; // /proc stat field 22; fields here start with original field 3.
+  return /^\d+$/.test(startTicks || "") ? startTicks : null;
+}
+
+async function processStartIdentity(pid = process.pid) {
+  try {
+    const statText = await readFile(`/proc/${pid}/stat`, "utf8");
+    return parseProcStatIdentity(statText);
+  } catch (error) {
+    if (error?.code === "ENOENT" || error?.code === "ESRCH") return null;
+    throw error;
+  }
+}
+
+async function readLockRecord(lockPath) {
+  try {
+    const [bytes, info] = await Promise.all([readFile(lockPath, "utf8"), stat(lockPath)]);
+    const record = JSON.parse(bytes);
+    if (record?.schemaVersion !== 1 || typeof record.ownerToken !== "string" || !Number.isSafeInteger(record.pid)
+      || typeof record.hostname !== "string" || typeof record.bootId !== "string"
+      || typeof record.processStartTime !== "string") throw new Error("NIM owner lock record is malformed");
+    return { record, dev: info.dev, ino: info.ino };
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+async function claimReaper(lockPath) {
+  const claimPath = lockPath + ".reclaim";
+  let handle;
+  try { handle = await open(claimPath, "wx", 0o600); }
+  catch (error) {
+    if (error?.code === "EEXIST") throw new Error("NIM owner lock is held or ownership recovery is already in progress");
+    throw error;
+  }
+  const token = randomUUID();
+  await handle.writeFile(JSON.stringify({ schemaVersion: 1, token, pid: process.pid }) + "\n");
+  await handle.close();
+  return async () => {
+    try {
+      const claim = JSON.parse(await readFile(claimPath, "utf8"));
+      if (claim?.token === token) await unlink(claimPath);
+    } catch (error) { if (error?.code !== "ENOENT") throw error; }
+  };
+}
+
+async function publishLockRecord(lockPath, record) {
+  const temporary = `${lockPath}.${record.pid}.${record.ownerToken}.tmp`;
+  const handle = await open(temporary, "wx", 0o600);
+  try {
+    await handle.writeFile(JSON.stringify(record) + "\n");
+    await handle.sync();
+  } finally { await handle.close(); }
+  try {
+    await link(temporary, lockPath);
+    return true;
+  } catch (error) {
+    if (error?.code === "EEXIST") return false;
+    throw error;
+  } finally { await unlink(temporary).catch(() => {}); }
+}
+
+async function ownerIsProvenStale(record, currentBootId, currentHost) {
+  if (record.hostname !== currentHost) return false;
+  if (!currentBootId || !record.bootId) return false;
+  if (record.bootId !== currentBootId) return true;
+  const observedStart = await processStartIdentity(record.pid);
+  if (observedStart === null) return true;
+  return observedStart !== record.processStartTime;
+}
+
+export async function acquireNimRunLock({ lockPath, runId = randomUUID() } = {}) {
+  if (typeof lockPath !== "string" || !path.isAbsolute(lockPath)) throw new Error("NIM owner lock requires an absolute path");
+  const bootId = await readBootId();
+  if (!bootId) throw new Error("NIM owner lock cannot verify the local boot identity");
+  const record = { schemaVersion: 1, ownerToken: randomUUID(), runId, pid: process.pid,
+    hostname: hostname(), bootId, processStartTime: await processStartIdentity(), createdAt: new Date().toISOString() };
+  if (!record.processStartTime) throw new Error("NIM owner lock cannot verify this process identity");
+  const parent = path.dirname(lockPath);
+  await mkdir(parent, { recursive: true, mode: 0o700 });
+  if (await publishLockRecord(lockPath, record)) return makeOwnerLease(lockPath, record);
+
+  const releaseReaper = await claimReaper(lockPath);
+  try {
+    const existing = await readLockRecord(lockPath);
+    if (!existing) {
+      if (await publishLockRecord(lockPath, record)) return makeOwnerLease(lockPath, record);
+      throw new Error("NIM owner lock changed while acquiring; retry in a new run");
+    }
+    if (!(await ownerIsProvenStale(existing.record, bootId, hostname()))) {
+      throw new Error("Another Pi Swarm run owns the local NIM transport lock");
+    }
+    const latest = await readLockRecord(lockPath);
+    if (!latest || latest.dev !== existing.dev || latest.ino !== existing.ino
+      || latest.record.ownerToken !== existing.record.ownerToken) {
+      throw new Error("NIM owner lock changed during stale-owner verification; recovery failed closed");
+    }
+    const quarantine = `${lockPath}.stale.${existing.record.ownerToken}.${randomUUID()}`;
+    await rename(lockPath, quarantine);
+    const moved = await readLockRecord(quarantine);
+    if (moved?.record.ownerToken !== existing.record.ownerToken) {
+      throw new Error("NIM stale-owner quarantine identity changed; recovery failed closed");
+    }
+    await rm(quarantine, { force: true });
+    if (!(await publishLockRecord(lockPath, record))) {
+      throw new Error("A new NIM owner won the stale-lock recovery race; current run stopped");
+    }
+    return makeOwnerLease(lockPath, record);
+  } finally { await releaseReaper(); }
+}
+
+function makeOwnerLease(lockPath, record) {
+  let released = false;
+  return Object.freeze({ lockPath, ownerToken: record.ownerToken, runId: record.runId,
+    metadata: Object.freeze({ ...record }),
+    async release() {
+      if (released) return;
+      const releaseReaper = await claimReaper(lockPath);
+      try {
+        const current = await readLockRecord(lockPath);
+        if (!current || current.record.ownerToken !== record.ownerToken || current.record.pid !== record.pid
+          || current.record.processStartTime !== record.processStartTime) {
+          throw new Error("NIM owner lock identity changed; refusing to remove another owner's lock");
+        }
+        const recheck = await readLockRecord(lockPath);
+        if (!recheck || recheck.dev !== current.dev || recheck.ino !== current.ino
+          || recheck.record.ownerToken !== record.ownerToken) {
+          throw new Error("NIM owner lock changed during release; refusing unsafe cleanup");
+        }
+        await unlink(lockPath);
+        released = true;
+      } finally { await releaseReaper(); }
+    },
+  });
+}
+
+export async function verifyNimRunLockJoin({ lockPath, ownerToken } = {}) {
+  if (typeof lockPath !== "string" || !path.isAbsolute(lockPath) || typeof ownerToken !== "string") {
+    throw new Error("Inherited NIM run lock identity is missing");
+  }
+  const current = await readLockRecord(lockPath);
+  if (!current || current.record.ownerToken !== ownerToken) throw new Error("Inherited NIM run lock owner token does not match");
+  if (!(await processIsAlive(current.record.pid)) || await processStartIdentity(current.record.pid) !== current.record.processStartTime) {
+    throw new Error("Inherited NIM run lock owner process is no longer live");
+  }
+  return Object.freeze({ lockPath, ownerToken, runId: current.record.runId, ownerPid: current.record.pid });
+}
+
+export function disablePiSdkRetries(settingsManager) {
+  if (!settingsManager || typeof settingsManager.getRetrySettings !== "function"
+    || typeof settingsManager.getProviderRetrySettings !== "function") {
+    throw new Error("Pi SDK settings manager does not expose retry settings");
+  }
+  const agentSettings = settingsManager.getRetrySettings();
+  const providerSettings = settingsManager.getProviderRetrySettings();
+  settingsManager.getRetrySettings = () => ({ ...agentSettings, enabled: false, maxRetries: 0 });
+  settingsManager.getProviderRetrySettings = () => ({ ...providerSettings, maxRetries: 0 });
+  return settingsManager;
+}
+
+export function isNimModel(model) {
+  if (!model || typeof model !== "object") return false;
+  if (/^nvidia(?:-|$)/i.test(model.provider || "")) return true;
+  try { return new URL(model.baseUrl || model.baseURL).hostname.toLowerCase() === NIM_HOST; }
+  catch { return false; }
+}
+
+// --- Core Pi Swarm Runtime ---
 
 const SKIP = new Set([".git", ".pi", ".testguard", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", "coverage"]);
 const MAX_OUTPUT = 1_000_000;
@@ -5021,8 +7140,8 @@ async function main() {
           reason: "Strict token/spend enforcement is unavailable without validated provider capacity and pricing" },
         usageSource: "Pi SDK agent_end/session stats; native NIM transport does not extract token usage",
         sourceHashes: { runtimeSha256: sha256(await readFile(new URL(import.meta.url))),
-          limiterSha256: sha256(await readFile(new URL("./nim-http-limiter.mjs", import.meta.url))),
-          recoveryPolicySha256: sha256(await readFile(new URL("./empty-output-recovery.mjs", import.meta.url))) },
+          limiterSha256: sha256(await readFile(new URL(import.meta.url))),
+          recoveryPolicySha256: sha256(await readFile(new URL(import.meta.url))) },
         ownerLock: joinedLock ? { scope: "inherited-child", ownerPid: joinedLock.ownerPid }
           : { scope: "local-top-level-per-user", ownerPid: lockLease.metadata.pid,
             hostname: lockLease.metadata.hostname, bootId: lockLease.metadata.bootId,

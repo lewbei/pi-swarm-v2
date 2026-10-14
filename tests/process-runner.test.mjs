@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { canReleaseOwnerLock, runProcess } from "../process-runner.mjs";
+import { canReleaseOwnerLock, runProcess } from "../pi_swarm.mjs";
 
 test("subprocess output limits and byte accounting use UTF-8 bytes", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-output-bytes-"));

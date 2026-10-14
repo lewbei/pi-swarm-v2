@@ -4,14 +4,14 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { acquireNimRunLock, installNimHttpLimiter, readNimLimiterSettings, readNimRunBudgetSettings } from "../nim-http-limiter.mjs";
-import { runNimSessionSmoke } from "../nim-session-smoke.mjs";
+import { acquireNimRunLock, installNimHttpLimiter, readNimLimiterSettings, readNimRunBudgetSettings } from "../pi_swarm.mjs";
+import { runNimSessionSmoke } from "../scripts/nim-session-smoke.mjs";
 import { test } from "node:test";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const sdkEntry = process.env.PI_SWARM_REAL_SDK_MODULE;
 if (!sdkEntry) throw new Error("Set PI_SWARM_REAL_SDK_MODULE to the actual installed SDK.");
-const smokeDriver = path.join(root, "nim-session-smoke.mjs");
+const smokeDriver = path.join(root, "scripts/nim-session-smoke.mjs");
 const smokeGuard = process.env.PI_SWARM_NIM_SMOKE_GUARD;
 
 function redactEvidenceText(text) {

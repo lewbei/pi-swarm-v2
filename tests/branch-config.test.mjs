@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readBranchConfiguration } from "../branch-config.mjs";
+import { readBranchConfiguration } from "../pi_swarm.mjs";
 
 test("branch count defaults to four and permits the opt-in one-branch smoke", () => {
   assert.deepEqual(readBranchConfiguration(undefined), { count: 4, ids: ["A", "B", "C", "D"] });

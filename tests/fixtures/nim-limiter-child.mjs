@@ -1,4 +1,4 @@
-import { createNimHttpLimiter, connectNimHttpLimiterBroker, readNimLimiterSettings } from "../../nim-http-limiter.mjs";
+import { createNimHttpLimiter, connectNimHttpLimiterBroker, readNimLimiterSettings } from "../../pi_swarm.mjs";
 
 const events = [];
 const limiter = createNimHttpLimiter({
