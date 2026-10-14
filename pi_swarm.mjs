@@ -1635,14 +1635,18 @@ export function createNimHttpLimiter({ broker, fetchImpl = globalThis.fetch, set
   }
 
   async function startAttempt(permitId, signal, context) {
+    let lastQueuedReason = null;
     for (;;) {
       if (signal?.aborted) throw makeAbortError();
       const result = await broker.start(permitId, context);
       if (result.started) return result;
       if (result.terminal) return result;
-      await emit({ type: "nim_http_queued", reason: result.reason, waitMs: Math.max(0, result.waitMs),
-        requestsInWindow: result.requestsInWindow ?? 0,
-        maxRequestsPerMinute: settings.requestsPerMinute, maxInflight: settings.maxInflight });
+      if (result.reason !== lastQueuedReason) {
+        lastQueuedReason = result.reason;
+        await emit({ type: "nim_http_queued", reason: result.reason, waitMs: Math.max(0, result.waitMs),
+          requestsInWindow: result.requestsInWindow ?? 0,
+          maxRequestsPerMinute: settings.requestsPerMinute, maxInflight: settings.maxInflight });
+      }
       await sleepWithAbort(Math.max(1, Math.min(result.waitMs, settings.pollIntervalMs)), signal, sleep);
     }
   }

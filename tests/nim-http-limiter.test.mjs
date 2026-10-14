@@ -430,3 +430,28 @@ test("separate development child processes share one broker and request counter"
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("startAttempt deduplicates nim_http_queued across min-spacing poll ticks", async () => {
+  let now = 0;
+  const cfg = settings({ minSpacingMs: 100, pollIntervalMs: 10 });
+  const broker = createNimHttpLimiterBroker({
+    ...cfg,
+    nowMonotonicMs: () => now,
+    wallNowMs: () => 1_800_000_000_000,
+  });
+  const events = [];
+  const limiter = createNimHttpLimiter({
+    broker,
+    settings: cfg,
+    nowMonotonicMs: () => now,
+    sleep: async ms => { now += ms; },
+    onEvent: event => events.push(event),
+    fetchImpl: async () => new Response("ok"),
+  });
+  await (await limiter.fetch(NIM_URL)).text();
+  await (await limiter.fetch(NIM_URL)).text();
+  const minSpacingEvents = events.filter(event => event.type === "nim_http_queued" && event.reason === "min-spacing");
+  assert.equal(minSpacingEvents.length, 1, "min-spacing wait across 10 poll ticks must emit only one nim_http_queued event");
+  assert.equal(now, 100);
+});
+

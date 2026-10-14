@@ -820,7 +820,15 @@ export function buildSnapshot({ run, events = [], journal = [], manifest = null,
   const seenEventKeys = new Set();
   const combined = [];
   for (const [stream, rows, references] of [["run-events", events, eventReferences], ["attempt-journal", journal, journalReferences]]) {
+    let lastNimQueuedSig = null;
     rows.forEach((row, index) => {
+      if ((row?.type ?? row?.event) === "nim_http_queued") {
+        const sig = `${row?.sdkInvocationId ?? row?.label ?? ""}:${row?.reason ?? ""}`;
+        if (sig === lastNimQueuedSig) return;
+        lastNimQueuedSig = sig;
+      } else {
+        lastNimQueuedSig = null;
+      }
       const eventKey = eventKeyOf(row, stream, index + 1, references[index]);
       if (seenEventKeys.has(eventKey)) return;
       seenEventKeys.add(eventKey);
