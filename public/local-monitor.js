@@ -1022,6 +1022,8 @@ function extractStrategyEntries(plan) {
       branchId: String(a.branchId ?? a.id ?? ["A", "B", "C", "D"][idx] ?? "?"),
       title: a.title ? String(a.title) : null,
       strategy: String(a.strategy ?? ""),
+      instruction: a.instruction ? String(a.instruction) : "",
+      focus: Array.isArray(a.focus) ? a.focus.filter(Boolean).map(String) : [],
     }));
   }
   const strategies = plan.branchStrategies;
@@ -1030,6 +1032,8 @@ function extractStrategyEntries(plan) {
       branchId: String(bKey),
       title: null,
       strategy: String(strategyText ?? ""),
+      instruction: "",
+      focus: [],
     }));
   }
   return [];
@@ -1108,7 +1112,13 @@ function appendRoleOutputCard(parent, snapshot, attempt, revision) {
         const item = element("div", "role-strategy-item");
         const heading = entry.title ? `Branch ${entry.branchId} — ${entry.title}` : `Branch ${entry.branchId}`;
         item.append(element("span", "role-output-label", heading));
-        item.append(element("p", "role-output-text", entry.strategy));
+        if (entry.strategy) item.append(element("p", "role-output-text", `Strategy: ${entry.strategy}`));
+        if (entry.instruction && entry.instruction !== entry.strategy) {
+          item.append(element("p", "role-output-text", `Instruction: ${entry.instruction}`));
+        }
+        if (entry.focus?.length > 0) {
+          item.append(element("p", "role-output-text", `Focus: ${entry.focus.join(" · ")}`));
+        }
         grid.append(item);
       }
       assignBox.append(grid);
@@ -2284,11 +2294,15 @@ function renderBranchesView(snapshot) {
   const activeTreeId = cleanText(activeTree?.treeId || activeTree?.id || selectedTreeId || model?.branches?.find((b) => b.treeId)?.treeId || "");
   const treeCount = trees.length;
   const planSummary = cleanText(activeTree?.plan?.summary || snapshot?.run?.trees?.[0]?.plan?.summary || "");
+  const firstAssignment = activeTree?.plan?.assignments?.[0] || model?.branches?.find((b) => b && !b.isPlaceholder) || null;
+  const sharedStrategy = cleanText(firstAssignment?.strategy || "");
+  const sharedInstruction = cleanText(firstAssignment?.instruction || "");
+  const sharedFocus = Array.isArray(firstAssignment?.focus) ? firstAssignment.focus.filter(Boolean).map((f) => cleanText(f)) : [];
   const treeSummaries = Array.isArray(model?.treeSummaries) ? model.treeSummaries : [];
   const memorySection = cleanText(activeTree?.memorySection || model?.selectedTreeMemorySection || "");
   const memoryReceipt = activeTree?.memoryReceipt || model?.selectedTreeMemoryReceipt || null;
   const inheritedMemory = activeTree?.inheritedMemory || model?.selectedTreeInheritedMemory || null;
-  if (taskText || planSummary || memorySection || inheritedMemory) {
+  if (taskText || planSummary || sharedStrategy || sharedInstruction || memorySection || inheritedMemory) {
     const banner = document.createElement("div");
     banner.className = "task-plan-banner";
     const taskBox = taskText
@@ -2297,8 +2311,21 @@ function renderBranchesView(snapshot) {
     const treeLabel = activeTreeId
       ? ` · Tree ${escapeHtml(activeTreeId)}${treeCount > 1 ? ` (${treeSummaries.map((ts) => ts.treeId).join(" → ") || `${treeCount} trees`})` : ""}`
       : "";
-    const planBox = planSummary
-      ? `<div class="task-plan-box"><div class="task-plan-label">Planner Shared Strategy (4 Workers)${treeLabel}</div><div class="task-plan-text">${escapeHtml(planSummary)}</div></div>`
+    const planParts = [];
+    if (planSummary) {
+      planParts.push(`<div><strong>Summary:</strong> ${escapeHtml(planSummary)}</div>`);
+    }
+    if (sharedStrategy && sharedStrategy !== planSummary) {
+      planParts.push(`<div style="margin-top:6px"><strong>Shared Strategy:</strong> ${escapeHtml(sharedStrategy)}</div>`);
+    }
+    if (sharedInstruction && sharedInstruction !== sharedStrategy && sharedInstruction !== planSummary) {
+      planParts.push(`<div style="margin-top:6px"><strong>Worker Instruction:</strong> ${escapeHtml(sharedInstruction)}</div>`);
+    }
+    if (sharedFocus.length > 0) {
+      planParts.push(`<div class="branch-focus-strip" style="margin-top:6px"><strong>Focus:</strong> ${sharedFocus.map((f) => `<span class="branch-focus-chip">${escapeHtml(f)}</span>`).join(" ")}</div>`);
+    }
+    const planBox = planParts.length > 0
+      ? `<div class="task-plan-box"><div class="task-plan-label">Planner Shared Strategy (4 Workers)${treeLabel}</div><div class="task-plan-text">${planParts.join("")}</div></div>`
       : "";
     let memoryBox = "";
     if (typeof renderTreeInheritedMemoryHtml === "function") {
