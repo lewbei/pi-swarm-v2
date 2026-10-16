@@ -2754,3 +2754,356 @@ test("regression: Timeline Event Details and Conversations display both Agent Pr
   assert.match(convVerifierText, /Agent Prompt · Input to Verifier/);
   assert.match(convVerifierText, /Agent Output · Full Verifier Response/);
 });
+
+test("buildBranchComparisonModel prefers T2 branches over T1 even when T2 has fewer or equal revisions", () => {
+  const multiTreeSnapshot = {
+    branches: [
+      {
+        treeId: "T1",
+        status: "COMPLETED_NO_CHAMPION",
+        branches: [
+          {
+            branchId: "A",
+            status: "COMPLETED_UNVERIFIED",
+            strategy: "T1 strategy A",
+            revisions: [
+              { revisionId: "A1", status: "COMPLETED", workerSummary: "T1 rev 1" },
+              { revisionId: "A2", status: "COMPLETED", workerSummary: "T1 rev 2" },
+            ],
+          },
+          {
+            branchId: "B",
+            status: "COMPLETED_UNVERIFIED",
+            strategy: "T1 strategy B",
+            revisions: [
+              { revisionId: "B1", status: "COMPLETED", workerSummary: "T1 B1" },
+              { revisionId: "B2", status: "COMPLETED", workerSummary: "T1 B2" },
+            ],
+          },
+        ],
+      },
+      {
+        treeId: "T2",
+        status: "COMPLETED",
+        branches: [
+          {
+            branchId: "A",
+            status: "SOLVED",
+            acceptanceStatus: "ACCEPTED",
+            strategy: "T2 diagnostic strategy A",
+            revisions: [
+              { revisionId: "A1", status: "ACCEPTED", acceptanceStatus: "ACCEPTED", workerSummary: "T2 solved on rev 1" },
+            ],
+          },
+          {
+            branchId: "B",
+            status: "COMPLETED_UNVERIFIED",
+            strategy: "T2 diagnostic strategy B",
+            revisions: [
+              { revisionId: "B1", status: "COMPLETED", workerSummary: "T2 B1" },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  const model = buildBranchComparisonModel(multiTreeSnapshot);
+  assert.equal(model.branchMap["1"].treeId, "T2");
+  assert.equal(model.branchMap["1"].strategy, "T2 diagnostic strategy A");
+  assert.equal(model.branchMap["1"].revisionCount, 1);
+  assert.equal(model.branchMap["1"].workerSummary, "T2 solved on rev 1");
+  assert.equal(model.branchMap["2"].treeId, "T2");
+  assert.equal(model.branchMap["2"].strategy, "T2 diagnostic strategy B");
+
+  const html = renderBranchCards(model);
+  assert.match(html, /Branch A · T2/);
+  assert.match(html, /T2 diagnostic strategy A/);
+  assert.doesNotMatch(html, /T1 strategy A/);
+  assert.match(html, /Prior T1: A1 → A2/);
+  assert.match(html, /Replanned in T2/);
+
+  const modelT1 = buildBranchComparisonModel(multiTreeSnapshot, { treeId: "T1" });
+  assert.equal(modelT1.selectedTreeId, "T1");
+  assert.equal(modelT1.branchMap["1"].treeId, "T1");
+  assert.equal(modelT1.branchMap["1"].strategy, "T1 strategy A");
+  assert.equal(modelT1.branchMap["1"].revisionCount, 2);
+});
+
+test("multi-tree T2 visibility: /api/sessions exposes treeIds/treeCount, #session-search filters by T2, and 4-Branch Comparison switches between Tree T1 and Tree T2", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-t2-ui-"));
+  const t1Dir = path.join(dir, "session-t1-only");
+  const t2Dir = path.join(dir, "session-t2-replan");
+  await mkdir(t1Dir, { recursive: true });
+  await mkdir(t2Dir, { recursive: true });
+
+  await writeFile(path.join(t1Dir, "run.json"), JSON.stringify({
+    runId: "run-t1-only",
+    task: "HumanEval/0: def has_close_elements(numbers, threshold):",
+    status: "VERIFIED_CANDIDATE",
+    startedAt: "2026-04-15T06:00:00.000Z",
+    finishedAt: "2026-04-15T06:01:00.000Z",
+    provider: "nvidia-nim",
+    model: "google/gemma-4-31b-it",
+    verifiedCandidates: [{ treeId: "T1", branchId: "A", revisionId: "A1" }],
+    champion: { treeId: "T1", branchId: "A", revisionId: "A1" },
+    trees: [{
+      treeId: "T1",
+      status: "COMPLETED",
+      plan: { summary: "T1 single-tree plan" },
+      branches: [
+        { branchId: "A", status: "SOLVED", strategy: "T1 branch A strategy", revisions: [{ revisionId: "A1", status: "ACCEPTED", checkStatus: "PASS" }] },
+        { branchId: "B", status: "COMPLETED_UNVERIFIED", strategy: "T1 branch B", revisions: [{ revisionId: "B1", status: "REJECTED", checkStatus: "FAIL" }] },
+        { branchId: "C", status: "COMPLETED_UNVERIFIED", strategy: "T1 branch C", revisions: [{ revisionId: "C1", status: "REJECTED", checkStatus: "FAIL" }] },
+        { branchId: "D", status: "COMPLETED_UNVERIFIED", strategy: "T1 branch D", revisions: [{ revisionId: "D1", status: "REJECTED", checkStatus: "FAIL" }] },
+      ],
+    }],
+  }));
+
+  await writeFile(path.join(t2Dir, "run.json"), JSON.stringify({
+    runId: "run-t2-replan",
+    task: "HumanEval/32: def find_zero(xs: list):",
+    status: "VERIFIED_CANDIDATE",
+    startedAt: "2026-04-15T06:05:00.000Z",
+    finishedAt: "2026-04-15T06:08:00.000Z",
+    provider: "nvidia-nim",
+    model: "google/gemma-4-31b-it",
+    verifiedCandidates: [{ treeId: "T2", branchId: "B", revisionId: "B1" }],
+    champion: { treeId: "T2", branchId: "B", revisionId: "B1", rationale: "Solved in T2" },
+    trees: [
+      {
+        treeId: "T1",
+        status: "COMPLETED_NO_CHAMPION",
+        plan: { summary: "T1 initial root-finding plan" },
+        branches: [
+          { branchId: "A", status: "COMPLETED_UNVERIFIED", strategy: "T1 strategy A", revisions: [{ revisionId: "A1", status: "REJECTED", checkStatus: "FAIL" }] },
+          { branchId: "B", status: "COMPLETED_UNVERIFIED", strategy: "T1 strategy B failed", revisions: [{ revisionId: "B1", status: "REJECTED", checkStatus: "FAIL" }, { revisionId: "B2", status: "REJECTED", checkStatus: "FAIL" }] },
+          { branchId: "C", status: "COMPLETED_UNVERIFIED", strategy: "T1 strategy C", revisions: [{ revisionId: "C1", status: "REJECTED", checkStatus: "FAIL" }] },
+          { branchId: "D", status: "COMPLETED_UNVERIFIED", strategy: "T1 strategy D", revisions: [{ revisionId: "D1", status: "REJECTED", checkStatus: "FAIL" }] },
+        ],
+      },
+      {
+        treeId: "T2",
+        status: "COMPLETED",
+        plan: { summary: "T2 diagnostic replanned strategy" },
+        branches: [
+          { branchId: "A", status: "SOLVED", strategy: "T2 strategy A", revisions: [{ revisionId: "A1", status: "ACCEPTED", checkStatus: "PASS" }] },
+          { branchId: "B", status: "SOLVED", strategy: "T2 champion strategy B", revisions: [{ revisionId: "B1", status: "ACCEPTED", checkStatus: "PASS" }] },
+          { branchId: "C", status: "COMPLETED_UNVERIFIED", strategy: "T2 strategy C", revisions: [{ revisionId: "C1", status: "REJECTED", checkStatus: "FAIL" }] },
+          { branchId: "D", status: "SOLVED", strategy: "T2 strategy D", revisions: [{ revisionId: "D1", status: "ACCEPTED", checkStatus: "PASS" }] },
+        ],
+      },
+    ],
+  }));
+
+  try {
+    const sessionsJson = await loadSessions({ sessionsRoot: dir, runDirectory: t2Dir });
+    const t2Summary = sessionsJson.sessions.find(s => s.runId === "run-t2-replan");
+    assert.ok(t2Summary, "T2 session should be discovered");
+    assert.equal(t2Summary.treeCount, 2);
+    assert.deepEqual(t2Summary.treeIds, ["T1", "T2"]);
+    assert.equal(t2Summary.latestTreeId, "T2");
+    assert.equal(t2Summary.championId, "T2/B1");
+
+    const snapJson = await loadSnapshot({ runDirectory: t2Dir, mode: "live-tail" });
+    const t1ProjectedB = snapJson.run.trees[0].branches.find(b => b.branchId === "B");
+    const t2ProjectedB = snapJson.run.trees[1].branches.find(b => b.branchId === "B");
+    assert.equal(t1ProjectedB.isChampion, false, "T1 branch B must not be marked champion when T2/B1 won");
+    assert.equal(t2ProjectedB.isChampion, true, "T2 branch B must be marked champion");
+
+    const modelDefault = buildBranchComparisonModel(snapJson);
+    assert.equal(modelDefault.selectedTreeId, "T2");
+    assert.equal(modelDefault.treeCount, 2);
+    assert.deepEqual(modelDefault.treeIds, ["T1", "T2"]);
+    assert.equal(modelDefault.branchMap["2"].isChampion, true);
+    assert.equal(modelDefault.branchMap["2"].previousTrees.length, 1);
+    assert.equal(modelDefault.branchMap["2"].previousTrees[0].treeId, "T1");
+
+    const modelT1 = buildBranchComparisonModel(snapJson, { treeId: "T1" });
+    assert.equal(modelT1.selectedTreeId, "T1");
+    assert.equal(modelT1.branchMap["2"].isChampion, false, "Viewing T1 must not mark T1/B as Champion");
+    assert.equal(modelT1.branchMap["2"].strategy, "T1 strategy B failed");
+    assert.equal(modelT1.treeSummaries[0].verifiedCount, 0);
+    assert.equal(modelT1.treeSummaries[1].verifiedCount, 3);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("disqualified or rejected branches override verifier ACCEPT badge and surface revision.error in blockers", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-disqualified-test-"));
+  await writeFile(path.join(dir, "run.json"), JSON.stringify({
+    runId: "run-disqualified-132",
+    task: "HumanEval/132: def is_nested(string):",
+    status: "COMPLETED_NO_CHAMPION",
+    startedAt: "2026-10-15T06:56:34.052Z",
+    finishedAt: "2026-10-15T07:03:58.659Z",
+    verifiedCandidates: [],
+    champion: null,
+    trees: [{
+      id: "T1",
+      status: "COMPLETED_NO_CHAMPION",
+      plan: { summary: "T1 plan" },
+      branches: [
+        {
+          id: "A",
+          status: "COMPLETED_UNVERIFIED",
+          revisions: [{ id: "A1", status: "REJECTED", workerStatus: "COMPLETED", verifierStatus: "COMPLETED", checkStatus: "FAIL", verdict: { decision: "REJECT", blockers: ["Failed base test"] } }],
+        },
+        {
+          id: "B",
+          status: "FAILED",
+          reason: "worker_execution_failed",
+          revisions: [
+            { id: "B1", status: "REJECTED", workerStatus: "COMPLETED", verifierStatus: "COMPLETED", checkStatus: "FAIL", verdict: { decision: "REJECT", blockers: ["Failed []][[]"] } },
+            { id: "B2", status: "REJECTED", workerStatus: "FAILED", verifierStatus: "COMPLETED", checkStatus: "PASS", error: "worker: Pi SDK invocation returned no assistant text", verdict: { decision: "ACCEPT", blockers: [] } },
+          ],
+        },
+        {
+          id: "C",
+          status: "COMPLETED_UNVERIFIED",
+          revisions: [
+            { id: "C1", status: "REJECTED", workerStatus: "COMPLETED", verifierStatus: "COMPLETED", checkStatus: "FAIL", verdict: { decision: "ACCEPT", blockers: [] } },
+          ],
+        },
+        {
+          id: "D",
+          status: "FAILED",
+          reason: "verifier_execution_failed",
+          revisions: [
+            { id: "D1", status: "FAILED", workerStatus: "COMPLETED", verifierStatus: "FAILED", checkStatus: "PASS", error: "Verifier output had an invalid or incomplete format", verdict: { decision: "REJECT", blockers: [] } },
+          ],
+        },
+      ],
+    }],
+  }));
+
+  try {
+    const snap = await loadSnapshot({ runDirectory: dir, mode: "live-tail" });
+    const model = buildBranchComparisonModel(snap);
+    assert.equal(model.treeSummaries[0].verifiedCount, 0);
+    assert.equal(model.stats.passedCount, 0, "No branch should be counted as passed when disqualified or rejected");
+    assert.equal(model.stats.failedCount, 4, "All 4 disqualified/rejected branches must be counted as failed");
+
+    const branchB = model.branchMap["2"];
+    assert.equal(branchB.status, "FAILED");
+    assert.equal(branchB.verdictSummary.status, "fail", "Disqualified B2 with workerStatus=FAILED must not have pass verdictSummary");
+    assert.ok(branchB.blockers.some(bl => bl.includes("Pi SDK invocation returned no assistant text")));
+
+    const branchC = model.branchMap["3"];
+    assert.equal(branchC.verdictSummary.status, "fail", "Rejected C1 with failing checks must override verifier ACCEPT");
+
+    const branchD = model.branchMap["4"];
+    assert.equal(branchD.verdictSummary.status, "fail");
+    assert.ok(branchD.blockers.some(bl => bl.includes("Verifier output had an invalid or incomplete format")));
+
+    const html = renderBranchCards(model);
+    assert.doesNotMatch(html, /status-pass/, "No branch card should render a green status-pass badge");
+    assert.match(html, /Pi SDK invocation returned no assistant text/);
+    assert.match(html, /Verifier output had an invalid or incomplete format/);
+    assert.match(html, /rev-chip is-fail/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("memory governance projection: T2 planner diagnostic memorySection, R1->R2 private episode memoryReceipt, and memoryPromotion gate render in 4-branch model", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-memory-proj-"));
+  await writeFile(path.join(dir, "run.json"), JSON.stringify({
+    runId: "run-memory-145",
+    task: "HumanEval/145: def order_by_points(nums):",
+    status: "VERIFIED_CANDIDATE",
+    startedAt: "2026-10-15T06:30:13.000Z",
+    finishedAt: "2026-10-15T06:39:11.000Z",
+    verifiedCandidates: [{ treeId: "T2", branchId: "C", revisionId: "C2" }],
+    champion: { treeId: "T2", branchId: "C", revisionId: "C2" },
+    trees: [
+      {
+        id: "T1",
+        status: "COMPLETED_NO_CHAMPION",
+        plan: { summary: "T1 initial plan" },
+        memorySection: "",
+        memoryReceipt: { priorOutcomeCount: 0, verifiedMemoryCount: 0, diagnosticMemoryCount: 0, excludedPrivateMemoryCount: 0 },
+        memoryPromotions: [
+          { treeId: "T1", branchId: "A", revisionId: "A2", promoted: false, reason: "candidate_not_verified" },
+        ],
+        branches: [
+          {
+            id: "A",
+            status: "COMPLETED_UNVERIFIED",
+            revisions: [
+              { id: "A1", status: "REJECTED", checkStatus: "FAIL", diagnosis: { summary: "Failed negative digit sum", failures: ["args=[[1, 11, -1, -11, -12]]"] } },
+              { id: "A2", status: "REJECTED", checkStatus: "FAIL", memoryReceipt: { suppliedRevisionDiagnosis: true, branchMemoryCount: 1, excludedCrossBranchMemoryCount: 6 } },
+            ],
+          },
+        ],
+      },
+      {
+        id: "T2",
+        status: "COMPLETED",
+        plan: { summary: "T2 replanned strategy" },
+        memorySection: "DIAGNOSTIC OBSERVATIONS FROM PREVIOUS TREES (unverified failure hypotheses; use to avoid repeating dead ends, not as proven solutions):\n- [COUNTEREXAMPLE] Failed on args=[[1, 11, -1, -11, -12]]",
+        memoryReceipt: { priorOutcomeCount: 4, verifiedMemoryCount: 0, diagnosticMemoryCount: 7, excludedPrivateMemoryCount: 7 },
+        memoryPromotions: [
+          { treeId: "T2", branchId: "C", revisionId: "C2", promoted: true, reason: "verified_candidate", memoryId: "T2-C-C2" },
+        ],
+        branches: [
+          {
+            id: "C",
+            status: "SOLVED",
+            strategy: "T2 branch C strategy",
+            revisions: [
+              {
+                id: "C1",
+                status: "REJECTED",
+                workerStatus: "COMPLETED",
+                verifierStatus: "COMPLETED",
+                checkStatus: "FAIL",
+                diagnosis: { summary: "Negative sign applies only to first digit", failures: ["-11 -> -1 + 1 = 0"] },
+                memoryReceipt: { suppliedRevisionDiagnosis: false, branchMemoryCount: 0, excludedCrossBranchMemoryCount: 9 },
+              },
+              {
+                id: "C2",
+                status: "ACCEPTED",
+                workerStatus: "COMPLETED",
+                verifierStatus: "COMPLETED",
+                checkStatus: "PASS",
+                verdict: { decision: "ACCEPT", summary: "All checks pass", blockers: [] },
+                memoryReceipt: { suppliedRevisionDiagnosis: true, branchMemoryCount: 1, excludedCrossBranchMemoryCount: 12 },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }));
+
+  try {
+    const snap = await loadSnapshot({ runDirectory: dir, mode: "live-tail" });
+    assert.match(snap.run.trees[1].memorySection, /DIAGNOSTIC OBSERVATIONS FROM PREVIOUS TREES/);
+    assert.equal(snap.run.trees[1].memoryReceipt.diagnosticMemoryCount, 7);
+    assert.equal(snap.run.trees[1].memoryReceipt.excludedPrivateMemoryCount, 7);
+
+    const model = buildBranchComparisonModel(snap);
+    assert.equal(model.selectedTreeId, "T2");
+    assert.match(model.selectedTreeMemorySection, /COUNTEREXAMPLE/);
+    assert.equal(model.selectedTreeMemoryReceipt.diagnosticMemoryCount, 7);
+
+    const branchC = model.branchMap["3"];
+    assert.equal(branchC.privateMemory.suppliedRevisionDiagnosis, true);
+    assert.equal(branchC.privateMemory.branchMemoryCount, 1);
+    assert.equal(branchC.privateMemory.excludedCrossBranchMemoryCount, 12);
+    assert.equal(branchC.memoryPromotion.promoted, true);
+    assert.equal(branchC.memoryPromotion.reason, "verified_candidate");
+
+    const html = renderBranchCards(model);
+    assert.match(html, /Private Memory \(R1 → R2\):<\/strong> 1 episode/);
+    assert.match(html, /12 cross-branch isolated/);
+    assert.match(html, /Memory Gate:<\/strong> PROMOTED \(verified_candidate\)/);
+    assert.match(html, /R1 Diagnosis:<\/strong> Negative sign applies only to first digit/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+

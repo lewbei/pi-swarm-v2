@@ -718,6 +718,7 @@ function parseStdoutChecks(stdout) {
 }
 
 function projectBranches(run) {
+  const championTreeId = run?.champion?.treeId ?? run?.championTreeId ?? null;
   const championBranchId = run?.champion?.branchId ?? run?.championBranchId ?? null;
   const championRevisionId = run?.champion?.revisionId ?? run?.championRevisionId ?? null;
   const championRevisionUid = run?.champion?.revisionUid ?? null;
@@ -749,28 +750,87 @@ function projectBranches(run) {
       summary: safeProjection(tree.selection.summary ?? null),
     } : null;
 
+    const treeId = sanitizeForDisplay(tree.id ?? tree.treeId ?? null);
+    const isChampionTree = !championTreeId || !treeId || String(treeId) === String(championTreeId);
+    const memorySection = typeof tree.memorySection === "string" && tree.memorySection.trim()
+      ? sanitizeForDisplay(tree.memorySection)
+      : null;
+    const memoryReceipt = tree.memoryReceipt && typeof tree.memoryReceipt === "object"
+      ? {
+          scope: sanitizeForDisplay(tree.memoryReceipt.scope ?? null),
+          treeId: sanitizeForDisplay(tree.memoryReceipt.treeId ?? treeId),
+          priorOutcomeCount: Number.isSafeInteger(tree.memoryReceipt.priorOutcomeCount)
+            ? tree.memoryReceipt.priorOutcomeCount
+            : (Array.isArray(tree.memoryReceipt.suppliedOutcomeKeys) ? tree.memoryReceipt.suppliedOutcomeKeys.length : 0),
+          diagnosticMemoryCount: Number.isSafeInteger(tree.memoryReceipt.diagnosticMemoryCount)
+            ? tree.memoryReceipt.diagnosticMemoryCount
+            : (Array.isArray(tree.memoryReceipt.suppliedDiagnosticIds)
+                ? tree.memoryReceipt.suppliedDiagnosticIds.length
+                : (Array.isArray(tree.memoryReceipt.suppliedDiagnosticMemoryIds) ? tree.memoryReceipt.suppliedDiagnosticMemoryIds.length : 0)),
+          verifiedMemoryCount: Number.isSafeInteger(tree.memoryReceipt.verifiedMemoryCount)
+            ? tree.memoryReceipt.verifiedMemoryCount
+            : (Array.isArray(tree.memoryReceipt.suppliedVerifiedIds) ? tree.memoryReceipt.suppliedVerifiedIds.length : 0),
+          suppliedDiagnosticMemoryIds: Array.isArray(tree.memoryReceipt.suppliedDiagnosticIds)
+            ? tree.memoryReceipt.suppliedDiagnosticIds.map(id => sanitizeForDisplay(id))
+            : (Array.isArray(tree.memoryReceipt.suppliedDiagnosticMemoryIds)
+                ? tree.memoryReceipt.suppliedDiagnosticMemoryIds.map(id => sanitizeForDisplay(id))
+                : []),
+          suppliedOutcomeKeys: Array.isArray(tree.memoryReceipt.suppliedOutcomeKeys)
+            ? tree.memoryReceipt.suppliedOutcomeKeys.map(k => sanitizeForDisplay(k))
+            : [],
+          excludedPrivateMemoryCount: Number.isSafeInteger(tree.memoryReceipt.excludedPrivateMemoryCount)
+            ? tree.memoryReceipt.excludedPrivateMemoryCount
+            : (Array.isArray(tree.memoryReceipt.privateMemoryOmitted) ? tree.memoryReceipt.privateMemoryOmitted.length : 0),
+        }
+      : null;
+    const memoryPromotions = Array.isArray(tree.memoryPromotions)
+      ? tree.memoryPromotions.map(p => {
+          const decisionStr = String(p?.decision ?? p?.status ?? (p?.promoted === true ? "PROMOTED" : (p?.promoted === false ? "SKIPPED" : ""))).toUpperCase();
+          return {
+            treeId: sanitizeForDisplay(p?.treeId ?? treeId),
+            branchId: sanitizeForDisplay(p?.branchId ?? null),
+            revisionId: sanitizeForDisplay(p?.revisionId ?? p?.candidateRevisionId ?? null),
+            candidateRevisionId: sanitizeForDisplay(p?.candidateRevisionId ?? p?.revisionId ?? null),
+            promoted: decisionStr === "PROMOTED" || p?.promoted === true,
+            status: sanitizeForDisplay(decisionStr || null),
+            reason: sanitizeForDisplay(p?.reason ?? null),
+            memoryId: sanitizeForDisplay(p?.memoryId ?? null),
+            sourcePrivateMemoryIds: Array.isArray(p?.sourcePrivateMemoryIds)
+              ? p.sourcePrivateMemoryIds.map(id => sanitizeForDisplay(id))
+              : (p?.sourceMemoryId ? [sanitizeForDisplay(p.sourceMemoryId)] : []),
+          };
+        })
+      : [];
+
     return {
-      treeId: sanitizeForDisplay(tree.id ?? null),
+      treeId,
       status: sanitizeForDisplay(tree.status ?? "unknown"),
       startedAt: timestampOf({ startedAt: tree.startedAt }),
       finishedAt: timestampOf({ startedAt: tree.finishedAt }),
       plannerAttempts: Array.isArray(tree.plannerAttempts) ? tree.plannerAttempts.length : null,
       plan,
       plannerResponse: safeProjection(tree.plannerResponse ?? null),
+      memorySection,
+      memoryReceipt,
+      memoryPromotions,
       comparisonResponses,
       selection,
       branches: (Array.isArray(tree.branches) ? tree.branches : []).map(branch => {
         const branchId = sanitizeForDisplay(branch.id ?? branch.branchId ?? null);
-        const isChampionBranch = Boolean(championBranchId && branchId === championBranchId);
+        const isChampionBranch = Boolean(isChampionTree && championBranchId && branchId === championBranchId);
         const matchedAssignment = rawAssignments.find((a, idx) =>
           String(a.branchId ?? a.id ?? a.branch ?? ["A", "B", "C", "D"][idx] ?? "") === String(branchId ?? "")
         ) ?? branch.assignment ?? null;
+        const matchedPromotion = memoryPromotions.find(p => String(p.branchId ?? "") === String(branchId ?? "")) ?? null;
         return {
           branchId,
           status: sanitizeForDisplay(branch.status ?? "unknown"),
+          reason: sanitizeForDisplay(branch.reason ?? null),
+          error: sanitizeForDisplay(branch.error ?? null),
           isChampion: isChampionBranch,
           assignmentTitle: sanitizeForDisplay(matchedAssignment?.title ?? branch.title ?? null),
           strategy: sanitizeForDisplay(matchedAssignment?.strategy ?? branch.strategy ?? matchedAssignment?.instruction ?? null),
+          memoryPromotion: matchedPromotion,
           revisionCount: Array.isArray(branch.revisions) ? branch.revisions.length : null,
           revisions: (Array.isArray(branch.revisions) ? branch.revisions : []).map(revision => {
             const revisionId = sanitizeForDisplay(revision.id ?? revision.revisionId ?? null);
@@ -842,6 +902,41 @@ function projectBranches(run) {
               ? `+${totalArtifactLines} lines · ${generatedArtifacts.map(f => f.name).join(", ")}`
               : null;
 
+            const revMemoryReceipt = revision.memoryReceipt && typeof revision.memoryReceipt === "object"
+              ? {
+                  scope: sanitizeForDisplay(revision.memoryReceipt.scope ?? revision.memoryReceipt.promptRole ?? null),
+                  suppliedPrivateMemoryIds: Array.isArray(revision.memoryReceipt.suppliedPrivateMemoryIds)
+                    ? revision.memoryReceipt.suppliedPrivateMemoryIds.map(id => sanitizeForDisplay(id))
+                    : [],
+                  branchMemoryCount: Number.isSafeInteger(revision.memoryReceipt.branchMemoryCount)
+                    ? revision.memoryReceipt.branchMemoryCount
+                    : (Array.isArray(revision.memoryReceipt.suppliedPrivateMemoryIds)
+                        ? revision.memoryReceipt.suppliedPrivateMemoryIds.length
+                        : 0),
+                  suppliedRevisionDiagnosis: sanitizeForDisplay(
+                    revision.memoryReceipt.suppliedRevisionDiagnosis
+                      ?? revision.memoryReceipt.diagnosisText
+                      ?? null
+                  ),
+                  excludedOtherBranchPrivateCount: Number.isSafeInteger(revision.memoryReceipt.excludedOtherBranchPrivateCount)
+                    ? revision.memoryReceipt.excludedOtherBranchPrivateCount
+                    : (Number.isSafeInteger(revision.memoryReceipt.excludedCrossBranchMemoryCount)
+                        ? revision.memoryReceipt.excludedCrossBranchMemoryCount
+                        : (Array.isArray(revision.memoryReceipt.privateMemoryOmitted)
+                            ? revision.memoryReceipt.privateMemoryOmitted.length
+                            : 0)),
+                }
+              : null;
+
+            const revDiagnosis = revision.diagnosis && typeof revision.diagnosis === "object"
+              ? {
+                  summary: sanitizeForDisplay(revision.diagnosis.summary ?? null),
+                  failures: Array.isArray(revision.diagnosis.failures)
+                    ? revision.diagnosis.failures.map(f => sanitizeForDisplay(f))
+                    : [],
+                }
+              : sanitizeForDisplay(revision.diagnosis ?? null);
+
             return {
               revisionId,
               revisionUid,
@@ -852,6 +947,9 @@ function projectBranches(run) {
               workerStatus: sanitizeForDisplay(revision.workerStatus ?? "unknown"),
               verifierStatus: sanitizeForDisplay(revision.verifierStatus ?? "unknown"),
               acceptanceStatus: sanitizeForDisplay(revision.acceptanceStatus ?? "unknown"),
+              error: sanitizeForDisplay(revision.error ?? null),
+              diagnosis: revDiagnosis,
+              memoryReceipt: revMemoryReceipt,
               artifactSha256: sanitizeForDisplay(revision.artifactSha256 ?? null),
               workerSummary: safeProjection(revision.workerSummary ?? null),
               verifierSummary: safeProjection(revision.verifier ?? null),
@@ -1131,7 +1229,7 @@ async function hasSavedEvents(directory) {
 
 async function discoverSessions(config = {}) {
   const sessionsRoot = resolveSessionsRoot(config);
-  const runDirectory = config.runDirectory ? path.resolve(config.runDirectory) : null;
+  const runDirectory = config.runDirectory && !config.dynamicActiveSession ? path.resolve(config.runDirectory) : null;
   const candidates = new Set();
   const activePaths = new Set(runDirectory ? [runDirectory] : []);
   let scanState = "available";
@@ -1195,6 +1293,14 @@ async function discoverSessions(config = {}) {
     const sessionKey = sessionKeyFor(rawRunId, directory, sessionsRoot);
     const active = activePaths.has(directory);
     const verifiedCandidateCount = countVerifiedCandidates(run);
+    const treeIds = Array.isArray(run.trees)
+      ? run.trees.map(t => sanitizeForDisplay(t?.id ?? t?.treeId ?? null)).filter(Boolean)
+      : [];
+    const treeCount = treeIds.length;
+    const latestTreeId = treeIds.at(-1) ?? null;
+    const championId = run.champion?.branchId
+      ? sanitizeForDisplay(`${run.champion.treeId ? `${run.champion.treeId}/` : ""}${run.champion.revisionId ?? run.champion.branchId}`)
+      : null;
     const summary = {
       sessionKey,
       runId: sanitizeForDisplay(rawRunId),
@@ -1205,6 +1311,10 @@ async function discoverSessions(config = {}) {
       provider: sanitizeForDisplay(run.provider ?? null),
       model: sanitizeForDisplay(run.model ?? null),
       verifiedCandidateCount,
+      treeCount,
+      treeIds,
+      latestTreeId,
+      championId,
       eventsAvailable: await hasSavedEvents(directory),
     };
     const candidate = { ...summary, directory, active, orderPath: path.relative(sessionsRoot, directory) };
@@ -1224,6 +1334,10 @@ async function discoverSessions(config = {}) {
     if (aHasTime !== bHasTime) return aHasTime ? -1 : 1;
     return a.sessionKey.localeCompare(b.sessionKey);
   });
+  if (config.dynamicActiveSession && sessions.length > 0 && !sessions.some(session => session.active)) {
+    const running = sessions.find(session => String(session.status ?? "").toUpperCase() === "RUNNING") ?? sessions[0];
+    if (running) running.active = true;
+  }
   const activeSessionKey = sessions.find(session => session.active)?.sessionKey ?? null;
   const state = scanState === "unavailable" || scanState === "missing"
     ? (sessions.length ? "partial" : scanState)
@@ -1330,7 +1444,11 @@ export function createLocalMonitorServer(rawConfig) {
         let selectedConfig = config;
         if (sessionKey !== null) {
           sessionIndex ??= await discoverSessions(config);
-          const session = sessionIndex.entries.find(entry => entry.sessionKey === sessionKey);
+          let session = sessionIndex.entries.find(entry => entry.sessionKey === sessionKey);
+          if (!session) {
+            sessionIndex = await discoverSessions(config);
+            session = sessionIndex.entries.find(entry => entry.sessionKey === sessionKey);
+          }
           if (!session) return sendJson(response, 404, { error: "Saved session not found." });
           selectedConfig = configForSession(config, session);
         }
@@ -1370,7 +1488,11 @@ export function createLocalMonitorServer(rawConfig) {
         const sessionKey = new URL(request.url ?? "/", "http://127.0.0.1").searchParams.get("sessionKey");
         if (sessionKey === null) return sendJson(response, 200, await loadSnapshot(config));
         sessionIndex ??= await discoverSessions(config);
-        const session = sessionIndex.entries.find(entry => entry.sessionKey === sessionKey);
+        let session = sessionIndex.entries.find(entry => entry.sessionKey === sessionKey);
+        if (!session) {
+          sessionIndex = await discoverSessions(config);
+          session = sessionIndex.entries.find(entry => entry.sessionKey === sessionKey);
+        }
         if (!session) return sendJson(response, 404, { error: "Saved session not found." });
         return sendJson(response, 200, await loadSnapshot(configForSession(config, session)));
       }
@@ -1411,9 +1533,10 @@ export function parseArgs(argv) {
 
 export async function resolveMonitorConfig(options) {
   if (options.runDirectory) return options;
-  const discovered = await discoverSessions(options);
+  const discovered = await discoverSessions({ ...options, dynamicActiveSession: true });
   return {
     ...options,
+    dynamicActiveSession: true,
     runDirectory: discovered.entries[0]?.directory ?? resolveSessionsRoot(options),
   };
 }

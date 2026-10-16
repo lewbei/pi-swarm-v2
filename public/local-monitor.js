@@ -22,6 +22,7 @@ let timelineFitWidth = 980;
 let currentTimelineModel = null;
 let currentConversationEntries = [];
 let sessionIndex = { state: "loading", truncated: false, activeSessionKey: null, sessions: [] };
+let userPinnedSession = Boolean(new URL(location.href).searchParams.get("sessionKey"));
 let sessionRequestId = 0;
 let snapshotRequestId = 0;
 const sessionViews = new Map();
@@ -101,7 +102,7 @@ function sessionView(sessionKey = currentSessionKey) {
   if (!sessionViews.has(sessionKey)) sessionViews.set(sessionKey, {
     view: currentView, selectedEventKey: null, timelineScrollTop: 0, timelineScrollLeft: 0, timelineInitialized: false,
     conversationKey: null, conversationScrollTop: 0, conversationTreeScrollTop: 0,
-    branchesScrollTop: 0,
+    branchesScrollTop: 0, selectedBranchTreeId: null,
     followLive: !new URL(location.href).searchParams.get("conversation"),
     disclosures: new Map(),
     ledgerPageStart: 0, ledgerScrollTop: 0, ledgerInitialized: false,
@@ -144,14 +145,34 @@ function saveSessionView() {
   }
 }
 
+function sessionTreeIds(session) {
+  if (Array.isArray(session?.treeIds) && session.treeIds.length > 0) return session.treeIds;
+  if (Number.isSafeInteger(session?.treeCount) && session.treeCount > 1) {
+    return Array.from({ length: session.treeCount }, (_, idx) => `T${idx + 1}`);
+  }
+  if (session?.latestTreeId && String(session.latestTreeId).toUpperCase() !== "T1") {
+    return ["T1", String(session.latestTreeId)];
+  }
+  return ["T1"];
+}
+
 function renderSessions() {
   const list = $("sessions");
   const savedScrollTop = list.scrollTop;
   const status = $("sessions-status");
   const query = $("session-search").value.trim().toLocaleLowerCase();
   const sessions = sessionIndex.sessions ?? [];
-  const visible = sessions.filter(session => [session.runId, session.taskTitle, session.status, session.provider, session.model, session.startedAt]
-    .some(value => String(value ?? "").toLocaleLowerCase().includes(query)));
+  const visible = sessions.filter(session => {
+    const treeIds = sessionTreeIds(session);
+    const isMultiTree = treeIds.length > 1 || (Number.isSafeInteger(session.treeCount) && session.treeCount > 1);
+    const treeSearchTokens = isMultiTree
+      ? `${treeIds.join(" ")} ${treeIds.join("->")} ${treeIds.join("→")} tree2 tree 2 multi-tree replan`
+      : `${treeIds.join(" ")} tree1 tree 1`;
+    return [
+      session.runId, session.taskTitle, session.status, session.provider,
+      session.model, session.startedAt, session.latestTreeId, session.championId, treeSearchTokens,
+    ].some(value => String(value ?? "").toLocaleLowerCase().includes(query));
+  });
   list.replaceChildren();
   $("session-count").textContent = query ? `${visible.length} / ${sessions.length}` : `${sessions.length} saved`;
 
@@ -167,7 +188,9 @@ function renderSessions() {
   else {
     const verifiedRuns = sessions.filter(s => String(s.status ?? "").toUpperCase() === "VERIFIED_CANDIDATE"
       || (Number.isSafeInteger(s.verifiedCandidateCount) && s.verifiedCandidateCount > 0)).length;
-    status.textContent = `${sessions.length} persisted run${sessions.length === 1 ? "" : "s"}${verifiedRuns > 0 ? ` · ${verifiedRuns}/${sessions.length} verified` : ""}`;
+    const t2Runs = sessions.filter(s => sessionTreeIds(s).length > 1
+      || (Number.isSafeInteger(s.treeCount) && s.treeCount > 1)).length;
+    status.textContent = `${sessions.length} persisted run${sessions.length === 1 ? "" : "s"}${verifiedRuns > 0 ? ` · ${verifiedRuns}/${sessions.length} verified` : ""}${t2Runs > 0 ? ` · ${t2Runs} reached T2` : ""}`;
   }
 
   if (!visible.length && sessionIndex.state !== "loading") {
@@ -184,7 +207,14 @@ function renderSessions() {
     const titleLine = element("span", "session-title-line");
     const title = session.runId ? `Run · ${session.runId.slice(0, 12)}` : "Run ID not recorded";
     titleLine.append(element("span", "session-title", title));
-    titleLine.append(element("span", `session-status ${statusClass(session.status) || "unknown"}`, prettyStatus(session.status)));
+    const treeIds = sessionTreeIds(session);
+    const isMultiTree = treeIds.length > 1 || (Number.isSafeInteger(session.treeCount) && session.treeCount > 1);
+    const badgesWrap = element("span", "session-badges-wrap");
+    if (isMultiTree) {
+      badgesWrap.append(element("span", "session-tree-badge is-multi-tree", treeIds.join(" → ")));
+    }
+    badgesWrap.append(element("span", `session-status ${statusClass(session.status) || "unknown"}`, prettyStatus(session.status)));
+    titleLine.append(badgesWrap);
     button.append(titleLine);
     if (session.taskTitle) button.append(element("span", "session-provider", session.taskTitle));
     button.append(element("span", "session-meta", session.startedAt ? formatTime(session.startedAt, true) : "Start time not recorded"));
@@ -192,7 +222,9 @@ function renderSessions() {
     if (provider) button.append(element("span", "session-provider", provider));
     const verifiedBadge = Number.isSafeInteger(session.verifiedCandidateCount) && session.verifiedCandidateCount > 0
       ? ` · ${session.verifiedCandidateCount} verified` : "";
-    button.append(element("span", "session-provider", `${session.eventsAvailable ? "Saved event log" : "Run summary only"}${verifiedBadge}`));
+    const treeSummary = isMultiTree ? ` · Trees ${treeIds.join(" → ")}` : "";
+    const champNote = session.championId ? ` · ★ ${session.championId}` : "";
+    button.append(element("span", "session-provider", `${session.eventsAvailable ? "Saved event log" : "Run summary only"}${verifiedBadge}${treeSummary}${champNote}`));
     button.addEventListener("click", () => void selectSession(session.sessionKey));
     item.append(button);
     list.append(item);
@@ -439,10 +471,12 @@ function eventSearchText(event, snapshot) {
 function renderTop(snapshot) {
   const run = snapshot.run;
   const stream = snapshot.stream;
+  const runTreeIds = Array.isArray(run?.trees) ? run.trees.map(t => t?.treeId).filter(Boolean) : [];
+  const treeProgression = runTreeIds.length > 1 ? ` · Trees ${runTreeIds.join(" → ")}` : "";
   $("source-label").textContent = stream?.sourceLabel ?? stream?.label ?? "Source unavailable";
   $("run-title").textContent = run?.id ? `Pi Swarm run · ${String(run.id).slice(0, 12)}` : "Pi Swarm run · ID unavailable";
   $("run-subtitle").textContent = run?.provider && run?.model
-    ? `${run.provider} · ${run.model}` : "Provider and model not recorded";
+    ? `${run.provider} · ${run.model}${treeProgression}` : `Provider and model not recorded${treeProgression}`;
   const status = run?.status ?? "unknown";
   const badge = $("run-status");
   badge.textContent = prettyStatus(status);
@@ -467,6 +501,7 @@ function renderTop(snapshot) {
     $("metric-budget").textContent = "Unknown";
   }
   const budgetNotes = [];
+  if (runTreeIds.length > 1) budgetNotes.push(`Trees ${runTreeIds.join(" → ")}`);
   if (Number.isSafeInteger(budget.dispatched)) budgetNotes.push(`${budget.dispatched} HTTP dispatch${budget.dispatched === 1 ? "" : "es"}`);
   else if (Number.isSafeInteger(nativeHttpObserved)) budgetNotes.push(`${nativeHttpObserved} native HTTP dispatches`);
   if (Number.isSafeInteger(budget.remaining)) budgetNotes.push(`${budget.remaining} remaining`);
@@ -2107,38 +2142,105 @@ function renderFooter(snapshot) {
 function renderBranchesView(snapshot) {
   const container = $("branches-container");
   if (!container) return;
-  const model = typeof buildBranchComparisonModel === "function" ? buildBranchComparisonModel(snapshot) : null;
-  if (typeof renderBranchCardsToElement === "function") {
-    renderBranchCardsToElement(container, snapshot);
-  } else if (model && typeof renderBranchCards === "function") {
+  const view = sessionView();
+  const requestedTreeId = view?.selectedBranchTreeId || null;
+  const model = typeof buildBranchComparisonModel === "function"
+    ? buildBranchComparisonModel(snapshot, { treeId: requestedTreeId })
+    : null;
+  if (model && typeof renderBranchCards === "function") {
     container.innerHTML = renderBranchCards(model);
+  } else if (typeof renderBranchCardsToElement === "function") {
+    renderBranchCardsToElement(container, snapshot);
   }
   const taskText = cleanText(snapshot?.run?.task || "");
-  const planSummary = cleanText(snapshot?.run?.trees?.[0]?.plan?.summary || "");
-  if (taskText || planSummary) {
+  const trees = Array.isArray(snapshot?.run?.trees) && snapshot.run.trees.length > 0
+    ? snapshot.run.trees
+    : (Array.isArray(snapshot?.branches) && snapshot.branches.length > 0 && snapshot.branches[0]?.treeId
+        ? snapshot.branches
+        : []);
+  const selectedTreeId = cleanText(model?.selectedTreeId || "");
+  const activeTree = (selectedTreeId ? trees.find((t) => cleanText(t?.treeId || t?.id) === selectedTreeId) : null)
+    || trees.at(-1)
+    || null;
+  const activeTreeId = cleanText(activeTree?.treeId || activeTree?.id || selectedTreeId || model?.branches?.find((b) => b.treeId)?.treeId || "");
+  const treeCount = trees.length;
+  const planSummary = cleanText(activeTree?.plan?.summary || snapshot?.run?.trees?.[0]?.plan?.summary || "");
+  const treeSummaries = Array.isArray(model?.treeSummaries) ? model.treeSummaries : [];
+  if (treeSummaries.length > 1) {
+    const switcher = document.createElement("div");
+    switcher.className = "tree-switcher-bar";
+    switcher.setAttribute("role", "group");
+    switcher.setAttribute("aria-label", "Tree progression switcher");
+    const progressionText = treeSummaries.map((ts) => ts.treeId).join(" → ");
+    const label = element("span", "tree-switcher-label", `Tree Progression (${progressionText})`);
+    const btnGroup = element("div", "tree-switcher-buttons");
+    for (const ts of treeSummaries) {
+      const champSuffix = ts.isChampionTree && model?.champion?.branch
+        ? ` · ★ Champion ${String(model.champion.branch).replace(/^branch-/i, "").toUpperCase()}`
+        : "";
+      const vCount = ts.verifiedCount ?? ts.solvedCount ?? 0;
+      const btnText = `Tree ${ts.treeId} · ${vCount}/${ts.totalBranches} verified${champSuffix}`;
+      const btn = element("button", `tree-switcher-btn${ts.isSelected ? " is-active" : ""}`, btnText);
+      btn.type = "button";
+      btn.dataset.treeId = ts.treeId;
+      btn.setAttribute("aria-pressed", String(Boolean(ts.isSelected)));
+      btn.addEventListener("click", () => {
+        if (view) view.selectedBranchTreeId = ts.treeId;
+        renderBranchesView(snapshot);
+      });
+      btnGroup.append(btn);
+    }
+    switcher.append(label, btnGroup);
+    container.prepend(switcher);
+  }
+  const memorySection = cleanText(activeTree?.memorySection || model?.selectedTreeMemorySection || "");
+  const memoryReceipt = activeTree?.memoryReceipt || model?.selectedTreeMemoryReceipt || null;
+  if (taskText || planSummary || memorySection) {
     const banner = document.createElement("div");
     banner.className = "task-plan-banner";
     const taskBox = taskText
       ? `<div class="task-plan-box"><div class="task-plan-label">Benchmark Task Prompt</div><pre class="task-plan-text">${escapeHtml(taskText)}</pre></div>`
       : "";
-    const planBox = planSummary
-      ? `<div class="task-plan-box"><div class="task-plan-label">Planner Shared Strategy (4 Workers)</div><div class="task-plan-text">${escapeHtml(planSummary)}</div></div>`
+    const treeLabel = activeTreeId
+      ? ` · Tree ${escapeHtml(activeTreeId)}${treeCount > 1 ? ` (${treeSummaries.map((ts) => ts.treeId).join(" → ") || `${treeCount} trees`})` : ""}`
       : "";
-    banner.innerHTML = `<div class="task-plan-grid">${taskBox}${planBox}</div>`;
+    const planBox = planSummary
+      ? `<div class="task-plan-box"><div class="task-plan-label">Planner Shared Strategy (4 Workers)${treeLabel}</div><div class="task-plan-text">${escapeHtml(planSummary)}</div></div>`
+      : "";
+    let memoryBox = "";
+    if (memorySection) {
+      const diagIdsCount = Array.isArray(memoryReceipt?.suppliedDiagnosticMemoryIds) ? memoryReceipt.suppliedDiagnosticMemoryIds.length : 0;
+      const isolatedCount = Number.isSafeInteger(memoryReceipt?.excludedPrivateMemoryCount) ? memoryReceipt.excludedPrivateMemoryCount : 0;
+      const receiptNote = diagIdsCount > 0 || isolatedCount > 0
+        ? ` · ${diagIdsCount} counterexample${diagIdsCount === 1 ? "" : "s"} supplied · ${isolatedCount} prior branch private memor${isolatedCount === 1 ? "y" : "ies"} isolated`
+        : "";
+      memoryBox = `<div class="task-plan-box task-memory-box"><div class="task-plan-label">Planner Cross-Tree Diagnostic Memory (Injected into Tree ${escapeHtml(activeTreeId || "T2")} Planner${escapeHtml(receiptNote)})</div><pre class="task-plan-text">${escapeHtml(memorySection)}</pre></div>`;
+    }
+    banner.innerHTML = `<div class="task-plan-grid">${taskBox}${planBox}</div>${memoryBox}`;
     container.prepend(banner);
   }
   const summaryEl = $("branches-summary");
   if (summaryEl && snapshot) {
     const champ = snapshot.champion || snapshot.projectedChampion || null;
     const champBranch = champ?.branch || champ?.winner || model?.champion?.branch || null;
-    const verifiedCount = model?.branches ? model.branches.filter((b) => b.verdictSummary?.status === "pass").length : 0;
+    const verifiedCount = model?.branches
+      ? model.branches.filter((b) => {
+          const st = String(b.status || "").toUpperCase();
+          const acc = String(b.acceptanceStatus || "").toUpperCase();
+          if (st === "FAILED" || st === "REJECTED") return false;
+          return st === "SOLVED" || acc === "ACCEPTED" || b.verdictSummary?.status === "pass";
+        }).length
+      : 0;
     const totalCount = model?.branches ? model.branches.length : 4;
     const champLabel = champBranch
       ? `Champion: Branch ${String(champBranch).replace(/^branch-/i, "").toUpperCase()}`
       : "4 branches compared";
+    const treePrefix = activeTreeId
+      ? `Tree ${activeTreeId}${treeCount > 1 ? ` (${treeSummaries.map((ts) => ts.treeId).join(" → ")})` : ""} · `
+      : "";
     summaryEl.textContent = verifiedCount > 0
-      ? `${champLabel} · ${verifiedCount}/${totalCount} verified`
-      : champLabel;
+      ? `${treePrefix}${champLabel} · ${verifiedCount}/${totalCount} verified`
+      : `${treePrefix}${champLabel}`;
   }
 }
 
@@ -2277,8 +2379,9 @@ async function refreshSessions() {
     if (!currentSessionKey) {
       const route = new URL(location.href).searchParams;
       const requested = route.get("sessionKey");
-      currentSessionKey = sessionIndex.sessions.some(session => session.sessionKey === requested)
-        ? requested : sessionIndex.activeSessionKey;
+      const matchedRequested = Boolean(requested && sessionIndex.sessions.some(session => session.sessionKey === requested));
+      currentSessionKey = matchedRequested ? requested : sessionIndex.activeSessionKey;
+      userPinnedSession = Boolean(matchedRequested && requested !== sessionIndex.activeSessionKey);
       const view = sessionView(currentSessionKey);
       const viewParam = route.get("view");
       view.view = viewParam === "conversations" ? "conversations" : viewParam === "branches" ? "branches" : "timeline";
@@ -2363,6 +2466,7 @@ async function refreshSnapshot(sessionKey = currentSessionKey, showToast = false
 async function selectSession(sessionKey) {
   if (!sessionKey || sessionKey === currentSessionKey) return;
   saveSessionView();
+  userPinnedSession = Boolean(sessionIndex?.activeSessionKey && sessionKey !== sessionIndex.activeSessionKey);
   currentSessionKey = sessionKey;
   const view = sessionView(sessionKey);
   currentView = view.view ?? "timeline";
@@ -2385,10 +2489,24 @@ async function selectSession(sessionKey) {
   await refreshSnapshot(sessionKey);
 }
 
-async function refreshAll(showToast = false) {
+async function pollLiveUpdates(showToast = false) {
+  const prevActiveKey = sessionIndex?.activeSessionKey ?? null;
+  const wasOnActive = !userPinnedSession || Boolean(prevActiveKey && currentSessionKey === prevActiveKey);
   await refreshSessions();
-  renderSessions();
+  const nextActiveKey = sessionIndex?.activeSessionKey ?? null;
+  const followToggle = $("follow-live-toggle");
+  const canFollow = !followToggle || followToggle.checked !== false;
+  if (wasOnActive && canFollow && nextActiveKey && nextActiveKey !== currentSessionKey) {
+    saveSessionView();
+    userPinnedSession = false;
+    currentSessionKey = nextActiveKey;
+    renderSessions();
+  }
   await refreshSnapshot(currentSessionKey, showToast);
+}
+
+async function refreshAll(showToast = false) {
+  await pollLiveUpdates(showToast);
 }
 
 async function initialize() {
@@ -2397,7 +2515,7 @@ async function initialize() {
   renderLoadingSnapshot();
   await refreshSnapshot(currentSessionKey);
   // Start polling after the URL-selected session and its first snapshot are initialized.
-  setInterval(() => void refreshSnapshot(currentSessionKey), 2500);
+  setInterval(() => void pollLiveUpdates(false), 2500);
 }
 
 $('timeline-tab')?.addEventListener("click", () => activateView("timeline"));

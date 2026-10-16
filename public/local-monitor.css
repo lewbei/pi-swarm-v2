@@ -1184,6 +1184,16 @@ select { font-size: 11px; min-height: 30px; }
   color: var(--mint);
   font-weight: 700;
 }
+.rev-chip.is-pass {
+  border-color: #2d5d4b;
+  background: #152d25;
+  color: var(--mint);
+}
+.rev-chip.is-fail {
+  border-color: #6a3b3a;
+  background: #331c1d;
+  color: var(--red);
+}
 .rev-sep,
 .rev-arrow {
   color: var(--dim);
@@ -1716,4 +1726,164 @@ select { font-size: 11px; min-height: 30px; }
 .lineage-details[open] .lineage-grid {
   margin-top: 8px;
 }
+
+/* --- Multi-Tree (T1 -> T2) Badges, Prior Tree Notes & Tree Switcher Bar --- */
+.session-badges-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.session-tree-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 780;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgba(121, 168, 255, 0.16);
+  color: #9fc2ff;
+  border: 1px solid rgba(121, 168, 255, 0.42);
+  white-space: nowrap;
+}
+.session-tree-badge.is-multi-tree {
+  background: linear-gradient(135deg, rgba(121, 168, 255, 0.24), rgba(138, 217, 189, 0.22));
+  color: #dff4ff;
+  border-color: #69a7ff;
+  box-shadow: 0 0 8px rgba(105, 167, 255, 0.18);
+}
+.branch-tree-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 760;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: #162331;
+  color: #a8c7e5;
+  border: 1px solid #2d465e;
+  white-space: nowrap;
+}
+.branch-tree-badge.is-replan-tree {
+  background: linear-gradient(135deg, #1b2f44, #163029);
+  color: #9fe0ff;
+  border-color: #4d88c4;
+}
+.branch-prev-tree-note {
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(25, 38, 52, 0.72);
+  border-left: 2px solid #69a7ff;
+  color: #a9bfd4;
+  font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.tree-switcher-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #152231, #101923);
+  border: 1px solid #2e4860;
+}
+.tree-switcher-label {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #9fc2ff;
+}
+.tree-switcher-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tree-switcher-btn {
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid #2c4155;
+  background: #0f1720;
+  color: #b5c7d8;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.tree-switcher-btn:hover {
+  background: #182534;
+  border-color: #4b6d8e;
+  color: #eef5fc;
+}
+.tree-switcher-btn.is-active {
+  background: linear-gradient(135deg, #1d354d, #17332b);
+  border-color: #69a7ff;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(105, 167, 255, 0.22);
+}
+
+/* --- Cross-Tree Diagnostic Memory & Branch Private/Promoted Memory Strips --- */
+.task-memory-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #2e4860;
+}
+.task-memory-text {
+  border-color: #35526f;
+  background: #0b141e;
+  color: #cde3f7;
+}
+.branch-memory-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(18, 28, 39, 0.85);
+  border: 1px solid #253849;
+}
+.branch-memory-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.branch-memory-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font: 10px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 650;
+  border: 1px solid #2f4558;
+  background: #13202c;
+  color: #b8cfe2;
+}
+.branch-memory-pill.is-episode {
+  border-color: #3e6085;
+  background: rgba(76, 139, 245, 0.14);
+  color: #a9ceff;
+}
+.branch-memory-pill.is-promoted {
+  border-color: #2d664c;
+  background: rgba(138, 217, 189, 0.14);
+  color: #8ad9bd;
+}
+.branch-memory-pill.is-skipped {
+  border-color: #4a5560;
+  background: rgba(130, 149, 164, 0.1);
+  color: #93a5b4;
+}
+.branch-memory-diagnosis {
+  color: #9fb6c9;
+  font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 
