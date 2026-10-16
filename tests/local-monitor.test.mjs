@@ -41,6 +41,7 @@ import {
   formatDiffSummary,
   renderDiffHtml,
   renderBranchCards,
+  renderTreeInheritedMemoryHtml,
   renderBranchCardsToElement,
 } from "../public/local-monitor-branches.mjs";
 import {
@@ -3101,6 +3102,214 @@ test("memory governance projection: T2 planner diagnostic memorySection, R1->R2 
     assert.match(html, /12 cross-branch isolated/);
     assert.match(html, /Memory Gate:<\/strong> PROMOTED \(verified_candidate\)/);
     assert.match(html, /R1 Diagnosis:<\/strong> Negative sign applies only to first digit/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("T2 and T3 starting memory & findings projection: priorOutcomes, suppliedDiagnostics, renderTreeInheritedMemoryHtml, and branch card Tree Start Memory", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-t2-t3-findings-"));
+  await writeFile(path.join(dir, "run.json"), JSON.stringify({
+    runId: "run-lcb-25-sim",
+    task: "LiveCodeBench Hard #25: Lexicographically smallest string after adjacent deletions",
+    status: "VERIFIED_CANDIDATE",
+    startedAt: "2026-10-16T03:00:00.000Z",
+    finishedAt: "2026-10-16T03:20:00.000Z",
+    verifiedCandidates: [{ treeId: "T3", branchId: "B", revisionId: "B1" }],
+    champion: { treeId: "T3", branchId: "B", revisionId: "B1" },
+    diagnosticMemory: [
+      {
+        id: "T1-A-A1-diag-1",
+        treeId: "T1",
+        branchId: "A",
+        revisionId: "A1",
+        kind: "counterexample",
+        summary: "FAIL on PUBLIC case #0: COUNTEREXAMPLE: input='bcda' expected='a' actual='bcda'",
+      },
+      {
+        id: "T2-B-B2-diag-1",
+        treeId: "T2",
+        branchId: "B",
+        revisionId: "B2",
+        kind: "counterexample",
+        summary: "FAIL on HIDDEN case #4: Time Limit Exceeded on n=500 interval DP without bitset",
+      },
+    ],
+    trees: [
+      {
+        id: "T1",
+        status: "COMPLETED_NO_CHAMPION",
+        plan: { summary: "T1 greedy stack plan" },
+        memorySection: "",
+        memoryReceipt: { priorOutcomeCount: 0, verifiedMemoryCount: 0, diagnosticMemoryCount: 0, excludedPrivateMemoryCount: 0 },
+        branches: [
+          {
+            id: "A",
+            status: "COMPLETED_UNVERIFIED",
+            strategy: "T1 Branch A greedy",
+            revisions: [
+              {
+                id: "A1",
+                status: "REJECTED",
+                workerStatus: "COMPLETED",
+                verifierStatus: "COMPLETED",
+                checkStatus: "FAIL",
+                checks: { stdout: "{\"status\":\"FAIL\",\"message\":\"FAIL on PUBLIC case #0: COUNTEREXAMPLE: input='bcda' expected='a' actual='bcda'\"}" },
+                verdict: { decision: "REJECT", blockers: ["Greedy stack misses nested interval deletions"] },
+              },
+            ],
+          },
+          {
+            id: "B",
+            status: "COMPLETED_UNVERIFIED",
+            strategy: "T1 Branch B interval",
+            revisions: [
+              {
+                id: "B1",
+                status: "REJECTED",
+                workerStatus: "COMPLETED",
+                verifierStatus: "COMPLETED",
+                checkStatus: "FAIL",
+                checks: { stdout: "{\"status\":\"FAIL\",\"message\":\"FAIL on PUBLIC case #1: expected='ab' actual='ba'\"}" },
+                verdict: { decision: "REJECT", blockers: ["Transition order wrong"] },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: "T2",
+        status: "COMPLETED_NO_CHAMPION",
+        plan: {
+          summary: "T2 interval DP plan",
+          assignments: [
+            { branchId: "A", strategy: "T2 Branch A O(n^3) interval DP", instruction: "Use can_empty[i][j] table", focus: ["can_empty interval DP", "lexicographical suffix DP"] },
+            { branchId: "B", strategy: "T2 Branch B memoized DP", instruction: "Memoize suffix transitions", focus: ["interval closure"] },
+          ],
+        },
+        memorySection: "PRIOR TREE OUTCOMES:\n- T1/A: COMPLETED_UNVERIFIED (terminal=A1, check=FAIL, verifier=REJECT)\nDIAGNOSTIC OBSERVATIONS FROM PREVIOUS TREES:\n- [COUNTEREXAMPLE] T1/A/A1: FAIL on PUBLIC case #0: COUNTEREXAMPLE: input='bcda' expected='a' actual='bcda'",
+        memoryReceipt: {
+          priorOutcomeCount: 2,
+          verifiedMemoryCount: 0,
+          diagnosticMemoryCount: 1,
+          suppliedDiagnosticMemoryIds: ["T1-A-A1-diag-1"],
+          excludedPrivateMemoryCount: 4,
+        },
+        branches: [
+          {
+            id: "A",
+            status: "COMPLETED_UNVERIFIED",
+            strategy: "T2 Branch A O(n^3) interval DP",
+            revisions: [
+              {
+                id: "A1",
+                status: "REJECTED",
+                workerStatus: "COMPLETED",
+                verifierStatus: "COMPLETED",
+                checkStatus: "FAIL",
+                verdict: { decision: "REJECT", blockers: ["TLE on n=500"] },
+              },
+            ],
+          },
+          {
+            id: "B",
+            status: "COMPLETED_UNVERIFIED",
+            strategy: "T2 Branch B memoized DP",
+            revisions: [
+              {
+                id: "B2",
+                status: "REJECTED",
+                workerStatus: "COMPLETED",
+                verifierStatus: "COMPLETED",
+                checkStatus: "FAIL",
+                checks: { stdout: "{\"status\":\"FAIL\",\"message\":\"FAIL on HIDDEN case #4: Time Limit Exceeded on n=500 interval DP without bitset\"}" },
+                verdict: { decision: "REJECT", blockers: ["Python O(n^3) loop exceeds 6s limit"] },
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: "T3",
+        status: "COMPLETED",
+        plan: {
+          summary: "T3 bitset interval DP plan",
+          assignments: [
+            { branchId: "B", strategy: "T3 Branch B integer bitset interval DP", instruction: "Pack DP rows into Python big-int bitmasks", focus: ["bitset row transitions", "O(n^2) suffix reconstruction"] },
+          ],
+        },
+        memorySection: "PRIOR TREE OUTCOMES:\n- T1/A: COMPLETED_UNVERIFIED\n- T2/B: COMPLETED_UNVERIFIED\nDIAGNOSTIC OBSERVATIONS FROM PREVIOUS TREES:\n- [COUNTEREXAMPLE] T1/A/A1: FAIL on PUBLIC case #0\n- [COUNTEREXAMPLE] T2/B/B2: FAIL on HIDDEN case #4: Time Limit Exceeded on n=500 interval DP without bitset",
+        memoryReceipt: {
+          priorOutcomeCount: 4,
+          verifiedMemoryCount: 0,
+          diagnosticMemoryCount: 2,
+          suppliedDiagnosticMemoryIds: ["T1-A-A1-diag-1", "T2-B-B2-diag-1"],
+          excludedPrivateMemoryCount: 8,
+        },
+        branches: [
+          {
+            id: "B",
+            status: "SOLVED",
+            strategy: "T3 Branch B integer bitset interval DP",
+            revisions: [
+              {
+                id: "B1",
+                status: "ACCEPTED",
+                workerStatus: "COMPLETED",
+                verifierStatus: "COMPLETED",
+                checkStatus: "PASS",
+                verdict: { decision: "ACCEPT", summary: "All public and hidden tests pass in 0.42s", blockers: [] },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }));
+
+  try {
+    const snap = await loadSnapshot({ runDirectory: dir, mode: "live-tail" });
+    // Verify backend projection of T2 and T3 inheritedMemory
+    const t2Proj = snap.run.trees[1];
+    assert.ok(t2Proj.inheritedMemory, "T2 must have projected inheritedMemory");
+    assert.deepEqual(t2Proj.inheritedMemory.fromTrees, ["T1"]);
+    assert.equal(t2Proj.inheritedMemory.priorOutcomes.length, 2);
+    assert.match(t2Proj.inheritedMemory.priorOutcomes[0].checkFinding, /COUNTEREXAMPLE: input='bcda'/);
+    assert.equal(t2Proj.inheritedMemory.suppliedDiagnostics.length, 1);
+    assert.equal(t2Proj.inheritedMemory.suppliedDiagnostics[0].id, "T1-A-A1-diag-1");
+
+    const t3Proj = snap.run.trees[2];
+    assert.ok(t3Proj.inheritedMemory, "T3 must have projected inheritedMemory");
+    assert.deepEqual(t3Proj.inheritedMemory.fromTrees, ["T1", "T2"]);
+    assert.equal(t3Proj.inheritedMemory.priorOutcomes.length, 4);
+    assert.equal(t3Proj.inheritedMemory.suppliedDiagnostics.length, 2);
+    assert.equal(t3Proj.inheritedMemory.excludedPrivateMemoryCount, 8);
+
+    // Verify 4-branch comparison model on T3 (default selected since it has champion)
+    const modelT3 = buildBranchComparisonModel(snap);
+    assert.equal(modelT3.selectedTreeId, "T3");
+    assert.ok(modelT3.selectedTreeInheritedMemory);
+    assert.equal(modelT3.selectedTreeInheritedMemory.suppliedDiagnostics.length, 2);
+
+    const bannerHtmlT3 = renderTreeInheritedMemoryHtml(modelT3);
+    assert.match(bannerHtmlT3, /Planner Cross-Tree Memory &amp; Findings Received at T3 Start/);
+    assert.match(bannerHtmlT3, /Prior Tree Branch Outcomes &amp; Findings Passed to T3 Planner \(4\)/);
+    assert.match(bannerHtmlT3, /Injected Diagnostic Observations &amp; Counterexamples \(2\)/);
+    assert.match(bannerHtmlT3, /Time Limit Exceeded on n=500 interval DP without bitset/);
+    assert.match(bannerHtmlT3, /8 prior branch private memories isolated/);
+
+    const cardsHtmlT3 = renderBranchCards(modelT3);
+    assert.match(cardsHtmlT3, /Tree Start Memory \(T1 → T2 → T3\)/);
+    assert.match(cardsHtmlT3, /2 diagnostic counterexamples/);
+    assert.match(cardsHtmlT3, /Prior T2 Finding:<\/strong>.*Time Limit Exceeded on n=500/);
+    assert.match(cardsHtmlT3, /bitset row transitions/);
+
+    // Verify switching to T2
+    const modelT2 = buildBranchComparisonModel(snap, { treeId: "T2" });
+    assert.equal(modelT2.selectedTreeId, "T2");
+    const bannerHtmlT2 = renderTreeInheritedMemoryHtml(modelT2);
+    assert.match(bannerHtmlT2, /Planner Cross-Tree Memory &amp; Findings Received at T2 Start/);
+    assert.match(bannerHtmlT2, /input=&#39;bcda&#39; expected=&#39;a&#39; actual=&#39;bcda&#39;/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

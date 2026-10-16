@@ -1,7 +1,7 @@
 import { buildTimelineModel, formatTimelineDuration, formatTimelineTick, rememberTimelineScroll, timelineDurationHitHeightPx, timelineDurationHitTopPx } from "./local-monitor-timeline.mjs";
 import { attemptDisclosureIdentity, bindDisclosureState, filterConversationRecords, matchesConversationFilter, mergeConversationRecords, shouldAutoFollow } from "./local-monitor-conversations.mjs";
 import { isCurrentSnapshotResponse, ledgerPageWindow } from "./local-monitor-state.mjs";
-import { buildBranchComparisonModel, formatVerdictSummary, normalizeBranchId, renderBranchCards, renderBranchCardsToElement } from "./local-monitor-branches.mjs";
+import { buildBranchComparisonModel, formatVerdictSummary, normalizeBranchId, renderBranchCards, renderBranchCardsToElement, renderTreeInheritedMemoryHtml } from "./local-monitor-branches.mjs";
 import { createReplayController, indexTimelineSteps, reconstructStateAtStep } from "./local-monitor-replay.mjs";
 import { exportSessionJson, generateStaticHtmlBundle, triggerDownload } from "./local-monitor-export.mjs";
 
@@ -566,9 +566,64 @@ function renderTrees(snapshot) {
     trees.append(element("div", "no-data", "Tree records unavailable."));
     return;
   }
-  for (const tree of snapshot.run.trees) {
+  for (const [treeIdx, tree] of snapshot.run.trees.entries()) {
     const card = element("div", "tree-card");
-    card.append(element("div", "tree-title", `${tree.treeId ?? "Tree"} · ${prettyStatus(tree.status)}`));
+    const titleRow = element("div", "tree-title");
+    titleRow.append(element("span", "", `${tree.treeId ?? "Tree"} · ${prettyStatus(tree.status)}`));
+    if (tree.treeId) {
+      const openBtn = element("button", "tree-jump-btn", "Open Tree");
+      openBtn.type = "button";
+      openBtn.addEventListener("click", () => {
+        const view = sessionView();
+        if (view) view.selectedBranchTreeId = tree.treeId;
+        if (currentView === "branches") renderBranchesView(snapshot);
+        else activateView("branches");
+      });
+      titleRow.append(openBtn);
+    }
+    card.append(titleRow);
+
+    const inherited = tree.inheritedMemory ?? null;
+    const receipt = tree.memoryReceipt ?? null;
+    const priorOutcomeCount = inherited?.priorOutcomeCount ?? receipt?.priorOutcomeCount ?? 0;
+    const diagCount = inherited?.diagnosticMemoryCount
+      ?? receipt?.diagnosticMemoryCount
+      ?? (Array.isArray(receipt?.suppliedDiagnosticMemoryIds) ? receipt.suppliedDiagnosticMemoryIds.length : 0);
+    const verifiedCount = inherited?.verifiedMemoryCount ?? receipt?.verifiedMemoryCount ?? 0;
+    const isolatedCount = inherited?.excludedPrivateMemoryCount ?? receipt?.excludedPrivateMemoryCount ?? 0;
+    if (treeIdx > 0 || priorOutcomeCount > 0 || diagCount > 0 || tree.memorySection) {
+      const fromTrees = Array.isArray(inherited?.fromTrees) && inherited.fromTrees.length > 0
+        ? inherited.fromTrees.join(" → ")
+        : (treeIdx > 1 ? "T1 → T2" : "T1");
+      const memBadge = element(
+        "div",
+        "tree-start-memory-note",
+        `Start Memory (from ${fromTrees}): ${diagCount} diagnostic finding${diagCount === 1 ? "" : "s"} · ${priorOutcomeCount} prior outcome${priorOutcomeCount === 1 ? "" : "s"}${verifiedCount > 0 ? ` · ${verifiedCount} verified` : ""} · ${isolatedCount} private isolated`
+      );
+      card.append(memBadge);
+      const priorOutcomes = Array.isArray(inherited?.priorOutcomes) ? inherited.priorOutcomes : [];
+      const suppliedDiags = Array.isArray(inherited?.suppliedDiagnostics) ? inherited.suppliedDiagnostics : [];
+      if (priorOutcomes.length > 0 || suppliedDiags.length > 0 || tree.memorySection) {
+        const details = element("details", "tree-start-memory-details");
+        bindDetailsState(details, ["sidebar-tree-memory", tree.treeId ?? treeIdx], false);
+        details.append(element("summary", "tree-start-memory-summary", `View ${tree.treeId ?? "Tree"} starting findings & memory`));
+        const body = element("div", "tree-start-memory-body");
+        if (tree.plan?.summary) {
+          body.append(element("div", "revision-note", `Replanned Strategy: ${tree.plan.summary}`));
+        }
+        for (const po of priorOutcomes) {
+          const finding = po.checkFinding || po.blocker || po.status || "No finding";
+          body.append(element("div", "revision-note", `${po.treeId ?? "Prior"}/${po.terminalRevisionId ?? po.branchId ?? "?"} (${po.checkStatus ?? po.status}): ${finding}`));
+        }
+        for (const diag of suppliedDiags.slice(0, 6)) {
+          const tag = diag.treeId && diag.revisionId ? `${diag.treeId}/${diag.revisionId}` : "Diag";
+          body.append(element("div", "revision-note", `[${tag}] ${diag.summary ?? ""}`));
+        }
+        details.append(body);
+        card.append(details);
+      }
+    }
+
     if (!tree.branches?.length) card.append(element("div", "no-data", "No branch records saved."));
     else {
       const branches = element("div", "branch-list");
@@ -986,11 +1041,53 @@ function appendRoleOutputCard(parent, snapshot, attempt, revision) {
   const role = String(attempt?.role ?? "").toLowerCase();
   const taskPrompt = snapshot?.run?.task ? String(snapshot.run.task) : null;
   const strategyEntries = extractStrategyEntries(tree?.plan);
-  const hasPlannerData = Boolean(taskPrompt || tree?.plan?.summary || strategyEntries.length > 0 || tree?.plannerResponse);
+  const inherited = tree?.inheritedMemory ?? null;
+  const receipt = tree?.memoryReceipt ?? null;
+  const priorOutcomeCount = inherited?.priorOutcomeCount ?? receipt?.priorOutcomeCount ?? 0;
+  const diagCount = inherited?.diagnosticMemoryCount
+    ?? receipt?.diagnosticMemoryCount
+    ?? (Array.isArray(receipt?.suppliedDiagnosticMemoryIds) ? receipt.suppliedDiagnosticMemoryIds.length : 0);
+  const isolatedCount = inherited?.excludedPrivateMemoryCount ?? receipt?.excludedPrivateMemoryCount ?? 0;
+  const hasTreeMemory = Boolean(tree?.memorySection || priorOutcomeCount > 0 || diagCount > 0 || (Array.isArray(inherited?.priorOutcomes) && inherited.priorOutcomes.length > 0));
+  const hasPlannerData = Boolean(taskPrompt || tree?.plan?.summary || strategyEntries.length > 0 || tree?.plannerResponse || hasTreeMemory);
 
   if (role === "planner" && hasPlannerData) {
     const card = element("section", "role-output-card");
-    card.append(element("div", "role-output-header", "Planner Agent · Prompt & Output"));
+    const treeTag = tree?.treeId ? ` (${tree.treeId})` : "";
+    card.append(element("div", "role-output-header", `Planner Agent · Prompt & Output${treeTag}`));
+    if (hasTreeMemory) {
+      const memBox = element("div", "role-output-section");
+      const fromTrees = Array.isArray(inherited?.fromTrees) && inherited.fromTrees.length > 0
+        ? inherited.fromTrees.join(" → ")
+        : (String(tree?.treeId).toUpperCase() === "T3" ? "T1 → T2" : "T1");
+      memBox.append(
+        element(
+          "div",
+          "role-output-label",
+          `Agent Prompt · Inherited Memory & Findings at ${tree?.treeId ?? "T2"} Start (from ${fromTrees} · ${diagCount} counterexample${diagCount === 1 ? "" : "s"} · ${priorOutcomeCount} prior outcome${priorOutcomeCount === 1 ? "" : "s"} · ${isolatedCount} private isolated)`
+        )
+      );
+      const priorOutcomes = Array.isArray(inherited?.priorOutcomes) ? inherited.priorOutcomes : [];
+      if (priorOutcomes.length > 0) {
+        const list = element("div", "role-strategy-grid");
+        for (const po of priorOutcomes) {
+          const item = element("div", "role-strategy-item");
+          const heading = `${po.treeId ?? "Prior"} / Branch ${po.branchId ?? "?"}${po.terminalRevisionId ? ` (${po.terminalRevisionId})` : ""} · ${po.checkStatus ? `Checks ${po.checkStatus}` : (po.status ?? "")}`;
+          item.append(element("span", "role-output-label", heading));
+          const findingText = po.checkFinding || po.blocker || "No check output";
+          item.append(element("p", "role-output-text", `Finding: ${findingText}`));
+          if (po.blocker && po.blocker !== po.checkFinding) {
+            item.append(element("p", "role-output-text", `Blocker: ${po.blocker}`));
+          }
+          list.append(item);
+        }
+        memBox.append(list);
+      }
+      if (tree?.memorySection) {
+        memBox.append(element("pre", "role-output-pre", String(tree.memorySection)));
+      }
+      card.append(memBox);
+    }
     if (taskPrompt) {
       const taskBox = element("div", "role-output-section");
       taskBox.append(element("div", "role-output-label", "Agent Prompt · Benchmark / Task Input"));
@@ -1055,15 +1152,37 @@ function appendRoleOutputCard(parent, snapshot, attempt, revision) {
     const bId = branch?.branchId ?? attempt?.branchId ?? "?";
     const rId = revision?.revisionId ?? attempt?.revisionId ?? "Revision";
     card.append(element("div", "role-output-header", `Worker Agent · Prompt & Output · Branch ${bId} (${rId})`));
-    if (taskPrompt || tree?.plan?.summary || branch?.strategy) {
+    if (taskPrompt || tree?.plan?.summary || branch?.strategy || hasTreeMemory || revision?.memoryReceipt?.suppliedRevisionDiagnosis) {
       const promptBox = element("div", "role-output-section");
       const titleSuffix = branch?.assignmentTitle ? ` — ${branch.assignmentTitle}` : "";
       promptBox.append(element("div", "role-output-label", `Agent Prompt · Input to Worker (Branch ${bId}${titleSuffix})`));
+      if (hasTreeMemory) {
+        const fromTrees = Array.isArray(inherited?.fromTrees) && inherited.fromTrees.length > 0
+          ? inherited.fromTrees.join(" → ")
+          : (String(tree?.treeId).toUpperCase() === "T3" ? "T1 → T2" : "T1");
+        promptBox.append(
+          element(
+            "p",
+            "role-output-text",
+            `Tree Start Context (${tree?.treeId ?? "T2"}): Plan synthesized from ${fromTrees} findings (${diagCount} diagnostic counterexample${diagCount === 1 ? "" : "s"}, ${priorOutcomeCount} prior branch outcome${priorOutcomeCount === 1 ? "" : "s"}; ${isolatedCount} prior private notes isolated).`
+          )
+        );
+      }
       if (branch?.strategy) {
         promptBox.append(element("p", "role-output-text", `Assigned Branch Strategy: ${branch.strategy}`));
       }
+      if (branch?.instruction && branch.instruction !== branch.strategy) {
+        promptBox.append(element("p", "role-output-text", `Assigned Instruction: ${branch.instruction}`));
+      }
+      if (Array.isArray(branch?.focus) && branch.focus.length > 0) {
+        promptBox.append(element("p", "role-output-text", `Focus Checklist: ${branch.focus.join(" · ")}`));
+      }
       if (tree?.plan?.summary) {
         promptBox.append(element("p", "role-output-text", `Shared Plan: ${tree.plan.summary}`));
+      }
+      if (revision?.memoryReceipt?.suppliedRevisionDiagnosis) {
+        promptBox.append(element("div", "role-output-label", "Prior Revision Diagnosis (R1 → R2 Private Memory)"));
+        promptBox.append(element("pre", "role-output-pre", String(revision.memoryReceipt.suppliedRevisionDiagnosis)));
       }
       if (taskPrompt) {
         promptBox.append(element("pre", "role-output-pre", taskPrompt));
@@ -2166,6 +2285,35 @@ function renderBranchesView(snapshot) {
   const treeCount = trees.length;
   const planSummary = cleanText(activeTree?.plan?.summary || snapshot?.run?.trees?.[0]?.plan?.summary || "");
   const treeSummaries = Array.isArray(model?.treeSummaries) ? model.treeSummaries : [];
+  const memorySection = cleanText(activeTree?.memorySection || model?.selectedTreeMemorySection || "");
+  const memoryReceipt = activeTree?.memoryReceipt || model?.selectedTreeMemoryReceipt || null;
+  const inheritedMemory = activeTree?.inheritedMemory || model?.selectedTreeInheritedMemory || null;
+  if (taskText || planSummary || memorySection || inheritedMemory) {
+    const banner = document.createElement("div");
+    banner.className = "task-plan-banner";
+    const taskBox = taskText
+      ? `<div class="task-plan-box"><div class="task-plan-label">Benchmark Task Prompt</div><pre class="task-plan-text">${escapeHtml(taskText)}</pre></div>`
+      : "";
+    const treeLabel = activeTreeId
+      ? ` · Tree ${escapeHtml(activeTreeId)}${treeCount > 1 ? ` (${treeSummaries.map((ts) => ts.treeId).join(" → ") || `${treeCount} trees`})` : ""}`
+      : "";
+    const planBox = planSummary
+      ? `<div class="task-plan-box"><div class="task-plan-label">Planner Shared Strategy (4 Workers)${treeLabel}</div><div class="task-plan-text">${escapeHtml(planSummary)}</div></div>`
+      : "";
+    let memoryBox = "";
+    if (typeof renderTreeInheritedMemoryHtml === "function") {
+      memoryBox = renderTreeInheritedMemoryHtml(activeTree || model);
+    } else if (memorySection) {
+      const diagIdsCount = Array.isArray(memoryReceipt?.suppliedDiagnosticMemoryIds) ? memoryReceipt.suppliedDiagnosticMemoryIds.length : 0;
+      const isolatedCount = Number.isSafeInteger(memoryReceipt?.excludedPrivateMemoryCount) ? memoryReceipt.excludedPrivateMemoryCount : 0;
+      const receiptNote = diagIdsCount > 0 || isolatedCount > 0
+        ? ` · ${diagIdsCount} counterexample${diagIdsCount === 1 ? "" : "s"} supplied · ${isolatedCount} prior branch private memor${isolatedCount === 1 ? "y" : "ies"} isolated`
+        : "";
+      memoryBox = `<div class="task-plan-box task-memory-box"><div class="task-plan-label">Planner Cross-Tree Diagnostic Memory (Injected into Tree ${escapeHtml(activeTreeId || "T2")} Planner${escapeHtml(receiptNote)})</div><pre class="task-plan-text">${escapeHtml(memorySection)}</pre></div>`;
+    }
+    banner.innerHTML = `<div class="task-plan-grid">${taskBox}${planBox}</div>${memoryBox}`;
+    container.prepend(banner);
+  }
   if (treeSummaries.length > 1) {
     const switcher = document.createElement("div");
     switcher.className = "tree-switcher-bar";
@@ -2179,7 +2327,13 @@ function renderBranchesView(snapshot) {
         ? ` · ★ Champion ${String(model.champion.branch).replace(/^branch-/i, "").toUpperCase()}`
         : "";
       const vCount = ts.verifiedCount ?? ts.solvedCount ?? 0;
-      const btnText = `Tree ${ts.treeId} · ${vCount}/${ts.totalBranches} verified${champSuffix}`;
+      const tsInherited = ts.inheritedMemory;
+      const tsDiagCount = tsInherited?.diagnosticMemoryCount ?? (Array.isArray(ts.memoryReceipt?.suppliedDiagnosticMemoryIds) ? ts.memoryReceipt.suppliedDiagnosticMemoryIds.length : 0);
+      const tsPriorCount = tsInherited?.priorOutcomeCount ?? (Array.isArray(tsInherited?.priorOutcomes) ? tsInherited.priorOutcomes.length : 0);
+      const memSuffix = tsPriorCount > 0 || tsDiagCount > 0
+        ? ` · ${tsPriorCount} prior finding${tsPriorCount === 1 ? "" : "s"}${tsDiagCount > 0 ? ` + ${tsDiagCount} diag` : ""}`
+        : "";
+      const btnText = `Tree ${ts.treeId} · ${vCount}/${ts.totalBranches} verified${memSuffix}${champSuffix}`;
       const btn = element("button", `tree-switcher-btn${ts.isSelected ? " is-active" : ""}`, btnText);
       btn.type = "button";
       btn.dataset.treeId = ts.treeId;
@@ -2192,32 +2346,6 @@ function renderBranchesView(snapshot) {
     }
     switcher.append(label, btnGroup);
     container.prepend(switcher);
-  }
-  const memorySection = cleanText(activeTree?.memorySection || model?.selectedTreeMemorySection || "");
-  const memoryReceipt = activeTree?.memoryReceipt || model?.selectedTreeMemoryReceipt || null;
-  if (taskText || planSummary || memorySection) {
-    const banner = document.createElement("div");
-    banner.className = "task-plan-banner";
-    const taskBox = taskText
-      ? `<div class="task-plan-box"><div class="task-plan-label">Benchmark Task Prompt</div><pre class="task-plan-text">${escapeHtml(taskText)}</pre></div>`
-      : "";
-    const treeLabel = activeTreeId
-      ? ` · Tree ${escapeHtml(activeTreeId)}${treeCount > 1 ? ` (${treeSummaries.map((ts) => ts.treeId).join(" → ") || `${treeCount} trees`})` : ""}`
-      : "";
-    const planBox = planSummary
-      ? `<div class="task-plan-box"><div class="task-plan-label">Planner Shared Strategy (4 Workers)${treeLabel}</div><div class="task-plan-text">${escapeHtml(planSummary)}</div></div>`
-      : "";
-    let memoryBox = "";
-    if (memorySection) {
-      const diagIdsCount = Array.isArray(memoryReceipt?.suppliedDiagnosticMemoryIds) ? memoryReceipt.suppliedDiagnosticMemoryIds.length : 0;
-      const isolatedCount = Number.isSafeInteger(memoryReceipt?.excludedPrivateMemoryCount) ? memoryReceipt.excludedPrivateMemoryCount : 0;
-      const receiptNote = diagIdsCount > 0 || isolatedCount > 0
-        ? ` · ${diagIdsCount} counterexample${diagIdsCount === 1 ? "" : "s"} supplied · ${isolatedCount} prior branch private memor${isolatedCount === 1 ? "y" : "ies"} isolated`
-        : "";
-      memoryBox = `<div class="task-plan-box task-memory-box"><div class="task-plan-label">Planner Cross-Tree Diagnostic Memory (Injected into Tree ${escapeHtml(activeTreeId || "T2")} Planner${escapeHtml(receiptNote)})</div><pre class="task-plan-text">${escapeHtml(memorySection)}</pre></div>`;
-    }
-    banner.innerHTML = `<div class="task-plan-grid">${taskBox}${planBox}</div>${memoryBox}`;
-    container.prepend(banner);
   }
   const summaryEl = $("branches-summary");
   if (summaryEl && snapshot) {

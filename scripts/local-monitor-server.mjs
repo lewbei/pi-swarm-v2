@@ -717,6 +717,184 @@ function parseStdoutChecks(stdout) {
   return { items, summary };
 }
 
+function extractDiagnosticSummaryText(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (typeof parsed?.message === "string" && parsed.message.trim()) {
+        return sanitizeForDisplay(parsed.message.trim());
+      }
+      if (typeof parsed?.summary === "string" && parsed.summary.trim()) {
+        return sanitizeForDisplay(parsed.summary.trim());
+      }
+    } catch { /* fall through */ }
+  }
+  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const counterexample = lines.find(l => /^(?:FAIL\s+on\s+(?:PUBLIC|PRIVATE|HIDDEN)|COUNTEREXAMPLE|TimeLimitExceeded)/i.test(l));
+  if (counterexample) return sanitizeForDisplay(counterexample);
+  const failLine = lines.find(l => /^(?:FAIL|BLOCKED|SyntaxError|IndentationError|RuntimeError|TypeError|ValueError|ZeroDivisionError|IndexError|KeyError|RecursionError)\b/i.test(l));
+  if (failLine) return sanitizeForDisplay(failLine);
+  return sanitizeForDisplay(lines[0] ?? trimmed);
+}
+
+function extractCheckFindingSummary(revision) {
+  if (!revision || typeof revision !== "object") return null;
+  const stdout = revision.checks?.stdout;
+  if (typeof stdout === "string" && stdout.trim()) {
+    const found = extractDiagnosticSummaryText(stdout);
+    if (found) return found;
+  }
+  if (typeof revision.diagnosis === "string" && revision.diagnosis.trim()) {
+    return extractDiagnosticSummaryText(revision.diagnosis);
+  }
+  if (revision.diagnosis && typeof revision.diagnosis === "object") {
+    const parts = [
+      revision.diagnosis.summary,
+      ...(Array.isArray(revision.diagnosis.failures) ? revision.diagnosis.failures : []),
+    ].filter(Boolean);
+    if (parts.length > 0) return sanitizeForDisplay(parts.join(" · "));
+  }
+  return null;
+}
+
+function parseDiagnosticsFromMemorySection(memorySection) {
+  if (typeof memorySection !== "string" || !memorySection.trim()) return [];
+  const items = [];
+  for (const rawLine of memorySection.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith("- ")) continue;
+    const m = line.match(/^-\s*\[([^\]]+)\]\s*(.+)$/);
+    const tagOrId = m ? m[1].trim() : null;
+    let body = m ? m[2].trim() : line.slice(2).trim();
+    if (body.startsWith('"') && body.endsWith('"')) {
+      try { body = JSON.parse(body); } catch { body = body.slice(1, -1); }
+    }
+    const revMatch = body.match(/^(T\d+)\/(([A-D]|B[1-4])(\d+)?)\s+CHECKS\s+(PASS|FAIL)\s*(?:\(exit\s+(-?\d+)\))?[^:]*:\s*(.+)$/is);
+    if (revMatch) {
+      const [, tId, revId, bPrefix, , chkSt, exitStr, summaryRest] = revMatch;
+      items.push({
+        id: sanitizeForDisplay(tagOrId),
+        treeId: sanitizeForDisplay(tId),
+        branchId: sanitizeForDisplay(bPrefix),
+        revisionId: sanitizeForDisplay(revId),
+        checkStatus: sanitizeForDisplay(chkSt.toUpperCase()),
+        exitCode: exitStr !== undefined ? Number(exitStr) : null,
+        summary: extractDiagnosticSummaryText(summaryRest) ?? sanitizeForDisplay(summaryRest.trim()),
+      });
+    } else {
+      items.push({
+        id: sanitizeForDisplay(tagOrId),
+        treeId: null,
+        branchId: null,
+        revisionId: null,
+        checkStatus: "FAIL",
+        exitCode: null,
+        summary: sanitizeForDisplay(body),
+      });
+    }
+  }
+  return items;
+}
+
+function projectInheritedTreeMemory(run, rawTrees, tree, treeIndex, treeId, memorySection, memoryReceipt) {
+  const priorTrees = rawTrees.slice(0, treeIndex);
+  const fromTrees = priorTrees
+    .map((t, idx) => sanitizeForDisplay(t?.id ?? t?.treeId ?? `T${idx + 1}`))
+    .filter(Boolean);
+  const priorOutcomes = [];
+  for (const [pIdx, prevTree] of priorTrees.entries()) {
+    const pTreeId = sanitizeForDisplay(prevTree?.id ?? prevTree?.treeId ?? `T${pIdx + 1}`);
+    for (const prevBranch of Array.isArray(prevTree?.branches) ? prevTree.branches : []) {
+      const pBranchId = sanitizeForDisplay(prevBranch?.id ?? prevBranch?.branchId ?? null);
+      const revs = Array.isArray(prevBranch?.revisions) ? prevBranch.revisions : [];
+      const terminal = revs.at(-1) ?? null;
+      const blocker = Array.isArray(terminal?.verdict?.blockers) && terminal.verdict.blockers.length > 0
+        ? sanitizeForDisplay(String(terminal.verdict.blockers[0]))
+        : null;
+      priorOutcomes.push({
+        treeId: pTreeId,
+        branchId: pBranchId,
+        status: sanitizeForDisplay(prevBranch?.status ?? "unknown"),
+        terminalRevisionId: sanitizeForDisplay(terminal?.id ?? terminal?.revisionId ?? prevBranch?.terminalRevisionId ?? null),
+        checkStatus: sanitizeForDisplay(terminal?.checks?.status ?? terminal?.checkStatus ?? null),
+        verifierDecision: sanitizeForDisplay(terminal?.verdict?.decision ?? terminal?.verifierRecord?.decision ?? null),
+        checkFinding: extractCheckFindingSummary(terminal),
+        blocker,
+      });
+    }
+  }
+
+  const allDiag = Array.isArray(run?.diagnosticMemory) ? run.diagnosticMemory : [];
+  const suppliedDiagIds = Array.isArray(memoryReceipt?.suppliedDiagnosticMemoryIds)
+    ? memoryReceipt.suppliedDiagnosticMemoryIds
+    : [];
+  let suppliedDiagnostics = [];
+  if (allDiag.length > 0 && suppliedDiagIds.length > 0) {
+    const byId = new Map(allDiag.map(d => [String(d?.id ?? ""), d]));
+    for (const id of suppliedDiagIds) {
+      const entry = byId.get(String(id));
+      if (!entry) continue;
+      suppliedDiagnostics.push({
+        id: sanitizeForDisplay(entry.id ?? id),
+        treeId: sanitizeForDisplay(entry.treeId ?? null),
+        branchId: sanitizeForDisplay(entry.source?.branchId ?? null),
+        revisionId: sanitizeForDisplay(entry.source?.revisionId ?? null),
+        checkStatus: sanitizeForDisplay(entry.checkStatus ?? "FAIL"),
+        exitCode: Number.isInteger(entry.exitCode) ? entry.exitCode : null,
+        summary: extractDiagnosticSummaryText(entry.summary) ?? sanitizeForDisplay(entry.summary ?? ""),
+      });
+    }
+  }
+  if (suppliedDiagnostics.length === 0 && memorySection) {
+    suppliedDiagnostics = parseDiagnosticsFromMemorySection(memorySection);
+  }
+
+  const allVerified = Array.isArray(run?.verifiedMemory) ? run.verifiedMemory : [];
+  const suppliedVerifiedIds = Array.isArray(tree.memoryReceipt?.suppliedVerifiedIds)
+    ? tree.memoryReceipt.suppliedVerifiedIds
+    : [];
+  const suppliedVerified = [];
+  if (allVerified.length > 0 && suppliedVerifiedIds.length > 0) {
+    const byId = new Map(allVerified.map(v => [String(v?.id ?? ""), v]));
+    for (const id of suppliedVerifiedIds) {
+      const entry = byId.get(String(id));
+      if (!entry) continue;
+      suppliedVerified.push({
+        id: sanitizeForDisplay(entry.id ?? id),
+        treeId: sanitizeForDisplay(entry.treeId ?? null),
+        branchId: sanitizeForDisplay(entry.source?.branchId ?? null),
+        revisionId: sanitizeForDisplay(entry.source?.revisionId ?? null),
+        content: sanitizeForDisplay(entry.content ?? ""),
+      });
+    }
+  }
+
+  const priorOutcomeCount = memoryReceipt?.priorOutcomeCount ?? priorOutcomes.length;
+  const diagnosticMemoryCount = memoryReceipt?.diagnosticMemoryCount ?? suppliedDiagnostics.length;
+  const verifiedMemoryCount = memoryReceipt?.verifiedMemoryCount ?? suppliedVerified.length;
+  const excludedPrivateMemoryCount = memoryReceipt?.excludedPrivateMemoryCount ?? 0;
+  const omittedCount = Array.isArray(tree.memoryReceipt?.omitted) ? tree.memoryReceipt.omitted.length : 0;
+
+  if (treeIndex === 0 && !memorySection && priorOutcomeCount === 0 && diagnosticMemoryCount === 0 && verifiedMemoryCount === 0) {
+    return null;
+  }
+
+  return {
+    treeId,
+    fromTrees: fromTrees.length > 0 ? fromTrees : (treeIndex > 0 ? [`T${treeIndex}`] : ["T1"]),
+    priorOutcomeCount,
+    diagnosticMemoryCount,
+    verifiedMemoryCount,
+    excludedPrivateMemoryCount,
+    omittedCount,
+    priorOutcomes,
+    suppliedDiagnostics,
+    suppliedVerified,
+  };
+}
+
 function projectBranches(run) {
   const championTreeId = run?.champion?.treeId ?? run?.championTreeId ?? null;
   const championBranchId = run?.champion?.branchId ?? run?.championBranchId ?? null;
@@ -729,7 +907,7 @@ function projectBranches(run) {
         ? [{ id: "T1", status: run?.status ?? "unknown", startedAt: run?.startedAt, finishedAt: run?.finishedAt, branches: run.branches }]
         : []);
 
-  return rawTrees.map(tree => {
+  return rawTrees.map((tree, treeIndex) => {
     const rawAssignments = Array.isArray(tree.plan?.assignments) ? tree.plan.assignments : [];
     const plan = tree.plan ? {
       summary: sanitizeForDisplay(tree.plan.summary ?? null),
@@ -737,6 +915,8 @@ function projectBranches(run) {
         branchId: sanitizeForDisplay(a.branchId ?? a.id ?? a.branch ?? ["A", "B", "C", "D"][idx] ?? null),
         title: sanitizeForDisplay(a.title ?? null),
         strategy: sanitizeForDisplay(a.strategy ?? null),
+        instruction: sanitizeForDisplay(a.instruction ?? null),
+        focus: Array.isArray(a.focus) ? a.focus.map(f => sanitizeForDisplay(f)) : [],
       })),
     } : null;
 
@@ -781,8 +961,10 @@ function projectBranches(run) {
           excludedPrivateMemoryCount: Number.isSafeInteger(tree.memoryReceipt.excludedPrivateMemoryCount)
             ? tree.memoryReceipt.excludedPrivateMemoryCount
             : (Array.isArray(tree.memoryReceipt.privateMemoryOmitted) ? tree.memoryReceipt.privateMemoryOmitted.length : 0),
+          omittedCount: Array.isArray(tree.memoryReceipt.omitted) ? tree.memoryReceipt.omitted.length : 0,
         }
       : null;
+    const inheritedMemory = projectInheritedTreeMemory(run, rawTrees, tree, treeIndex, treeId, memorySection, memoryReceipt);
     const memoryPromotions = Array.isArray(tree.memoryPromotions)
       ? tree.memoryPromotions.map(p => {
           const decisionStr = String(p?.decision ?? p?.status ?? (p?.promoted === true ? "PROMOTED" : (p?.promoted === false ? "SKIPPED" : ""))).toUpperCase();
@@ -812,6 +994,7 @@ function projectBranches(run) {
       plannerResponse: safeProjection(tree.plannerResponse ?? null),
       memorySection,
       memoryReceipt,
+      inheritedMemory,
       memoryPromotions,
       comparisonResponses,
       selection,
@@ -830,6 +1013,10 @@ function projectBranches(run) {
           isChampion: isChampionBranch,
           assignmentTitle: sanitizeForDisplay(matchedAssignment?.title ?? branch.title ?? null),
           strategy: sanitizeForDisplay(matchedAssignment?.strategy ?? branch.strategy ?? matchedAssignment?.instruction ?? null),
+          instruction: sanitizeForDisplay(matchedAssignment?.instruction ?? branch.instruction ?? null),
+          focus: Array.isArray(matchedAssignment?.focus)
+            ? matchedAssignment.focus.map(f => sanitizeForDisplay(f))
+            : (Array.isArray(branch.focus) ? branch.focus.map(f => sanitizeForDisplay(f)) : []),
           memoryPromotion: matchedPromotion,
           revisionCount: Array.isArray(branch.revisions) ? branch.revisions.length : null,
           revisions: (Array.isArray(branch.revisions) ? branch.revisions : []).map(revision => {
