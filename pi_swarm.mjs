@@ -4725,6 +4725,24 @@ async function prepareCheck(configPath, out, workspace) {
     });
     freezeJson(criteria);
   }
+  let samples;
+  if (config.samples !== undefined) {
+    if (!config.samples || typeof config.samples !== "object" || Array.isArray(config.samples)
+      || !Array.isArray(config.samples.command) || !config.samples.command.length
+      || !config.samples.command.every(part => typeof part === "string" && part.length)) {
+      throw new Error("Check samples must specify a non-empty command argv array");
+    }
+    const maxCallsPerRevision = config.samples.maxCallsPerRevision ?? 3;
+    if (!Number.isInteger(maxCallsPerRevision) || maxCallsPerRevision < 1 || maxCallsPerRevision > 10) {
+      throw new Error("Check samples maxCallsPerRevision must be an integer between 1 and 10");
+    }
+    const sampleTimeoutMs = config.samples.timeoutMs ?? Math.min(timeoutMs, 15_000);
+    if (!Number.isInteger(sampleTimeoutMs) || sampleTimeoutMs < 1 || sampleTimeoutMs > TIMEOUT_MS) {
+      throw new Error("Check samples timeoutMs must be an integer between 1 and " + TIMEOUT_MS);
+    }
+    samples = { command: [...config.samples.command], maxCallsPerRevision, timeoutMs: sampleTimeoutMs };
+    freezeJson(samples);
+  }
   const files = await realpath(path.resolve(path.dirname(configFile), config.files));
   if (within(workspace, files) || within(out, files)) throw new Error("Trusted check files must be outside WORKSPACE and OUTPUT_DIR");
   if (!(await lstat(files)).isDirectory()) throw new Error("Check files must be a directory");
@@ -4737,7 +4755,8 @@ async function prepareCheck(configPath, out, workspace) {
   }
   return { image: config.image, imageId: image.stdout.trim(), command: config.command,
     files: snapshot, sha256: await fingerprint(snapshot), timeoutMs,
-    ...(criteria ? { criteria, criteriaManifestSha256: sha256(canonicalJson(criteria)) } : {}) };
+    ...(criteria ? { criteria, criteriaManifestSha256: sha256(canonicalJson(criteria)) } : {}),
+    ...(samples ? { samples } : {}) };
 }
 
 async function checkBranch(branch, check, log, label) {
@@ -4821,6 +4840,87 @@ async function checkBranch(branch, check, log, label) {
   return evidence;
 }
 
+function createWorkerRunSamplesTool({ report, tree, branch, revision, branchPath, label, log }) {
+  const samples = report.check?.samples;
+  const maxCalls = samples?.maxCallsPerRevision ?? 3;
+  return {
+    name: "run_samples",
+    label: "Run public sample cases in Docker",
+    executionMode: "sequential",
+    description: "Execute your current workspace solution against the public sample cases in an isolated Docker container. This checks only public samples and never authorizes acceptance.",
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+    async execute(_toolCallId, _params, signal) {
+      signal?.throwIfAborted();
+      if (!workerRecallIsActive(report, tree, branch, revision)) {
+        throw new Error("run_samples invocation is not an active worker revision");
+      }
+      revision.sampleChecks ||= [];
+      if (revision.sampleChecks.length >= maxCalls) {
+        throw new Error(`Exceeded maximum sample check calls (${maxCalls}) for this revision`);
+      }
+      const callNumber = revision.sampleChecks.length + 1;
+      const sampleCheckConfig = {
+        ...report.check,
+        criteria: undefined,
+        samples: undefined,
+        command: samples.command,
+        timeoutMs: samples.timeoutMs,
+      };
+      const result = await checkBranch(branchPath, sampleCheckConfig, log, `${label} sample #${callNumber}`);
+      const receipt = {
+        callNumber,
+        status: result.status,
+        exitCode: result.exitCode,
+        artifactSha256: result.artifactSha256,
+        durationMs: result.durationMs,
+        stdout: (result.stdout || "").slice(0, 1_000),
+        stderr: (result.stderr || "").slice(0, 1_000),
+        error: result.error || null,
+      };
+      revision.sampleChecks.push(receipt);
+      await log.event(label, { type: "sample_check", ...receipt });
+      await log.save();
+      const lines = [
+        `SAMPLE CHECK #${callNumber} (public samples only; does NOT verify private tests):`,
+        `STATUS: ${result.status} (exitCode: ${result.exitCode ?? "null"})`,
+      ];
+      if (result.stdout?.trim()) lines.push("STDOUT:\n" + result.stdout.trim().slice(0, 1_000));
+      if (result.stderr?.trim()) lines.push("STDERR:\n" + result.stderr.trim().slice(0, 1_000));
+      if (result.error) lines.push("ERROR: " + result.error);
+      return { content: [{ type: "text", text: lines.join("\n") }], details: { callNumber, status: result.status } };
+    },
+  };
+}
+
+function escapeInlineJsonQuotes(src) {
+  let out = "", inStr = false, esc = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (!inStr) {
+      if (ch === "\"") inStr = true;
+      out += ch;
+      continue;
+    }
+    if (esc) { esc = false; out += ch; continue; }
+    if (ch === "\\") { esc = true; out += ch; continue; }
+    if (ch === "\"") {
+      const rest = src.slice(i + 1);
+      if (/^\s*(?:[,}\]]|:\s*(?:["{[\d-]|true\b|false\b|null\b)|$)/.test(rest)) {
+        inStr = false;
+        out += ch;
+      } else {
+        out += "\\\"";
+      }
+      continue;
+    }
+    if (ch === "\n") { out += "\\n"; continue; }
+    if (ch === "\r") { out += "\\r"; continue; }
+    if (ch === "\t") { out += "\\t"; continue; }
+    out += ch;
+  }
+  return out;
+}
+
 function parseJsonReply(text, uniqueTopLevelKeys = false) {
   let valueText = text.trim();
   const ticks = String.fromCharCode(96).repeat(3);
@@ -4873,6 +4973,13 @@ function parseJsonReply(text, uniqueTopLevelKeys = false) {
             // Preserve the original parse error for any other malformed content.
           }
         }
+      }
+    }
+    if (!uniqueTopLevelKeys) {
+      try {
+        return JSON.parse(escapeInlineJsonQuotes(repairedText));
+      } catch {
+        // Preserve the original parse error.
       }
     }
     throw error;
@@ -5491,6 +5598,14 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
 
   if (setupOk) {
     const assignment = branch.assignment;
+    const hasSamples = Boolean(report.check?.samples);
+    const workerTools = [...PI_TOOLS.worker, "memory_recall", "memory_forget", "memory_remember", ...(hasSamples ? ["run_samples"] : [])];
+    const workerCustomTools = [
+      createWorkerMemoryRecallTool({ report, tree, branch, revision, log }),
+      createWorkerMemoryForgetTool({ report, tree, branch, revision, log }),
+      createWorkerMemoryRememberTool({ report, tree, branch, revision, log }),
+      ...(hasSamples ? [createWorkerRunSamplesTool({ report, tree, branch, revision, branchPath, label, log })] : []),
+    ];
     try {
       revision.workerSummary = await askPi([
         "You are an independent coding worker for a fixed swarm branch.",
@@ -5502,6 +5617,9 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
         "This is one expansion of your existing branch. Continue from the files already in this copy; only this branch's preceding revision was copied.",
         `All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} independently solve the complete TASK using this same shared solution plan. The original TASK is authoritative; explain any necessary deviation from the plan and do not change task semantics.`,
         "Use the available file and memory tools only. The coordinator will run checks and a separate verifier afterward. Do not claim execution that did not occur. Complete your algorithm derivation before writing files, write each target file cleanly in a single pass rather than repeatedly rewriting drafts, and finish your response promptly once the files are written.",
+        ...(hasSamples ? [
+          `You may call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check.samples.maxCallsPerRevision} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py before finishing.`,
+        ] : []),
         "You may use memory_recall with a query to consult your own completed history or notes you just saved. These are unverified reference data; the current task and assignment take priority.",
         "You may use memory_forget with a memoryId to retire your own earlier summary. Controller diagnoses and verified facts are protected; creation history is retained.",
         "You may use memory_remember with content (at most 4000 UTF-8 bytes) and optional tags (at most 16 distinct nonblank strings, each at most 64 UTF-8 bytes) to save an unverified private reference note. You can recall it by content or tag, or forget it immediately. Notes never authorize a solution.",
@@ -5512,10 +5630,8 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
         "TREE PLAN SUMMARY:", plan.summary,
         "YOUR PRIOR REVISION DIAGNOSIS (untrusted diagnostic, not a correctness claim):",
         revision.memoryReceipt.suppliedRevisionDiagnosis || "No prior revision diagnosis; this starts from the original baseline.",
-      ].join("\n"), branchPath, [...PI_TOOLS.worker, "memory_recall", "memory_forget", "memory_remember"], label + " worker", log, revision.workerAttempts,
-      [createWorkerMemoryRecallTool({ report, tree, branch, revision, log }),
-        createWorkerMemoryForgetTool({ report, tree, branch, revision, log }),
-        createWorkerMemoryRememberTool({ report, tree, branch, revision, log })],
+      ].join("\n"), branchPath, workerTools, label + " worker", log, revision.workerAttempts,
+      workerCustomTools,
       { treeId: tree.id, role: "worker", branchId: branch.id, revisionId: id, policySha256: tree.policySha256,
         guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
       revision.workerStatus = "SUCCEEDED";
@@ -5682,10 +5798,19 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
   const boundDiagnosis = (value, limit) => value.length <= limit ? value
     : limit >= 1_200 ? value.slice(0, limit - 614) + "\n[truncated]\n" + value.slice(-600)
       : value.slice(0, limit - 14) + "\n[truncated]";
+  const codeExecutedWithoutSyntaxError = /(?:COUNTEREXAMPLE|TimeLimitExceeded|\breturned=)/i.test(checkText)
+    && !/(?:SyntaxError|IndentationError|TabError)/i.test(checkText);
+  const blockerClaimsSyntaxError = /\bsyntax\s+errors?\b|\bSyntaxError\b|\bunbalanced\s+(?:parenthes[ei]s|brackets?|braces?)\b/i
+    .test(revision.verdict.blockers.join("\n"));
+  const contradictedSyntaxNote = (revision.checks.status === "FAIL" && codeExecutedWithoutSyntaxError && blockerClaimsSyntaxError)
+    ? "\nNOTE: Check execution ran the code and produced runtime output; ignore unexecuted syntax-error claims in verifier blocker and fix the CHECKS FAIL counterexample/timeout above."
+    : "";
   const reviewDiagnosis = "VERIFIER " + revision.verdict.decision + (revision.verdict.blockers.length
-    ? ":\nBLOCKER: " + revision.verdict.blockers.join("\nBLOCKER: ") : "");
+    ? ":\nBLOCKER: " + revision.verdict.blockers.join("\nBLOCKER: ") + contradictedSyntaxNote : "");
   const checkDiagnosis = "CHECKS " + revision.checks.status + (checkText ? ":\n" + checkText : "");
-  const diagnosisParts = [boundDiagnosis(reviewDiagnosis, 1_700), boundDiagnosis(checkDiagnosis, 1_700)];
+  const diagnosisParts = revision.checks.status === "FAIL"
+    ? [boundDiagnosis(checkDiagnosis, 1_700), boundDiagnosis(reviewDiagnosis, 1_700)]
+    : [boundDiagnosis(reviewDiagnosis, 1_700), boundDiagnosis(checkDiagnosis, 1_700)];
   if (revision.workerStatus === "FAILED" && revision.error) diagnosisParts.push(boundDiagnosis("WORKER/EXECUTION ERROR: " + revision.error, 500));
   revision.diagnosis = diagnosisParts.join("\n\n").slice(0, 4_000);
   revision.finishedAt = new Date().toISOString();
