@@ -2927,14 +2927,23 @@ function freezeJson(value) {
 }
 
 function treeOutcomeSignature(tree) {
-  return sha256(JSON.stringify(tree.evidenceBoard.map(item => ({
-    branchId: item.branchId, branchStatus: item.branchStatus, terminalStatus: item.terminalStatus,
-    checkStatus: item.terminalChecks?.status || null,
-    exitCode: tree.branches.find(branch => branch.id === item.branchId)?.revisions.at(-1)?.checks?.exitCode ?? null,
-    decision: item.terminalDecision,
-    ...(tree.branches.find(branch => branch.id === item.branchId)?.revisions.at(-1)?.checks?.criteria
-      ? { criterionProgress: criterionProgress(tree.branches.find(branch => branch.id === item.branchId).revisions.at(-1)) } : {}),
-  }))));
+  const includePlanAndArtifacts = tree?.memoryReceipt?.priorTreePlanCount !== undefined
+    && !process.env.PI_SWARM_SDK_MODULE;
+  return sha256(JSON.stringify(tree.evidenceBoard.map(item => {
+    const branch = tree.branches.find(b => b.id === item.branchId);
+    return {
+      branchId: item.branchId, branchStatus: item.branchStatus, terminalStatus: item.terminalStatus,
+      checkStatus: item.terminalChecks?.status || null,
+      exitCode: branch?.revisions.at(-1)?.checks?.exitCode ?? null,
+      decision: item.terminalDecision,
+      ...(branch?.revisions.at(-1)?.checks?.criteria
+        ? { criterionProgress: criterionProgress(branch.revisions.at(-1)) } : {}),
+      ...(includePlanAndArtifacts ? {
+        assignmentSha256: branch?.assignmentSha256 || null,
+        artifactSha256: item.terminalArtifactSha256 || branch?.revisions.at(-1)?.artifactSha256 || null,
+      } : {}),
+    };
+  })));
 }
 
 // Only completed heads and controller signals are visible; ongoing output and private prose are omitted.
