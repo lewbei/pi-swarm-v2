@@ -1184,6 +1184,16 @@ select { font-size: 11px; min-height: 30px; }
   color: var(--mint);
   font-weight: 700;
 }
+.rev-chip.is-pass {
+  border-color: #2d5d4b;
+  background: #152d25;
+  color: var(--mint);
+}
+.rev-chip.is-fail {
+  border-color: #6a3b3a;
+  background: #331c1d;
+  color: var(--red);
+}
 .rev-sep,
 .rev-arrow {
   color: var(--dim);
@@ -1717,3 +1727,430 @@ select { font-size: 11px; min-height: 30px; }
   margin-top: 8px;
 }
 
+/* --- Multi-Tree (T1 -> T2) Badges, Prior Tree Notes & Tree Switcher Bar --- */
+.session-badges-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.session-tree-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 780;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgba(121, 168, 255, 0.16);
+  color: #9fc2ff;
+  border: 1px solid rgba(121, 168, 255, 0.42);
+  white-space: nowrap;
+}
+.session-tree-badge.is-multi-tree {
+  background: linear-gradient(135deg, rgba(121, 168, 255, 0.24), rgba(138, 217, 189, 0.22));
+  color: #dff4ff;
+  border-color: #69a7ff;
+  box-shadow: 0 0 8px rgba(105, 167, 255, 0.18);
+}
+.branch-tree-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 760;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: #162331;
+  color: #a8c7e5;
+  border: 1px solid #2d465e;
+  white-space: nowrap;
+}
+.branch-tree-badge.is-replan-tree {
+  background: linear-gradient(135deg, #1b2f44, #163029);
+  color: #9fe0ff;
+  border-color: #4d88c4;
+}
+.branch-prev-tree-note {
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(25, 38, 52, 0.72);
+  border-left: 2px solid #69a7ff;
+  color: #a9bfd4;
+  font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.tree-switcher-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #152231, #101923);
+  border: 1px solid #2e4860;
+}
+.tree-switcher-label {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #9fc2ff;
+}
+.tree-switcher-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tree-switcher-btn {
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid #2c4155;
+  background: #0f1720;
+  color: #b5c7d8;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.tree-switcher-btn:hover {
+  background: #182534;
+  border-color: #4b6d8e;
+  color: #eef5fc;
+}
+.tree-switcher-btn.is-active {
+  background: linear-gradient(135deg, #1d354d, #17332b);
+  border-color: #69a7ff;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(105, 167, 255, 0.22);
+}
+
+/* --- Cross-Tree Diagnostic Memory & Branch Private/Promoted Memory Strips --- */
+.task-memory-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #2e4860;
+}
+.task-memory-text {
+  border-color: #35526f;
+  background: #0b141e;
+  color: #cde3f7;
+}
+.branch-memory-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(18, 28, 39, 0.85);
+  border: 1px solid #253849;
+}
+.branch-memory-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.branch-memory-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font: 10px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 650;
+  border: 1px solid #2f4558;
+  background: #13202c;
+  color: #b8cfe2;
+}
+.branch-memory-pill.is-episode {
+  border-color: #3e6085;
+  background: rgba(76, 139, 245, 0.14);
+  color: #a9ceff;
+}
+.branch-memory-pill.is-promoted {
+  border-color: #2d664c;
+  background: rgba(138, 217, 189, 0.14);
+  color: #8ad9bd;
+}
+.branch-memory-pill.is-skipped {
+  border-color: #4a5560;
+  background: rgba(130, 149, 164, 0.1);
+  color: #93a5b4;
+}
+.branch-memory-diagnosis {
+  color: #9fb6c9;
+  font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.branch-memory-pill.is-cross-tree {
+  border-color: #4d88c4;
+  background: linear-gradient(135deg, rgba(44, 83, 125, 0.32), rgba(24, 56, 48, 0.28));
+  color: #b7e4ff;
+}
+.branch-focus-strip {
+  margin-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: #9eb7cc;
+}
+.branch-focus-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #2b4358;
+  background: #101b25;
+  color: #bfd7ed;
+  font: 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.prev-tree-row {
+  margin-top: 2px;
+}
+.prev-tree-row:first-child {
+  margin-top: 0;
+}
+.prev-tree-finding {
+  color: #ffcf8b;
+}
+
+/* --- Structured T2/T3 Starting Memory & Findings Panel --- */
+.tree-memory-metrics-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+.tree-memory-metric-badge,
+.tree-memory-metric {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font: 10px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 650;
+  border: 1px solid #304960;
+  background: #12202d;
+  color: #c3daef;
+}
+.tree-memory-metric-badge.is-prior,
+.tree-memory-metric.is-origin {
+  border-color: #466c95;
+  background: rgba(74, 128, 196, 0.16);
+  color: #b8dcff;
+}
+.tree-memory-metric-badge.is-diag,
+.tree-memory-metric.is-diag {
+  border-color: #7c5b2b;
+  background: rgba(235, 168, 74, 0.14);
+  color: #ffd596;
+}
+.tree-memory-metric-badge.is-verified,
+.tree-memory-metric.is-verified {
+  border-color: #2d664c;
+  background: rgba(138, 217, 189, 0.15);
+  color: #8ad9bd;
+}
+.tree-memory-metric-badge.is-isolated,
+.tree-memory-metric.is-isolated {
+  border-color: #475462;
+  background: rgba(130, 149, 164, 0.12);
+  color: #a4b7c6;
+}
+.tree-memory-subbox,
+.tree-memory-subsection {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid #24384b;
+  background: #0c141d;
+}
+.tree-memory-subhead,
+.tree-memory-sublabel {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #9ec5eb;
+  margin-bottom: 6px;
+}
+.prior-outcomes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 7px;
+}
+.prior-outcome-card {
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid #2a3e52;
+  background: #101a24;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.prior-outcome-card.is-pass {
+  border-color: #2d5d4b;
+  background: rgba(21, 45, 37, 0.65);
+}
+.prior-outcome-card.is-fail {
+  border-color: #5c383b;
+  background: rgba(42, 24, 27, 0.55);
+}
+.prior-outcome-head,
+.prior-outcome-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.prior-outcome-branch,
+.prior-outcome-title {
+  font-size: 11px;
+  font-weight: 750;
+  color: #e6f0f8;
+}
+.prior-outcome-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.prior-outcome-pill,
+.prior-outcome-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font: 9px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  background: #1b2a38;
+  color: #b7cde0;
+  border: 1px solid #31485f;
+}
+.prior-outcome-badge.is-pass {
+  border-color: #2d5d4b;
+  background: #152d25;
+  color: var(--mint);
+}
+.prior-outcome-badge.is-fail {
+  border-color: #6a3b3a;
+  background: #331c1d;
+  color: var(--red);
+}
+.prior-outcome-finding {
+  font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #ffd399;
+  word-break: break-word;
+}
+.prior-outcome-blocker {
+  font: 10px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #f0a8a8;
+  word-break: break-word;
+}
+.supplied-diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.supplied-diag-item,
+.supplied-diag-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: #101923;
+  border: 1px solid #263a4d;
+  font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.supplied-diag-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #1e3246;
+  border: 1px solid #3a5c7e;
+  color: #a8d4ff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.supplied-diag-id,
+.supplied-diag-status {
+  color: #829ab1;
+  font-size: 9px;
+}
+.supplied-diag-text,
+.supplied-diag-summary {
+  color: #dce9f5;
+  word-break: break-word;
+}
+.tree-memory-raw-details {
+  margin-top: 8px;
+  border: 1px solid #26394b;
+  border-radius: 6px;
+  background: #0b121a;
+  overflow: hidden;
+}
+.tree-memory-raw-details > summary {
+  padding: 6px 10px;
+  font-size: 10px;
+  font-weight: 650;
+  color: #9eb8cf;
+  cursor: pointer;
+  background: #111c27;
+  user-select: none;
+}
+.tree-open-btn {
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid #35526e;
+  background: #142332;
+  color: #b4d7f7;
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.tree-open-btn:hover {
+  background: #1d3349;
+  color: #ffffff;
+}
+.tree-start-memory-note {
+  margin-top: 5px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: rgba(29, 53, 77, 0.45);
+  border-left: 2px solid #69a7ff;
+  color: #b8d8f8;
+  font: 10px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.tree-start-memory-details {
+  margin-top: 5px;
+  border: 1px solid #25384a;
+  border-radius: 5px;
+  background: #0c141c;
+  padding: 4px 7px;
+}
+.tree-start-memory-details > summary {
+  font-size: 10px;
+  font-weight: 650;
+  color: #9ec3e6;
+  cursor: pointer;
+}
+.tree-start-memory-list {
+  margin-top: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font: 10px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #c8daea;
+}
+.tree-start-memory-item {
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: rgba(18, 29, 40, 0.7);
+}
+.tree-start-memory-item.is-diag {
+  color: #ffd399;
+}

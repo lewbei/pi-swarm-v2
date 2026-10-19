@@ -166,6 +166,8 @@ export function formatVerdictSummary(verdict) {
  */
 export function extractChampionInfo(snapshot) {
   let rawBranch = null;
+  let rawTreeId = null;
+  let rawRevisionId = null;
   let confidence = null;
   let reason = null;
 
@@ -174,20 +176,28 @@ export function extractChampionInfo(snapshot) {
       rawBranch = snapshot.champion;
     } else {
       rawBranch = snapshot.champion.branch ?? snapshot.champion.winner ?? snapshot.champion.branchId ?? snapshot.champion.id ?? null;
+      rawTreeId = snapshot.champion.treeId ?? null;
+      rawRevisionId = snapshot.champion.revisionId ?? null;
       confidence = snapshot.champion.confidence ?? null;
       reason = snapshot.champion.reason ?? snapshot.champion.rationale ?? null;
     }
   } else if (snapshot?.projectedChampion) {
     rawBranch = snapshot.projectedChampion.winner ?? snapshot.projectedChampion.branch ?? snapshot.projectedChampion.branchId ?? null;
+    rawTreeId = snapshot.projectedChampion.treeId ?? null;
+    rawRevisionId = snapshot.projectedChampion.revisionId ?? null;
     confidence = snapshot.projectedChampion.confidence ?? null;
     reason = snapshot.projectedChampion.reason ?? snapshot.projectedChampion.notes ?? null;
   } else if (snapshot?.championBranchId) {
     rawBranch = snapshot.championBranchId;
+    rawTreeId = snapshot.championTreeId ?? null;
+    rawRevisionId = snapshot.championRevisionId ?? null;
   } else if (snapshot?.run?.champion) {
     if (typeof snapshot.run.champion === "string") {
       rawBranch = snapshot.run.champion;
     } else {
       rawBranch = snapshot.run.champion.branch ?? snapshot.run.champion.winner ?? snapshot.run.champion.branchId ?? snapshot.run.champion.id ?? null;
+      rawTreeId = snapshot.run.champion.treeId ?? null;
+      rawRevisionId = snapshot.run.champion.revisionId ?? null;
       confidence = snapshot.run.champion.confidence ?? null;
       reason = snapshot.run.champion.reason ?? snapshot.run.champion.rationale ?? null;
     }
@@ -195,6 +205,8 @@ export function extractChampionInfo(snapshot) {
     const winnerCheck = snapshot.checks.find(c => c.winner);
     if (winnerCheck) {
       rawBranch = winnerCheck.branch ?? winnerCheck.branchId ?? null;
+      rawTreeId = winnerCheck.treeId ?? null;
+      rawRevisionId = winnerCheck.revisionId ?? null;
       reason = winnerCheck.reason ?? null;
     }
   }
@@ -205,6 +217,8 @@ export function extractChampionInfo(snapshot) {
       for (const tree of trees) {
         if (tree?.champion) {
           rawBranch = typeof tree.champion === "string" ? tree.champion : (tree.champion.branch ?? tree.champion.winner ?? tree.champion.branchId ?? tree.champion.id);
+          rawTreeId = rawTreeId || tree.treeId || tree.id || null;
+          rawRevisionId = rawRevisionId || tree.champion.revisionId || null;
           reason = reason || tree.champion.reason || tree.champion.rationale || null;
           confidence = confidence ?? tree.champion.confidence ?? null;
           break;
@@ -219,6 +233,8 @@ export function extractChampionInfo(snapshot) {
   return {
     branch: normalized,
     championBranchId: normalized,
+    treeId: rawTreeId,
+    revisionId: rawRevisionId,
     isChampion,
     confidence,
     reason,
@@ -237,7 +253,13 @@ export function extractBranchesFromSnapshot(snapshot) {
   const srcBranches = snapshot.branches ?? snapshot.run?.branches;
   if (Array.isArray(srcBranches)) {
     if (srcBranches.length > 0 && Array.isArray(srcBranches[0]?.branches)) {
-      return srcBranches.flatMap(tree => tree.branches || []);
+      return srcBranches.flatMap((tree, treeIdx) =>
+        (tree.branches || []).map(branch => ({
+          treeId: tree.treeId ?? tree.id ?? `T${treeIdx + 1}`,
+          treeIndex: treeIdx,
+          ...branch
+        }))
+      );
     }
     return srcBranches;
   }
@@ -249,7 +271,13 @@ export function extractBranchesFromSnapshot(snapshot) {
   }
   const trees = snapshot.trees ?? snapshot.run?.trees;
   if (Array.isArray(trees)) {
-    return trees.flatMap(t => t.branches || []);
+    return trees.flatMap((t, treeIdx) =>
+      (t.branches || []).map(branch => ({
+        treeId: t.treeId ?? t.id ?? `T${treeIdx + 1}`,
+        treeIndex: treeIdx,
+        ...branch
+      }))
+    );
   }
   return [];
 }
@@ -258,27 +286,272 @@ export function extractBranchesFromSnapshot(snapshot) {
  * Builds normalized 4-branch comparison model from snapshot.
  * Guarantees exactly 4 canonical branches in fixed order [1, 2, 3, 4].
  * @param {object} snapshot 
+ * @param {object} [options]
  * @returns {object}
  */
-export function buildBranchComparisonModel(snapshot) {
+export function buildBranchComparisonModel(snapshot, options = {}) {
   const champInfo = extractChampionInfo(snapshot);
   const rawBranches = extractBranchesFromSnapshot(snapshot);
 
+  const treeIds = [];
+  for (const raw of rawBranches) {
+    if (raw.treeId && !treeIds.includes(raw.treeId)) {
+      treeIds.push(raw.treeId);
+    }
+  }
+  const rawTreesList = Array.isArray(snapshot?.run?.trees)
+    ? snapshot.run.trees
+    : (Array.isArray(snapshot?.trees)
+        ? snapshot.trees
+        : (Array.isArray(snapshot?.branches) && snapshot.branches.length > 0 && Array.isArray(snapshot.branches[0]?.branches)
+            ? snapshot.branches
+            : []));
+  for (const t of rawTreesList) {
+    const tid = t?.treeId ?? t?.id ?? null;
+    if (tid && !treeIds.includes(tid)) treeIds.push(tid);
+  }
+
+  const requestedTreeId = options?.treeId ? String(options.treeId) : null;
+  const selectedTreeId = requestedTreeId && treeIds.includes(requestedTreeId)
+    ? requestedTreeId
+    : (treeIds.at(-1) ?? null);
+
+  function extractRevisionFindingText(rev) {
+    if (!rev || typeof rev !== "object") return null;
+    const stdout = rev.checks?.stdout;
+    if (typeof stdout === "string" && stdout.trim()) {
+      const trimmed = stdout.trim();
+      if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (typeof parsed?.message === "string" && parsed.message.trim()) return parsed.message.trim();
+          if (typeof parsed?.summary === "string" && parsed.summary.trim()) return parsed.summary.trim();
+        } catch { /* fall through */ }
+      }
+      const lines = stdout.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const ce = lines.find(l => /^(?:FAIL\s+on\s+(?:PUBLIC|PRIVATE|HIDDEN)|COUNTEREXAMPLE|TimeLimitExceeded)/i.test(l));
+      if (ce) return ce;
+      const fl = lines.find(l => /^(?:FAIL|BLOCKED|SyntaxError|IndentationError|RuntimeError|TypeError|ValueError|ZeroDivisionError|IndexError|KeyError|RecursionError)\b/i.test(l));
+      if (fl) return fl;
+    }
+    if (typeof rev.checks?.summary === "string" && rev.checks.summary.trim()) {
+      return rev.checks.summary.trim();
+    }
+    if (typeof rev.diagnosis === "string" && rev.diagnosis.trim()) {
+      const lines = rev.diagnosis.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const ce = lines.find(l => /^(?:FAIL\s+on\s+(?:PUBLIC|PRIVATE|HIDDEN)|COUNTEREXAMPLE|TimeLimitExceeded)/i.test(l));
+      if (ce) return ce;
+      return lines[0] || rev.diagnosis.trim();
+    }
+    if (rev.diagnosis && typeof rev.diagnosis === "object") {
+      const parts = [
+        rev.diagnosis.summary,
+        ...(Array.isArray(rev.diagnosis.failures) ? rev.diagnosis.failures : []),
+      ].filter(Boolean);
+      if (parts.length > 0) return parts.join(" · ");
+    }
+    return null;
+  }
+
+  function parseDiagnosticsFromSection(sectionText) {
+    if (typeof sectionText !== "string" || !sectionText.trim()) return [];
+    const items = [];
+    for (const rawLine of sectionText.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line.startsWith("- ")) continue;
+      const m = line.match(/^-\s*\[([^\]]+)\]\s*(.+)$/);
+      const tagOrId = m ? m[1].trim() : null;
+      let body = m ? m[2].trim() : line.slice(2).trim();
+      if (body.startsWith('"') && body.endsWith('"')) {
+        try { body = JSON.parse(body); } catch { body = body.slice(1, -1); }
+      }
+      const revMatch = body.match(/^(T\d+)\/(([A-D]|B[1-4])(\d+)?)\s+CHECKS\s+(PASS|FAIL)\s*(?:\(exit\s+(-?\d+)\))?[^:]*:\s*(.+)$/is);
+      if (revMatch) {
+        const [, tId, revId, bPrefix, , chkSt, exitStr, summaryRest] = revMatch;
+        items.push({
+          id: tagOrId,
+          treeId: tId,
+          branchId: bPrefix,
+          revisionId: revId,
+          checkStatus: chkSt.toUpperCase(),
+          exitCode: exitStr !== undefined ? Number(exitStr) : null,
+          summary: summaryRest.trim(),
+        });
+      } else {
+        items.push({
+          id: tagOrId,
+          treeId: null,
+          branchId: null,
+          revisionId: null,
+          checkStatus: "FAIL",
+          exitCode: null,
+          summary: body,
+        });
+      }
+    }
+    return items;
+  }
+
+  function synthesizeTreeInheritedMemory(treeObj, tid, idx) {
+    const priorTrees = rawTreesList.slice(0, idx);
+    const fromTrees = priorTrees.map((t, pIdx) => String(t?.treeId ?? t?.id ?? `T${pIdx + 1}`));
+    const synthesizedPriorTreePlans = [];
+    const priorOutcomes = [];
+    for (const [pIdx, prevTree] of priorTrees.entries()) {
+      const pTreeId = String(prevTree?.treeId ?? prevTree?.id ?? `T${pIdx + 1}`);
+      const distinctCheckFailures = [];
+      for (const prevBranch of Array.isArray(prevTree?.branches) ? prevTree.branches : []) {
+        const pBranchId = prevBranch?.id ?? prevBranch?.branchId ?? null;
+        const revs = Array.isArray(prevBranch?.revisions) ? prevBranch.revisions : [];
+        const terminal = revs.at(-1) ?? null;
+        const blocker = Array.isArray(terminal?.verdict?.blockers) && terminal.verdict.blockers.length > 0
+          ? String(terminal.verdict.blockers[0])
+          : null;
+        const checkFinding = extractRevisionFindingText(terminal || revs[0]);
+        if (checkFinding && !distinctCheckFailures.includes(checkFinding) && distinctCheckFailures.length < 6) {
+          distinctCheckFailures.push(checkFinding);
+        }
+        priorOutcomes.push({
+          treeId: pTreeId,
+          branchId: pBranchId ? String(pBranchId) : null,
+          status: String(prevBranch?.status ?? "unknown"),
+          terminalRevisionId: terminal?.id ?? terminal?.revisionId ?? prevBranch?.terminalRevisionId ?? null,
+          checkStatus: terminal?.checks?.status ?? terminal?.checkStatus ?? null,
+          verifierDecision: terminal?.verdict?.decision ?? null,
+          checkFinding,
+          blocker,
+        });
+      }
+      if (prevTree?.plan && typeof prevTree.plan === "object") {
+        synthesizedPriorTreePlans.push({
+          treeId: pTreeId,
+          status: String(prevTree?.status ?? "unknown"),
+          summary: prevTree.plan.summary ?? null,
+          strategy: prevTree.plan.strategy ?? null,
+          instruction: prevTree.plan.instruction ?? null,
+          focus: prevTree.plan.focus ?? null,
+          distinctCheckFailures,
+        });
+      }
+    }
+    if (treeObj?.inheritedMemory && typeof treeObj.inheritedMemory === "object") {
+      return {
+        ...treeObj.inheritedMemory,
+        priorTreePlanCount: treeObj.inheritedMemory.priorTreePlanCount ?? synthesizedPriorTreePlans.length,
+        priorTreePlans: Array.isArray(treeObj.inheritedMemory.priorTreePlans)
+          ? treeObj.inheritedMemory.priorTreePlans
+          : synthesizedPriorTreePlans,
+      };
+    }
+    const memorySection = treeObj?.memorySection ?? null;
+    const memoryReceipt = treeObj?.memoryReceipt ?? null;
+    const suppliedDiagnostics = parseDiagnosticsFromSection(memorySection);
+    const priorTreePlanCount = memoryReceipt?.priorTreePlanCount ?? synthesizedPriorTreePlans.length;
+    const priorOutcomeCount = memoryReceipt?.priorOutcomeCount ?? priorOutcomes.length;
+    const diagnosticMemoryCount = memoryReceipt?.diagnosticMemoryCount ?? suppliedDiagnostics.length;
+    const verifiedMemoryCount = memoryReceipt?.verifiedMemoryCount ?? 0;
+    const excludedPrivateMemoryCount = memoryReceipt?.excludedPrivateMemoryCount ?? 0;
+    const omittedCount = memoryReceipt?.omittedCount ?? (Array.isArray(memoryReceipt?.omitted) ? memoryReceipt.omitted.length : 0);
+
+    if (idx === 0 && !memorySection && priorOutcomeCount === 0 && diagnosticMemoryCount === 0 && verifiedMemoryCount === 0) {
+      return null;
+    }
+    return {
+      treeId: tid,
+      fromTrees: fromTrees.length > 0 ? fromTrees : (idx > 0 ? [`T${idx}`] : ["T1"]),
+      priorTreePlanCount,
+      priorOutcomeCount,
+      diagnosticMemoryCount,
+      verifiedMemoryCount,
+      excludedPrivateMemoryCount,
+      omittedCount,
+      priorTreePlans: synthesizedPriorTreePlans,
+      priorOutcomes,
+      suppliedDiagnostics,
+      suppliedVerified: [],
+    };
+  }
+
+  const treeSummaries = treeIds.map((tid, idx) => {
+    const treeObj = rawTreesList.find(t => String(t?.treeId ?? t?.id ?? `T${idx + 1}`) === String(tid)) || null;
+    const branchesForTree = rawBranches.filter(b => String(b.treeId ?? "") === String(tid));
+    const solvedCount = branchesForTree.filter(b => {
+      const st = String(b.status ?? "").toUpperCase();
+      if (/^(FAILED|REJECTED|STAGNATED|COMPLETED_UNVERIFIED|UNVERIFIED|INTERRUPTED|BLOCKED)$/i.test(st)) return false;
+      const acc = String(b.acceptanceStatus ?? "").toUpperCase();
+      return st === "SOLVED" || acc === "ACCEPTED";
+    }).length;
+    return {
+      treeId: tid,
+      treeIndex: idx,
+      status: treeObj?.status ?? (solvedCount > 0 ? "SOLVED" : "COMPLETED"),
+      planSummary: treeObj?.plan?.summary ?? null,
+      memorySection: treeObj?.memorySection ?? null,
+      memoryReceipt: treeObj?.memoryReceipt ?? null,
+      inheritedMemory: synthesizeTreeInheritedMemory(treeObj, tid, idx),
+      memoryPromotions: Array.isArray(treeObj?.memoryPromotions) ? treeObj.memoryPromotions : [],
+      solvedCount,
+      verifiedCount: solvedCount,
+      totalBranches: branchesForTree.length || 4,
+      isChampionTree: Boolean(champInfo.isChampion && (!champInfo.treeId || String(champInfo.treeId) === String(tid))),
+      isSelected: String(tid) === String(selectedTreeId),
+    };
+  });
+
   const matchedByCanonicalId = new Map();
+  const previousTreesByCanonicalId = new Map();
+  const selectedTreeIndex = selectedTreeId ? treeIds.indexOf(selectedTreeId) : -1;
+
   for (const raw of rawBranches) {
     const rawId = raw.id ?? raw.branchId ?? raw.name;
     const canId = normalizeBranchId(rawId);
-    if (canId) {
-      if (!matchedByCanonicalId.has(canId) || (raw.revisions?.length || 0) > (matchedByCanonicalId.get(canId).revisions?.length || 0)) {
+    if (!canId) continue;
+
+    if (selectedTreeId && raw.treeId && String(raw.treeId) !== String(selectedTreeId)) {
+      const rawIdx = treeIds.indexOf(raw.treeId);
+      if (selectedTreeIndex === -1 || rawIdx < selectedTreeIndex) {
+        if (!previousTreesByCanonicalId.has(canId)) previousTreesByCanonicalId.set(canId, []);
+        const priorRevs = Array.isArray(raw.revisions) ? raw.revisions : [];
+        const termRev = priorRevs.at(-1) || priorRevs[0] || null;
+        const blocker = Array.isArray(termRev?.verdict?.blockers) && termRev.verdict.blockers[0]
+          ? String(termRev.verdict.blockers[0])
+          : (typeof termRev?.verdict?.blocker === "string" ? termRev.verdict.blocker : null);
+        previousTreesByCanonicalId.get(canId).push({
+          treeId: raw.treeId,
+          status: raw.status || "unknown",
+          revisions: priorRevs.map(r => r.revisionId ?? r.id ?? r.revision).filter(Boolean),
+          terminalRevisionId: termRev?.revisionId ?? termRev?.id ?? null,
+          checkStatus: termRev?.checks?.status ?? termRev?.checkStatus ?? null,
+          verifierDecision: termRev?.verdict?.decision ?? null,
+          checkFinding: extractRevisionFindingText(termRev || priorRevs[0] || raw),
+          blocker,
+        });
+      }
+      continue;
+    }
+
+    const existing = matchedByCanonicalId.get(canId);
+    if (!existing) {
+      matchedByCanonicalId.set(canId, raw);
+    } else {
+      const rawTreeIdx = raw.treeIndex ?? 0;
+      const existingTreeIdx = existing.treeIndex ?? 0;
+      if (rawTreeIdx > existingTreeIdx) {
+        matchedByCanonicalId.set(canId, raw);
+      } else if (rawTreeIdx === existingTreeIdx && (raw.revisions?.length || 0) >= (existing.revisions?.length || 0)) {
         matchedByCanonicalId.set(canId, raw);
       }
     }
   }
 
+  const selectedTreeSummary = treeSummaries.find(ts => ts.isSelected) || treeSummaries.at(-1) || null;
+
   const branches = CANONICAL_BRANCH_IDS.map(canId => {
     const raw = matchedByCanonicalId.get(canId) || null;
+    const previousTrees = previousTreesByCanonicalId.get(canId) || [];
     const name = BRANCH_NAME_MAP[canId] || `Branch ${canId}`;
-    const isChampion = Boolean(champInfo.isChampion && canId === champInfo.branch);
+    const treeMatchesChampion = !champInfo.treeId || !raw?.treeId || String(raw.treeId) === String(champInfo.treeId);
+    const isChampion = Boolean(champInfo.isChampion && canId === champInfo.branch && treeMatchesChampion);
     const championReason = isChampion ? (raw?.championReason || champInfo.reason || champInfo.selectionRationale || "") : "";
 
     if (!raw) {
@@ -286,6 +559,8 @@ export function buildBranchComparisonModel(snapshot) {
         id: canId,
         branchId: canId,
         rawBranchId: null,
+        treeId: selectedTreeId,
+        previousTrees,
         name,
         displayName: name,
         status: "missing",
@@ -294,6 +569,10 @@ export function buildBranchComparisonModel(snapshot) {
         championReason: "",
         assignmentTitle: null,
         strategy: null,
+        instruction: null,
+        focus: [],
+        memoryPromotion: null,
+        privateMemory: null,
         acceptanceStatus: "unknown",
         workerSummary: null,
         verifierSummary: null,
@@ -322,12 +601,42 @@ export function buildBranchComparisonModel(snapshot) {
     const latestRev = revisions.length > 0 ? revisions[revisions.length - 1] : (raw.latestRevision || null);
 
     const status = raw.status || latestRev?.status || "pending";
+    const isBranchFailedStatus =
+      /^(FAILED|REJECTED|STAGNATED|COMPLETED_UNVERIFIED|UNVERIFIED|INTERRUPTED|BLOCKED)$/i.test(String(status)) ||
+      /^(FAILED|REJECTED)$/i.test(String(latestRev?.status || "")) ||
+      String(latestRev?.workerStatus || "").toUpperCase() === "FAILED" ||
+      String(latestRev?.verifierStatus || "").toUpperCase() === "FAILED";
+    const isInternalStopReason =
+      /^(exact_revision_passed_checks_and_review|repeated_controller_observed_problem_state|maximum_expansions_reached_after_evaluation|worker_execution_failed|verifier_protocol_or_execution_failed|check_execution_unknown|passed|accepted|solved|verified)$/i.test(
+        String(raw.reason || "").trim()
+      );
+    const rawReasonIsFailure =
+      isBranchFailedStatus &&
+      raw.reason &&
+      !isInternalStopReason;
+    const revError = latestRev?.error || raw.error || (rawReasonIsFailure ? raw.reason : null) || null;
+    const isDisqualifiedOrRejected = isBranchFailedStatus || Boolean(revError);
 
     let rawVerdict = raw.verdict || latestRev?.verdict || null;
     if (!rawVerdict && raw.checks?.blocker) {
       rawVerdict = { blocker: raw.checks.blocker, status: raw.checks.status || status, passed: false };
     }
     const verdictSummary = formatVerdictSummary(rawVerdict || status);
+    if (revError && !verdictSummary.blockers.includes(revError)) {
+      verdictSummary.blockers = [...verdictSummary.blockers, revError];
+      if (!verdictSummary.blocker) verdictSummary.blocker = revError;
+    }
+    if (isDisqualifiedOrRejected && verdictSummary.status === "pass") {
+      verdictSummary.status = "fail";
+      verdictSummary.label = "FAIL";
+      verdictSummary.badgeClass = "status-badge status-fail";
+      const overrideReason = revError || "Deterministic checks or worker execution failed despite verifier ACCEPT";
+      if (!verdictSummary.blockers.includes(overrideReason)) {
+        verdictSummary.blockers = [...verdictSummary.blockers, overrideReason];
+      }
+      verdictSummary.blocker = verdictSummary.blocker || overrideReason;
+      verdictSummary.summary = `FAIL - ${overrideReason}`;
+    }
     const verdict = rawVerdict || verdictSummary;
 
     let passedChecks = 0, failedChecks = 0, totalChecks = 0;
@@ -354,19 +663,63 @@ export function buildBranchComparisonModel(snapshot) {
     const artifactFiles = Array.isArray(latestRev?.artifactFiles) ? latestRev.artifactFiles : (Array.isArray(raw.artifactFiles) ? raw.artifactFiles : []);
     const checksSummaryText = totalChecks > 0 ? `${passedChecks}/${totalChecks} passed` : (latestRev?.checks?.summary || verdictSummary.summary);
 
+    const rawAcceptanceStatus = latestRev?.acceptanceStatus || raw.acceptanceStatus || "unknown";
+    const acceptanceStatus = isDisqualifiedOrRejected && String(rawAcceptanceStatus).toUpperCase() === "ACCEPTED"
+      ? "REJECTED"
+      : rawAcceptanceStatus;
+
+    const rawBranchId = raw.id || raw.branchId || null;
+    const memoryPromotion = raw.memoryPromotion
+      || (Array.isArray(selectedTreeSummary?.memoryPromotions)
+          ? selectedTreeSummary.memoryPromotions.find(p => normalizeBranchId(p?.branchId) === canId)
+          : null)
+      || null;
+
+    const revWithPrivateMemory = revisions.find(
+      r => (r?.memoryReceipt?.branchMemoryCount > 0)
+        || (Array.isArray(r?.memoryReceipt?.suppliedPrivateMemoryIds) && r.memoryReceipt.suppliedPrivateMemoryIds.length > 0)
+        || Boolean(r?.memoryReceipt?.suppliedRevisionDiagnosis)
+    ) || null;
+    const r1DiagnosisText = typeof revisions[0]?.diagnosis === "string"
+      ? revisions[0].diagnosis
+      : (revisions[0]?.diagnosis?.summary || null);
+    const privateMemory = revWithPrivateMemory
+      ? {
+          usedInRevisionId: revWithPrivateMemory.revisionId || revWithPrivateMemory.id || "R2",
+          suppliedPrivateMemoryIds: revWithPrivateMemory.memoryReceipt?.suppliedPrivateMemoryIds || [],
+          branchMemoryCount: revWithPrivateMemory.memoryReceipt?.branchMemoryCount
+            ?? (Array.isArray(revWithPrivateMemory.memoryReceipt?.suppliedPrivateMemoryIds) && revWithPrivateMemory.memoryReceipt.suppliedPrivateMemoryIds.length > 0
+                ? revWithPrivateMemory.memoryReceipt.suppliedPrivateMemoryIds.length
+                : 1),
+          suppliedRevisionDiagnosis: Boolean(revWithPrivateMemory.memoryReceipt?.suppliedRevisionDiagnosis || r1DiagnosisText),
+          diagnosisSummary: revWithPrivateMemory.memoryReceipt?.diagnosisText || r1DiagnosisText || null,
+          excludedCrossBranchMemoryCount: revWithPrivateMemory.memoryReceipt?.excludedCrossBranchMemoryCount
+            ?? revWithPrivateMemory.memoryReceipt?.excludedOtherBranchPrivateCount
+            ?? 0,
+          recovered: !isDisqualifiedOrRejected && (String(status).toUpperCase() === "SOLVED" || String(acceptanceStatus).toUpperCase() === "ACCEPTED"),
+        }
+      : null;
+
     return {
       id: canId,
       branchId: canId,
-      rawBranchId: raw.id || raw.branchId || null,
+      rawBranchId,
+      treeId: raw.treeId || selectedTreeId || null,
+      previousTrees,
       name,
       displayName: name,
       status,
+      error: revError,
       isPlaceholder: Boolean(raw.isPlaceholder),
       isChampion,
       championReason,
       assignmentTitle: raw.assignmentTitle || null,
       strategy: raw.strategy || null,
-      acceptanceStatus: latestRev?.acceptanceStatus || raw.acceptanceStatus || "unknown",
+      instruction: raw.instruction || null,
+      focus: Array.isArray(raw.focus) ? raw.focus : [],
+      memoryPromotion,
+      privateMemory,
+      acceptanceStatus,
       workerSummary: latestRev?.workerSummary || raw.workerSummary || null,
       verifierSummary: latestRev?.verifierSummary || raw.verifierSummary || null,
       latestRevision: latestRev?.revisionId || latestRev?.id || null,
@@ -420,6 +773,13 @@ export function buildBranchComparisonModel(snapshot) {
   return {
     branches,
     branchMap,
+    treeIds,
+    treeCount: treeIds.length,
+    selectedTreeId,
+    selectedTreeMemorySection: selectedTreeSummary?.memorySection ?? null,
+    selectedTreeMemoryReceipt: selectedTreeSummary?.memoryReceipt ?? null,
+    selectedTreeInheritedMemory: selectedTreeSummary?.inheritedMemory ?? null,
+    treeSummaries,
     champion: champInfo,
     championBranchId: champInfo.branch,
     selectionRationale: champInfo.reason,
@@ -646,6 +1006,162 @@ export function renderDiffHtml(diff) {
 }
 
 /**
+ * Pure helper rendering the Tree T2 / T3 Starting Memory & Findings panel as semantic HTML.
+ * @param {object} treeOrModel 
+ * @returns {string}
+ */
+export function renderTreeInheritedMemoryHtml(treeOrModel) {
+  if (!treeOrModel || typeof treeOrModel !== "object") return "";
+  const activeTreeId = treeOrModel.selectedTreeId || treeOrModel.treeId || treeOrModel.id || null;
+  const inherited = treeOrModel.selectedTreeInheritedMemory || treeOrModel.inheritedMemory || null;
+  const memorySection = treeOrModel.selectedTreeMemorySection ?? treeOrModel.memorySection ?? "";
+  const memoryReceipt = treeOrModel.selectedTreeMemoryReceipt ?? treeOrModel.memoryReceipt ?? null;
+
+  const priorOutcomeCount = inherited?.priorOutcomeCount ?? memoryReceipt?.priorOutcomeCount ?? 0;
+  const diagCount = inherited?.diagnosticMemoryCount
+    ?? memoryReceipt?.diagnosticMemoryCount
+    ?? (Array.isArray(memoryReceipt?.suppliedDiagnosticMemoryIds) ? memoryReceipt.suppliedDiagnosticMemoryIds.length : 0);
+  const verifiedCount = inherited?.verifiedMemoryCount ?? memoryReceipt?.verifiedMemoryCount ?? 0;
+  const isolatedCount = inherited?.excludedPrivateMemoryCount ?? memoryReceipt?.excludedPrivateMemoryCount ?? 0;
+  const omittedCount = inherited?.omittedCount ?? memoryReceipt?.omittedCount ?? 0;
+  const priorTreePlans = Array.isArray(inherited?.priorTreePlans) ? inherited.priorTreePlans : [];
+  const priorTreePlanCount = inherited?.priorTreePlanCount ?? memoryReceipt?.priorTreePlanCount ?? priorTreePlans.length;
+  const priorOutcomes = Array.isArray(inherited?.priorOutcomes) ? inherited.priorOutcomes : [];
+  const suppliedDiagnostics = Array.isArray(inherited?.suppliedDiagnostics) ? inherited.suppliedDiagnostics : [];
+  const suppliedVerified = Array.isArray(inherited?.suppliedVerified) ? inherited.suppliedVerified : [];
+
+  const isReplannedTree = Boolean(activeTreeId && String(activeTreeId).toUpperCase() !== "T1");
+  if (!isReplannedTree && !memorySection && priorOutcomeCount === 0 && diagCount === 0 && verifiedCount === 0 && priorOutcomes.length === 0) {
+    return "";
+  }
+
+  const fromTrees = Array.isArray(inherited?.fromTrees) && inherited.fromTrees.length > 0
+    ? inherited.fromTrees.join(" → ")
+    : (String(activeTreeId).toUpperCase() === "T3" ? "T1 → T2" : "T1");
+
+  const pills = [
+    `<span class="tree-memory-metric is-origin">Inherited from ${escapeHtml(fromTrees)}</span>`,
+    priorTreePlanCount > 0 ? `<span class="tree-memory-metric">${priorTreePlanCount} prior tree plan${priorTreePlanCount === 1 ? "" : "s"}</span>` : "",
+    `<span class="tree-memory-metric">${priorOutcomeCount} prior branch outcome${priorOutcomeCount === 1 ? "" : "s"}</span>`,
+    `<span class="tree-memory-metric is-diag">${diagCount} diagnostic counterexample${diagCount === 1 ? "" : "s"} supplied${omittedCount > 0 ? ` (${omittedCount} capped)` : ""}</span>`,
+    `<span class="tree-memory-metric ${verifiedCount > 0 ? "is-verified" : ""}">${verifiedCount} verified candidate${verifiedCount === 1 ? "" : "s"}</span>`,
+    `<span class="tree-memory-metric is-isolated">${isolatedCount} prior private memor${isolatedCount === 1 ? "y" : "ies"} isolated</span>`,
+  ].filter(Boolean).join("");
+
+  let priorTreePlansHtml = "";
+  if (priorTreePlans.length > 0) {
+    const planCards = priorTreePlans.map(ptp => {
+      const pId = ptp.treeId || "Prior";
+      const stUpper = String(ptp.status || ptp.treeStatus || "unknown").toUpperCase();
+      const failures = Array.isArray(ptp.distinctCheckFailures) ? ptp.distinctCheckFailures.filter(Boolean) : [];
+      const failuresHtml = failures.length > 0
+        ? `<div class="prior-outcome-blocker"><strong>Distinct Check Failures:</strong> ${escapeHtml(failures.join(" | "))}</div>`
+        : "";
+      return `
+        <div class="prior-outcome-card prior-tree-plan-card">
+          <div class="prior-outcome-header">
+            <span class="prior-outcome-title">Tree ${escapeHtml(pId)} Shared Plan</span>
+            <span class="prior-outcome-badges">
+              <span class="prior-outcome-badge">${escapeHtml(stUpper)}</span>
+            </span>
+          </div>
+          ${ptp.summary ? `<div class="prior-outcome-finding"><strong>Summary:</strong> ${escapeHtml(ptp.summary)}</div>` : ""}
+          ${ptp.strategy ? `<div class="prior-outcome-finding"><strong>Strategy:</strong> ${escapeHtml(ptp.strategy)}</div>` : ""}
+          ${ptp.instruction ? `<div class="prior-outcome-finding"><strong>Instruction:</strong> ${escapeHtml(ptp.instruction)}</div>` : ""}
+          ${failuresHtml}
+        </div>`.trim();
+    }).join("");
+    priorTreePlansHtml = `
+      <div class="tree-memory-subsection">
+        <div class="tree-memory-sublabel">Prior Tree Plans Passed to ${escapeHtml(activeTreeId || "T2")} Planner (${priorTreePlans.length})</div>
+        <div class="prior-outcomes-grid">${planCards}</div>
+      </div>`;
+  }
+
+  let outcomesHtml = "";
+  if (priorOutcomes.length > 0) {
+    const cards = priorOutcomes.map(po => {
+      const label = `${po.treeId || "Prior"} / Branch ${po.branchId || "?"}${po.terminalRevisionId ? ` (${po.terminalRevisionId})` : ""}`;
+      const stUpper = String(po.status || "unknown").toUpperCase();
+      const chkUpper = String(po.checkStatus || "").toUpperCase();
+      const finding = po.checkFinding || po.blocker || "No check output recorded";
+      const blockerHtml = po.blocker && po.blocker !== po.checkFinding
+        ? `<div class="prior-outcome-blocker"><strong>Verifier Blocker:</strong> ${escapeHtml(po.blocker)}</div>`
+        : "";
+      return `
+        <div class="prior-outcome-card">
+          <div class="prior-outcome-header">
+            <span class="prior-outcome-title">${escapeHtml(label)}</span>
+            <span class="prior-outcome-badges">
+              ${chkUpper ? `<span class="prior-outcome-badge is-${chkUpper === "PASS" ? "pass" : "fail"}">Checks ${escapeHtml(chkUpper)}</span>` : ""}
+              <span class="prior-outcome-badge">${escapeHtml(stUpper)}</span>
+            </span>
+          </div>
+          <div class="prior-outcome-finding"><strong>Finding:</strong> ${escapeHtml(finding)}</div>
+          ${blockerHtml}
+        </div>`.trim();
+    }).join("");
+    outcomesHtml = `
+      <div class="tree-memory-subsection">
+        <div class="tree-memory-sublabel">Prior Tree Branch Outcomes &amp; Findings Passed to ${escapeHtml(activeTreeId || "T2")} Planner (${priorOutcomes.length})</div>
+        <div class="prior-outcomes-grid">${cards}</div>
+      </div>`;
+  }
+
+  let diagnosticsHtml = "";
+  if (suppliedDiagnostics.length > 0) {
+    const rows = suppliedDiagnostics.map((d, idx) => {
+      const scopeTag = d.treeId && d.revisionId
+        ? `${d.treeId}/${d.revisionId}`
+        : (d.id && d.id.length <= 24 ? d.id : `#${idx + 1}`);
+      const chkBadge = d.checkStatus ? `CHECKS ${d.checkStatus}${d.exitCode !== null && d.exitCode !== undefined ? ` (exit ${d.exitCode})` : ""}` : "DIAGNOSTIC";
+      return `
+        <div class="supplied-diag-row">
+          <span class="supplied-diag-tag">${escapeHtml(scopeTag)}</span>
+          <span class="supplied-diag-status">${escapeHtml(chkBadge)}</span>
+          <span class="supplied-diag-summary">${escapeHtml(d.summary || "")}</span>
+        </div>`.trim();
+    }).join("");
+    diagnosticsHtml = `
+      <div class="tree-memory-subsection">
+        <div class="tree-memory-sublabel">Injected Diagnostic Observations &amp; Counterexamples (${suppliedDiagnostics.length})</div>
+        <div class="supplied-diag-list">${rows}</div>
+      </div>`;
+  }
+
+  let verifiedHtml = "";
+  if (suppliedVerified.length > 0) {
+    const vRows = suppliedVerified.map(v => {
+      const scopeTag = v.treeId && v.revisionId ? `${v.treeId}/${v.revisionId}` : (v.id || "Verified");
+      return `<div class="supplied-diag-row is-verified"><span class="supplied-diag-tag">${escapeHtml(scopeTag)}</span><span class="supplied-diag-summary">${escapeHtml(v.content || "")}</span></div>`;
+    }).join("");
+    verifiedHtml = `
+      <div class="tree-memory-subsection">
+        <div class="tree-memory-sublabel">Injected Verified Memory from Prior Trees (${suppliedVerified.length})</div>
+        <div class="supplied-diag-list">${vRows}</div>
+      </div>`;
+  }
+
+  const rawPromptHtml = memorySection
+    ? `<details class="tree-memory-raw-details"${priorOutcomes.length === 0 && suppliedDiagnostics.length === 0 ? " open" : ""}>
+        <summary class="tree-memory-raw-summary">Raw Planner Cross-Tree MEMORY Prompt Section (${escapeHtml(String(diagCount))} counterexample${diagCount === 1 ? "" : "s"} supplied · ${escapeHtml(String(isolatedCount))} prior branch private memor${isolatedCount === 1 ? "y" : "ies"} isolated)</summary>
+        <pre class="task-plan-text task-memory-text">${escapeHtml(memorySection)}</pre>
+      </details>`
+    : "";
+
+  return `
+    <div class="task-plan-box task-memory-box" data-tree-memory="${escapeHtml(activeTreeId || "T2")}">
+      <div class="task-plan-label">Planner Cross-Tree Memory &amp; Findings Received at ${escapeHtml(activeTreeId || "T2")} Start (from ${escapeHtml(fromTrees)} · ${diagCount} counterexample${diagCount === 1 ? "" : "s"} supplied · ${isolatedCount} prior branch private memor${isolatedCount === 1 ? "y" : "ies"} isolated)</div>
+      <div class="tree-memory-metrics-bar">${pills}</div>
+      ${priorTreePlansHtml}
+      ${outcomesHtml}
+      ${verifiedHtml}
+      ${diagnosticsHtml}
+      ${rawPromptHtml}
+    </div>`.trim();
+}
+
+/**
  * Pure helper rendering 4 side-by-side branch comparison cards as semantic HTML string.
  * @param {Array<object>|object} branchesOrModel 
  * @param {string|null} championBranchId 
@@ -654,6 +1170,8 @@ export function renderDiffHtml(diff) {
 export function renderBranchCards(branchesOrModel, championBranchId = null) {
   let branches = [];
   let champId = championBranchId;
+  let modelInherited = null;
+  let modelReceipt = null;
 
   if (Array.isArray(branchesOrModel)) {
     branches = branchesOrModel;
@@ -664,6 +1182,8 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
     if (!champId) {
       champId = branchesOrModel.champion?.branch || branchesOrModel.championBranchId || null;
     }
+    modelInherited = branchesOrModel.selectedTreeInheritedMemory || null;
+    modelReceipt = branchesOrModel.selectedTreeMemoryReceipt || null;
   }
 
   if (!branches || branches.length === 0) {
@@ -676,10 +1196,22 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
     const champRibbon = isChamp ? `<div class="champion-ribbon">⭐ Champion</div>` : "";
 
     const verdictSummary = b.verdictSummary || formatVerdictSummary(b.verdict || b.status);
-    const badgeStatus = verdictSummary.status || "unknown";
+    const branchUpper = String(b.status || "").toUpperCase();
+    const badgeStatus = /^(FAILED|REJECTED|STAGNATED|COMPLETED_UNVERIFIED|UNVERIFIED|INTERRUPTED|ERROR)$/i.test(branchUpper)
+      ? "fail"
+      : (/^(BLOCKED)$/i.test(branchUpper)
+          ? "blocked"
+          : (/^(SOLVED|VERIFIED|ACCEPTED|PASS|PASSED)$/i.test(branchUpper)
+              ? "pass"
+              : (verdictSummary.status || "unknown")));
     const statusBadge = `<span class="status-badge status-${badgeStatus}">${escapeHtml(b.status || verdictSummary.label)}</span>`;
-    const isAccepted = String(b.acceptanceStatus || "").toUpperCase() === "ACCEPTED" || String(b.status || "").toUpperCase() === "SOLVED";
+    const isAccepted = !/^(FAILED|REJECTED|STAGNATED|COMPLETED_UNVERIFIED|UNVERIFIED|INTERRUPTED|BLOCKED|ERROR)$/i.test(branchUpper)
+      && (String(b.acceptanceStatus || "").toUpperCase() === "ACCEPTED" || branchUpper === "SOLVED");
     const verifiedBadge = isAccepted ? `<span class="status-badge status-pass">✓ Verified</span>` : "";
+    const isMultiTree = Boolean(b.treeId && String(b.treeId).toUpperCase() !== "T1") || (Array.isArray(b.previousTrees) && b.previousTrees.length > 0);
+    const treeBadge = b.treeId
+      ? `<span class="status-badge branch-tree-badge ${isMultiTree ? "is-replanned-tree" : ""}">Tree ${escapeHtml(b.treeId)}</span>`
+      : "";
 
     const nameText = escapeHtml(b.displayName || b.name || `Branch ${b.branchId || b.id}`);
     const idText = escapeHtml(b.rawBranchId || b.branchId || b.id);
@@ -690,11 +1222,35 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
     let revisionChipsHtml = "";
     if (Array.isArray(b.revisions) && b.revisions.length > 0) {
       const chips = b.revisions.map((rev, idx) => {
-        const revId = rev.revision ?? rev.revisionId ?? rev.id ?? `r${idx + 1}`;
-        return `<span class="rev-chip">${escapeHtml(revId)}</span>`;
+        const revId = String(rev.revision ?? rev.revisionId ?? rev.id ?? `r${idx + 1}`);
+        const label = b.treeId && !revId.startsWith(`${b.treeId}/`) ? `${b.treeId}/${revId}` : revId;
+        const revSt = String(rev.status || "").toUpperCase();
+        const wSt = String(rev.workerStatus || "").toUpperCase();
+        const vSt = String(rev.verifierStatus || "").toUpperCase();
+        const isRevFail = revSt === "FAILED" || revSt === "REJECTED" || wSt === "FAILED" || vSt === "FAILED" || Boolean(rev.error);
+        const isRevPass = !isRevFail && (revSt === "ACCEPTED" || revSt === "SOLVED" || revSt === "PASS");
+        const chipCls = isRevFail ? "rev-chip is-fail" : (isRevPass ? "rev-chip is-pass" : "rev-chip");
+        const titleText = rev.error ? `${label}: ${rev.error}` : (revSt ? `${label} (${revSt})` : label);
+        return `<span class="${chipCls}" title="${escapeHtml(titleText)}">${escapeHtml(label)}</span>`;
       }).join('<span class="rev-arrow">→</span>');
       revisionChipsHtml = `<div class="rev-stepper">${chips}</div>`;
     }
+
+    const previousTreesHtml = Array.isArray(b.previousTrees) && b.previousTrees.length > 0
+      ? `<div class="branch-prev-tree-note">
+          <div class="branch-prev-tree-lineage">${b.previousTrees.map(pt => {
+            const revs = Array.isArray(pt.revisions) && pt.revisions.length > 0 ? pt.revisions.join(" → ") : "no revisions";
+            return `<span class="prev-tree-tag">Prior ${escapeHtml(pt.treeId)}: ${escapeHtml(revs)} (${escapeHtml(pt.status)})</span>`;
+          }).join(" · ")} <span class="prev-tree-arrow">→ Replanned in ${escapeHtml(b.treeId || "T2")}</span></div>
+          ${b.previousTrees.some(pt => pt.checkFinding || pt.blocker)
+            ? `<div class="branch-prev-tree-findings">${b.previousTrees.filter(pt => pt.checkFinding || pt.blocker).map(pt => {
+                const findingText = pt.checkFinding || pt.blocker;
+                const blockerExtra = pt.blocker && pt.checkFinding && pt.blocker !== pt.checkFinding ? ` · Blocker: ${pt.blocker}` : "";
+                return `<div class="branch-prev-finding-item"><strong>${escapeHtml(pt.treeId)} Finding:</strong> ${escapeHtml(findingText)}${escapeHtml(blockerExtra)}</div>`;
+              }).join("")}</div>`
+            : ""}
+        </div>`
+      : "";
 
     const checkItems = Array.isArray(b.checks?.items) ? b.checks.items : [];
     const checkItemsHtml = checkItems.length > 0
@@ -707,8 +1263,61 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
         }).join("")}</div>`
       : "";
 
-    const strategyHtml = b.strategy
-      ? `<div class="branch-strategy"><strong>Strategy:</strong> ${escapeHtml(b.strategy)}</div>`
+    const focusList = Array.isArray(b.focus) ? b.focus.filter(Boolean) : [];
+    const focusHtml = focusList.length > 0
+      ? `<div class="branch-focus-strip"><strong>Focus:</strong> ${focusList.map(f => `<span class="branch-focus-chip">${escapeHtml(f)}</span>`).join(" ")}</div>`
+      : "";
+    const strategyHtml = (b.strategy || focusHtml)
+      ? `<div class="branch-strategy">${b.strategy ? `<div><strong>Strategy:</strong> ${escapeHtml(b.strategy)}</div>` : ""}${focusHtml}</div>`
+      : "";
+
+    const memoryParts = [];
+    if (isMultiTree && (b.previousTrees?.length > 0 || modelInherited || modelReceipt)) {
+      const fromTreesLabel = Array.isArray(modelInherited?.fromTrees) && modelInherited.fromTrees.length > 0
+        ? modelInherited.fromTrees.join(" → ")
+        : (Array.isArray(b.previousTrees) && b.previousTrees.length > 0
+            ? b.previousTrees.map(pt => pt.treeId).join(" → ")
+            : "T1");
+      const diagCount = modelInherited?.diagnosticMemoryCount
+        ?? modelReceipt?.diagnosticMemoryCount
+        ?? (Array.isArray(modelReceipt?.suppliedDiagnosticMemoryIds) ? modelReceipt.suppliedDiagnosticMemoryIds.length : 0);
+      const outcomeCount = modelInherited?.priorOutcomeCount
+        ?? modelReceipt?.priorOutcomeCount
+        ?? (Array.isArray(b.previousTrees) ? b.previousTrees.length * 4 : 0);
+      const isoTreeCount = modelInherited?.excludedPrivateMemoryCount
+        ?? modelReceipt?.excludedPrivateMemoryCount
+        ?? 0;
+      const lastPriorWithFinding = Array.isArray(b.previousTrees)
+        ? [...b.previousTrees].reverse().find(pt => pt.checkFinding || pt.blocker)
+        : null;
+      const priorSnippet = lastPriorWithFinding ? (lastPriorWithFinding.checkFinding || lastPriorWithFinding.blocker) : null;
+      memoryParts.push(
+        `<div class="branch-memory-pill is-cross-tree"><strong>Tree Start Memory (${escapeHtml(fromTreesLabel)} → ${escapeHtml(b.treeId || "T2")}):</strong> ${diagCount} diagnostic counterexample${diagCount === 1 ? "" : "s"} · ${outcomeCount} prior branch outcome${outcomeCount === 1 ? "" : "s"} · ${isoTreeCount} prior private isolated${priorSnippet ? ` · <strong>Prior ${escapeHtml(lastPriorWithFinding.treeId)} Finding:</strong> ${escapeHtml(priorSnippet)}` : ""}</div>`
+      );
+    }
+    if (b.privateMemory) {
+      const epCount = b.privateMemory.branchMemoryCount
+        ?? (Array.isArray(b.privateMemory.suppliedPrivateMemoryIds) ? b.privateMemory.suppliedPrivateMemoryIds.length : 0);
+      const isoCount = b.privateMemory.excludedCrossBranchMemoryCount
+        ?? b.privateMemory.excludedOtherBranchPrivateCount
+        ?? 0;
+      const diagText = b.privateMemory.diagnosisSummary || b.privateMemory.suppliedRevisionDiagnosis;
+      const cls = b.privateMemory.recovered ? "branch-memory-pill is-recovered" : "branch-memory-pill is-episode";
+      memoryParts.push(
+        `<div class="${cls}"><strong>Private Memory (R1 → R2):</strong> ${epCount} episode${epCount === 1 ? "" : "s"} · ${isoCount} cross-branch isolated${diagText ? ` · <strong>R1 Diagnosis:</strong> ${escapeHtml(diagText)}` : ""}</div>`
+      );
+    }
+    if (b.memoryPromotion && (b.memoryPromotion.status || b.memoryPromotion.decision)) {
+      const statusLabel = b.memoryPromotion.status || b.memoryPromotion.decision;
+      const isPromoted = String(statusLabel).toUpperCase() === "PROMOTED" || b.memoryPromotion.promoted === true;
+      const promoCls = isPromoted ? "branch-memory-pill is-promoted" : "branch-memory-pill is-skipped";
+      const reasonSuffix = b.memoryPromotion.reason ? ` (${b.memoryPromotion.reason})` : "";
+      memoryParts.push(
+        `<div class="${promoCls}"><strong>Memory Gate:</strong> ${escapeHtml(statusLabel)}${escapeHtml(reasonSuffix)}</div>`
+      );
+    }
+    const memoryHtml = memoryParts.length > 0
+      ? `<div class="branch-memory-strip">${memoryParts.join("")}</div>`
       : "";
 
     const workerNote = typeof b.workerSummary === "string" && b.workerSummary.trim()
@@ -757,19 +1366,21 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
       : "";
 
     return `
-<article class="${cardClass}" data-branch-id="${escapeHtml(b.branchId || b.id)}" ${isChamp ? 'data-champion="true"' : ""}>
+<article class="${cardClass}" data-branch-id="${escapeHtml(b.branchId || b.id)}" ${b.treeId ? `data-tree-id="${escapeHtml(b.treeId)}"` : ""} ${isChamp ? 'data-champion="true"' : ""}>
   ${champRibbon}
   <header class="branch-card-header">
     <div class="branch-card-title-group">
       <h3 class="branch-card-title">${nameText}</h3>
-      <span class="branch-card-id">Branch ${idText}</span>
+      <span class="branch-card-id">Branch ${idText}${b.treeId ? ` · ${escapeHtml(b.treeId)}` : ""}</span>
     </div>
     <div class="branch-card-badges">
+      ${treeBadge}
       ${verifiedBadge}
       ${statusBadge}
     </div>
   </header>
   <div class="branch-card-body">
+    ${previousTreesHtml}
     <div class="branch-metrics-strip">
       <div class="branch-metric-cell">
         <span class="branch-metric-key">Checks</span>
@@ -786,6 +1397,7 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
     </div>
     ${checkItemsHtml}
     ${revisionChipsHtml}
+    ${memoryHtml}
     ${diffStat && diffStat !== "No diff" ? `<div class="branch-diff-stat"><span>Artifacts:</span> <span>${diffStat}</span></div>` : ""}
     ${strategyHtml}
     ${summariesHtml}
@@ -827,3 +1439,4 @@ export function renderBranchCardsToElement(target, data, championBranchId = null
   container.innerHTML = html;
   return true;
 }
+
