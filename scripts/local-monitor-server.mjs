@@ -1610,6 +1610,9 @@ async function hasSavedEvents(directory) {
   catch { return false; }
 }
 
+const sessionSummaryCache = new Map();
+const SKIP_RUN_SUBDIRS = new Set(["trees", "checks", "champion", "verified", "workspace", "node_modules", ".git"]);
+
 async function discoverSessions(config = {}) {
   const sessionsRoot = resolveSessionsRoot(config);
   const runDirectory = config.runDirectory && !config.dynamicActiveSession ? path.resolve(config.runDirectory) : null;
@@ -1634,9 +1637,11 @@ async function discoverSessions(config = {}) {
       return;
     }
     entries.sort((a, b) => a.name.localeCompare(b.name));
-    if (entries.some(entry => entry.name === "run.json" && entry.isFile())) candidates.add(directory);
+    const hasRunJson = entries.some(entry => entry.name === "run.json" && entry.isFile());
+    if (hasRunJson) candidates.add(directory);
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith("archived-interrupted-")) continue;
+      if (hasRunJson && SKIP_RUN_SUBDIRS.has(entry.name)) continue;
       if (candidates.size >= MAX_SESSION_RECORDS) {
         scanTruncated = true;
         return;
@@ -1661,31 +1666,54 @@ async function discoverSessions(config = {}) {
   const byKey = new Map();
   let unreadableRecords = 0;
   for (const directory of directories) {
-    const runState = await readOptionalJson(path.join(directory, "run.json"));
-    const run = runState.value;
-    if (runState.state !== "available" || !run || typeof run !== "object" || Array.isArray(run)) {
-      unreadableRecords++;
-      continue;
+    const runJsonPath = path.join(directory, "run.json");
+    const stat = await lstat(runJsonPath).catch(() => null);
+    const cacheSig = stat && stat.isFile() ? `${stat.ino}:${stat.size}:${stat.mtimeMs}` : null;
+    const cached = cacheSig ? sessionSummaryCache.get(directory) : null;
+    let parsedSummary = cached && cached.sig === cacheSig ? cached.data : null;
+    if (!parsedSummary) {
+      const runState = await readOptionalJson(runJsonPath);
+      const run = runState.value;
+      if (runState.state !== "available" || !run || typeof run !== "object" || Array.isArray(run)) {
+        unreadableRecords++;
+        continue;
+      }
+      const rawRunId = typeof run.runId === "string" && run.runId.trim() ? run.runId.trim()
+        : typeof run.id === "string" && run.id.trim() ? run.id.trim() : null;
+      const rawTaskTitle = typeof run.task === "string"
+        ? (run.task.split(/\r?\n/).find(line => line.trim()) ?? "").replace(/^#+\s*/, "").replace(/`/g, "").trim()
+        : "";
+      const taskTitle = rawTaskTitle ? sanitizeForDisplay(rawTaskTitle.slice(0, 80)) : null;
+      const verifiedCandidateCount = countVerifiedCandidates(run);
+      const treeIds = Array.isArray(run.trees)
+        ? run.trees.map(t => sanitizeForDisplay(t?.id ?? t?.treeId ?? null)).filter(Boolean)
+        : [];
+      const treeCount = treeIds.length;
+      const latestTreeId = treeIds.at(-1) ?? null;
+      const championId = run.champion?.branchId
+        ? sanitizeForDisplay(`${run.champion.treeId ? `${run.champion.treeId}/` : ""}${run.champion.revisionId ?? run.champion.branchId}`)
+        : null;
+      parsedSummary = {
+        rawRunId,
+        taskTitle,
+        rawStatus: String(run.status ?? "unknown"),
+        hasFinishedAt: Boolean(run.finishedAt || run.completedAt),
+        startedAt: timestampOf({ startedAt: run.startedAt }),
+        finishedAt: timestampOf({ startedAt: run.finishedAt }),
+        provider: sanitizeForDisplay(run.provider ?? null),
+        model: sanitizeForDisplay(run.model ?? null),
+        verifiedCandidateCount,
+        treeCount,
+        treeIds,
+        latestTreeId,
+        championId,
+      };
+      if (cacheSig) sessionSummaryCache.set(directory, { sig: cacheSig, data: parsedSummary });
     }
-    const rawRunId = typeof run.runId === "string" && run.runId.trim() ? run.runId.trim()
-      : typeof run.id === "string" && run.id.trim() ? run.id.trim() : null;
-    const rawTaskTitle = typeof run.task === "string"
-      ? (run.task.split(/\r?\n/).find(line => line.trim()) ?? "").replace(/^#+\s*/, "").replace(/`/g, "").trim()
-      : "";
-    const taskTitle = rawTaskTitle ? sanitizeForDisplay(rawTaskTitle.slice(0, 80)) : null;
-    const sessionKey = sessionKeyFor(rawRunId, directory, sessionsRoot);
+    const sessionKey = sessionKeyFor(parsedSummary.rawRunId, directory, sessionsRoot);
     const active = activePaths.has(directory);
-    const verifiedCandidateCount = countVerifiedCandidates(run);
-    const treeIds = Array.isArray(run.trees)
-      ? run.trees.map(t => sanitizeForDisplay(t?.id ?? t?.treeId ?? null)).filter(Boolean)
-      : [];
-    const treeCount = treeIds.length;
-    const latestTreeId = treeIds.at(-1) ?? null;
-    const championId = run.champion?.branchId
-      ? sanitizeForDisplay(`${run.champion.treeId ? `${run.champion.treeId}/` : ""}${run.champion.revisionId ?? run.champion.branchId}`)
-      : null;
-    let rawStatus = String(run.status ?? "unknown");
-    if (rawStatus.toUpperCase() === "RUNNING" && !run.finishedAt && !run.completedAt && !active) {
+    let rawStatus = parsedSummary.rawStatus;
+    if (rawStatus.toUpperCase() === "RUNNING" && !parsedSummary.hasFinishedAt && !active) {
       const activityMs = await latestDirectoryActivityMs(directory);
       if (activityMs !== null && Date.now() - activityMs > STALE_RUNNING_SESSION_MS) {
         rawStatus = "INTERRUPTED";
@@ -1693,18 +1721,18 @@ async function discoverSessions(config = {}) {
     }
     const summary = {
       sessionKey,
-      runId: sanitizeForDisplay(rawRunId),
-      taskTitle,
+      runId: sanitizeForDisplay(parsedSummary.rawRunId),
+      taskTitle: parsedSummary.taskTitle,
       status: sanitizeForDisplay(rawStatus),
-      startedAt: timestampOf({ startedAt: run.startedAt }),
-      finishedAt: timestampOf({ startedAt: run.finishedAt }),
-      provider: sanitizeForDisplay(run.provider ?? null),
-      model: sanitizeForDisplay(run.model ?? null),
-      verifiedCandidateCount,
-      treeCount,
-      treeIds,
-      latestTreeId,
-      championId,
+      startedAt: parsedSummary.startedAt,
+      finishedAt: parsedSummary.finishedAt,
+      provider: parsedSummary.provider,
+      model: parsedSummary.model,
+      verifiedCandidateCount: parsedSummary.verifiedCandidateCount,
+      treeCount: parsedSummary.treeCount,
+      treeIds: parsedSummary.treeIds,
+      latestTreeId: parsedSummary.latestTreeId,
+      championId: parsedSummary.championId,
       eventsAvailable: await hasSavedEvents(directory),
     };
     const candidate = { ...summary, directory, active, orderPath: path.relative(sessionsRoot, directory) };
