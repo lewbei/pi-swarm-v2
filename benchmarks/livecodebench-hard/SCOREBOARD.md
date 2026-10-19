@@ -1,16 +1,16 @@
 # Official LiveCodeBench v6 (Hard) Benchmark Scoreboard (`pi-swarm-v2`)
 
-- **Updated At**: `2026-10-19T10:04:54.246Z`
+- **Updated At**: `2026-10-19T14:06:36.247Z`
 - **Model**: `google/diffusiongemma-26b-a4b-it` (4 parallel shared-plan branches `A`–`D`)
-- **Active Task**: `LCB_74`
-- **Completed Tasks**: `74 / 80` (`61` worker-attempted, `13` pre-worker infra/interrupted)
-- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `30 / 74` (`30 / 61` on worker-attempted tasks)
-- **Trees Executed**: `138` (`8` multi-tree `T1 -> T2 / T3` rescues)
-- **Verified Branch Executions (Terminal Tree)**: `71 / 296` (`71 / 532` across all trees)
-- **Revision & Private Memory Recovery**: `55` solved on `R1`, `16 / 307` failed-`R1` branches recovered on `R2` via private episode memory (`6` tasks rescued solely by `R2`)
-- **Memory Governance**: `69` branch memories promoted to `verifiedMemory`, `395` unverified branches blocked (`SKIPPED`), `760` cross-tree diagnostic entries
-- **Total Official Test Cases Verified**: `1,196`
-- **Total Runtime**: `66,094.8s`
+- **Active Task**: `LCB_79`
+- **Completed Tasks**: `79 / 80` (`65` worker-attempted, `14` pre-worker infra/interrupted)
+- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `36 / 79` (`36 / 65` on worker-attempted tasks)
+- **Trees Executed**: `145` (`9` multi-tree `T1 -> T2 / T3` rescues)
+- **Verified Branch Executions (Terminal Tree)**: `85 / 310` (`85 / 550` across all trees)
+- **Revision & Private Memory Recovery**: `65` solved on `R1`, `20 / 320` failed-`R1` branches recovered on `R2` via private episode memory (`6` tasks rescued solely by `R2`)
+- **Memory Governance**: `85` branch memories promoted to `verifiedMemory`, `409` unverified branches blocked (`SKIPPED`), `813` cross-tree diagnostic entries
+- **Total Official Test Cases Verified**: `1,451`
+- **Total Runtime**: `76,642.7s`
 
 | Task | Problem (`platform:id`) | Title | Cases (Pub + Priv) | Trees | Solved Branches | R1 / R2 Solved | Champion | Time (s) | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -38,7 +38,7 @@
 | `LCB/21` | `atcoder:abc399_f` | Range Power Sum | 3 + 40 (43) | `T1` | 2 / 4 | 2 R1 / 0 R2 | tied | 1293.4s | `VERIFIED_CANDIDATES` |
 | `LCB/22` | `atcoder:abc389_g` | Odd Even Graph | 3 + 40 (43) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 301s | `FAILED` |
 | `LCB/23` | `atcoder:abc397_f` | Variety Split Hard | 2 + 40 (42) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 301s | `FAILED` |
-| `LCB/24` | `atcoder:abc398_f` | ABCBA | 3 + 40 (43) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | - | `INTERRUPTED` |
+| `LCB/24` | `atcoder:abc398_f` | ABCBA | 3 + 40 (43) | `T1` | 4 / 4 | 4 R1 / 0 R2 | A1 | 127.9s | `VERIFIED_CANDIDATE` |
 | `LCB/25` | `atcoder:abc388_f` | Dangerous Sugoroku | 3 + 40 (43) | `T1->T3` | 1 / 4 | 1 R1 / 0 R2 | T3/D1 | 1807.1s | `VERIFIED_CANDIDATE` |
 | `LCB/26` | `atcoder:arc192_d` | Fraction Line | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 2854.2s | `NO_VERIFIED_CHAMPION` |
 | `LCB/27` | `atcoder:arc192_b` | Fennec VS. Snuke 2 | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1703.1s | `NO_VERIFIED_CHAMPION` |
@@ -46,7 +46,7 @@
 | `LCB/29` | `atcoder:arc190_a` | Inside or Outside | 4 + 40 (44) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 2341.5s | `NO_VERIFIED_CHAMPION` |
 | `LCB/30` | `atcoder:abc392_f` | Insert | 2 + 40 (42) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 884.4s | `NO_VERIFIED_CHAMPION` |
 | `LCB/31` | `atcoder:arc196_b` | Torus Loop | 1 + 1 (2) | `T1->T3` | 1 / 4 | 1 R1 / 0 R2 | T3/A1 | 1771.1s | `VERIFIED_CANDIDATE` |
-| `LCB/32` | `atcoder:abc393_e` | GCD of Subset | 3 + 40 (43) | `T1` | 2 / 4 | 2 R1 / 0 R2 | tied | - | `INTERRUPTED` |
+| `LCB/32` | `atcoder:abc393_e` | GCD of Subset | 3 + 40 (43) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 24.7s | `FAILED` |
 | `LCB/33` | `atcoder:abc387_f` | Count Arrays | 3 + 40 (43) | `T1->T2` | 2 / 4 | 1 R1 / 1 R2 | T2/B2 | 945.7s | `VERIFIED_CANDIDATE` |
 | `LCB/34` | `leetcode:3733` | length-of-longest-v-shaped-diagonal-segment | 4 + 40 (44) | `T1` | 1 / 4 | 0 R1 / 1 R2 | A2 | 543.2s | `VERIFIED_CANDIDATE` |
 | `LCB/35` | `atcoder:abc394_g` | Dense Buildings | 1 + 40 (41) | `T1->T2` | 1 / 4 | 0 R1 / 1 R2 | T2/A2 | 972.2s | `VERIFIED_CANDIDATE` |
@@ -67,7 +67,7 @@
 | `LCB/50` | `atcoder:abc390_e` | Vitamin Balance | 2 + 40 (42) | `T1` | 1 / 4 | 0 R1 / 1 R2 | A2 | 739.7s | `VERIFIED_CANDIDATE` |
 | `LCB/51` | `atcoder:arc195_c` | Hamiltonian Pieces | 1 + 4 (5) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 2245.8s | `NO_VERIFIED_CHAMPION` |
 | `LCB/52` | `atcoder:arc195_b` | Uniform Sum | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1860.4s | `NO_VERIFIED_CHAMPION` |
-| `LCB/53` | `atcoder:abc398_g` | Not Only Tree Game | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | - | `INTERRUPTED` |
+| `LCB/53` | `atcoder:abc398_g` | Not Only Tree Game | 3 + 40 (43) | `T1->T3` | 0 / 2 | 0 R1 / 0 R2 | - | 1371.2s | `NO_VERIFIED_CHAMPION` |
 | `LCB/54` | `leetcode:3781` | maximize-the-distance-between-points-on-a-square | 3 + 40 (43) | `T1` | 1 / 4 | 1 R1 / 0 R2 | A1 | 384s | `VERIFIED_CANDIDATE` |
 | `LCB/55` | `atcoder:abc389_f` | Rated Range | 3 + 40 (43) | `T1->T2` | 0 / 4 | 0 R1 / 0 R2 | - | 377.9s | `FAILED` |
 | `LCB/56` | `atcoder:abc391_f` | K | 3 + 40 (43) | `T1` | 2 / 4 | 2 R1 / 0 R2 | tied | 750.1s | `VERIFIED_CANDIDATES` |
@@ -77,10 +77,10 @@
 | `LCB/60` | `atcoder:arc195_d` | Swap and Erase | 1 + 1 (2) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 300.8s | `FAILED` |
 | `LCB/61` | `atcoder:arc196_d` | Roadway | 2 + 40 (42) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 600.6s | `FAILED` |
 | `LCB/62` | `atcoder:abc395_f` | Smooth Occlusion | 4 + 40 (44) | `T1` | 2 / 4 | 1 R1 / 1 R2 | D1 | 617.6s | `VERIFIED_CANDIDATE` |
-| `LCB/63` | `atcoder:abc397_e` | Path Decomposition of a Tree | 2 + 40 (42) | `T1->T2` | 0 / 4 | 0 R1 / 0 R2 | - | - | `INTERRUPTED` |
+| `LCB/63` | `atcoder:abc397_e` | Path Decomposition of a Tree | 2 + 40 (42) | `T1->T2` | 1 / 2 | 1 R1 / 0 R2 | T2/B1 | 2775s | `VERIFIED_CANDIDATE` |
 | `LCB/64` | `leetcode:3692` | shortest-matching-substring | 4 + 40 (44) | `T1->T2` | 4 / 4 | 0 R1 / 4 R2 | T2/tied | 1380.8s | `VERIFIED_CANDIDATES` |
 | `LCB/65` | `leetcode:3762` | maximize-the-minimum-game-score | 2 + 40 (42) | `T1->T2` | 0 / 4 | 0 R1 / 0 R2 | - | 1907.4s | `NO_VERIFIED_CHAMPION` |
-| `LCB/66` | `atcoder:arc191_d` | Moving Pieces on Graph | 3 + 40 (43) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | - | `INTERRUPTED` |
+| `LCB/66` | `atcoder:arc191_d` | Moving Pieces on Graph | 3 + 40 (43) | `T1->T3` | 0 / 2 | 0 R1 / 0 R2 | - | 2129.3s | `NO_VERIFIED_CHAMPION` |
 | `LCB/67` | `atcoder:abc400_g` | Patisserie ABC 3 | 2 + 4 (6) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1188.4s | `FAILED` |
 | `LCB/68` | `atcoder:abc393_f` | Prefix LIS Query | 2 + 40 (42) | `T1` | 3 / 4 | 3 R1 / 0 R2 | tied | 268.3s | `VERIFIED_CANDIDATES` |
 | `LCB/69` | `leetcode:3744` | minimum-operations-to-make-array-elements-zero | 2 + 40 (42) | `T1` | 4 / 4 | 4 R1 / 0 R2 | tied | 195.7s | `VERIFIED_CANDIDATES` |
@@ -88,3 +88,8 @@
 | `LCB/71` | `atcoder:arc194_c` | Cost to Flip | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1999.5s | `NO_VERIFIED_CHAMPION` |
 | `LCB/72` | `leetcode:3725` | maximum-and-minimum-sums-of-at-most-size-k-subarrays | 2 + 40 (42) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 3035.3s | `NO_VERIFIED_CHAMPION` |
 | `LCB/73` | `atcoder:abc392_g` | Fine Triplets | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 2794.3s | `NO_VERIFIED_CHAMPION` |
+| `LCB/74` | `leetcode:3717` | minimum-operations-to-make-elements-within-k-subarrays-equal | 2 + 40 (42) | `T1` | 3 / 4 | 1 R1 / 2 R2 | D1 | 1067.2s | `VERIFIED_CANDIDATE` |
+| `LCB/75` | `leetcode:3789` | maximize-subarrays-after-removing-one-conflicting-pair | 2 + 40 (42) | `T1` | 3 / 4 | 1 R1 / 2 R2 | tied | 981.4s | `VERIFIED_CANDIDATES` |
+| `LCB/76` | `atcoder:abc396_e` | Min of Restricted Sum | 3 + 40 (43) | `T1` | 4 / 4 | 4 R1 / 0 R2 | tied | 295.6s | `VERIFIED_CANDIDATES` |
+| `LCB/77` | `leetcode:3674` | count-non-decreasing-subarrays-after-k-operations | 2 + 40 (42) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 6.7s | `FAILED` |
+| `LCB/78` | `atcoder:abc396_f` | Rotated Inversions | 3 + 40 (43) | `T1` | 1 / 4 | 1 R1 / 0 R2 | B1 | 1768.9s | `VERIFIED_CANDIDATE` |
