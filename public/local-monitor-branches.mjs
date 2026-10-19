@@ -700,15 +700,12 @@ export function buildBranchComparisonModel(snapshot, options = {}) {
         }
       : null;
 
-    const defaultProfileByRaw = { A: "Terminus-Direct", B: "StateM-Contract", C: "RSRT-SelfReflect", D: "Harness2-Composed", "1": "Terminus-Direct", "2": "StateM-Contract", "3": "RSRT-SelfReflect", "4": "Harness2-Composed" };
-    const harnessProfile = latestRev?.harnessProfile || raw.harnessProfile || defaultProfileByRaw[String(rawBranchId)] || null;
     const sprReward = latestRev?.sprReward || raw.sprReward || null;
 
     return {
       id: canId,
       branchId: canId,
       rawBranchId,
-      harnessProfile,
       sprReward,
       treeId: raw.treeId || selectedTreeId || null,
       previousTrees,
@@ -1377,7 +1374,7 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
   <header class="branch-card-header">
     <div class="branch-card-title-group">
       <h3 class="branch-card-title">${nameText}</h3>
-      <span class="branch-card-id">Branch ${idText}${b.treeId ? ` · ${escapeHtml(b.treeId)}` : ""}${b.harnessProfile ? ` · ${escapeHtml(b.harnessProfile)}` : ""}${typeof b.sprReward?.spr === "number" ? ` · SPR ${b.sprReward.spr.toFixed(2)}` : ""}</span>
+      <span class="branch-card-id">Branch ${idText}${b.treeId ? ` · ${escapeHtml(b.treeId)}` : ""}${typeof b.sprReward?.spr === "number" ? ` · SPR ${b.sprReward.spr.toFixed(2)}` : ""}</span>
     </div>
     <div class="branch-card-badges">
       ${treeBadge}

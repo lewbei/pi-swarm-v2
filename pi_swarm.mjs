@@ -4849,29 +4849,6 @@ async function checkBranch(branch, check, log, label) {
   return evidence;
 }
 
-export const BRANCH_HARNESS_PROFILES = Object.freeze({
-  A: Object.freeze({
-    id: "Terminus-Direct",
-    source: "Tencent RSR Terminus-2",
-    directive: "HARNESS PROFILE [A · Terminus-Direct]: Implement the shared plan directly and cleanly, run `run_samples({})` to verify public cases, and finish as soon as all files and checks are clean.",
-  }),
-  B: Object.freeze({
-    id: "StateM-Contract",
-    source: "Tencent RSR StateM",
-    directive: "HARNESS PROFILE [B · StateM-Contract]: Enforce explicit state & boundary contracts: verify N=1/minimal input, 0/empty cases, modulo/overflow bounds, and 0-based vs 1-based indexing before finalizing `solution.py`.",
-  }),
-  C: Object.freeze({
-    id: "RSRT-SelfReflect",
-    source: "Tencent RSR Recursive-Self-Reflect",
-    directive: "HARNESS PROFILE [C · RSRT-SelfReflect]: After public samples pass in `run_samples({})`, probe a tricky edge case or small brute-force comparison using `run_samples({customStdin:\"...\"})` (for stdin tasks) and self-reflect on any corner case before finishing.",
-  }),
-  D: Object.freeze({
-    id: "Harness2-Composed",
-    source: "Google Harness² INV+DOM",
-    directive: "HARNESS PROFILE [D · Harness²-Composed]: Combine strict runtime guardrails (iterative loops or explicit `sys.setrecursionlimit`, per-testcase dynamic table sizing, fast `sys.stdin.read`) with exact adherence to the domain algorithm.",
-  }),
-});
-
 export function computeTerminalRsiReward(revision, checkConfig = null) {
   const checks = revision?.checks;
   const status = String(checks?.status ?? "UNKNOWN").toUpperCase();
@@ -5919,20 +5896,6 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       createWorkerMemoryRememberTool({ report, tree, branch, revision, log }),
       ...(hasSamples ? [createWorkerRunSamplesTool({ report, tree, branch, revision, branchPath, label, log })] : []),
     ];
-    const profile = useHarness2Rsi ? BRANCH_HARNESS_PROFILES[branch.id] : null;
-    if (profile) revision.harnessProfile = profile.id;
-    const siblingCounterexamples = [];
-    if (useHarness2Rsi && expansion > 1 && Array.isArray(tree.branches)) {
-      for (const otherBranch of tree.branches) {
-        if (otherBranch.id === branch.id) continue;
-        for (const otherRev of otherBranch.revisions || []) {
-          if (otherRev.finishedAt && otherRev.checks?.status === "FAIL") {
-            const witness = extractFailureWitness(otherRev.checks);
-            if (witness && !siblingCounterexamples.includes(witness)) siblingCounterexamples.push(witness);
-          }
-        }
-      }
-    }
     const workerPrompt = [
       "You are an independent coding worker for a fixed swarm branch.",
       "TREE ID: " + tree.id,
@@ -5946,7 +5909,6 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       ...(hasSamples ? [
         `You may call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check.samples.maxCallsPerRevision} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py before finishing.`,
       ] : []),
-      ...(profile ? [profile.directive] : []),
       "You may use memory_recall with a query to consult your own completed history or notes you just saved. These are unverified reference data; the current task and assignment take priority.",
       "You may use memory_forget with a memoryId to retire your own earlier summary. Controller diagnoses and verified facts are protected; creation history is retained.",
       "You may use memory_remember with content (at most 4000 UTF-8 bytes) and optional tags (at most 16 distinct nonblank strings, each at most 64 UTF-8 bytes) to save an unverified private reference note. You can recall it by content or tag, or forget it immediately. Notes never authorize a solution.",
@@ -5957,10 +5919,6 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       "TREE PLAN SUMMARY:", plan.summary,
       "YOUR PRIOR REVISION DIAGNOSIS (untrusted diagnostic, not a correctness claim):",
       revision.memoryReceipt.suppliedRevisionDiagnosis || "No prior revision diagnosis; this starts from the original baseline.",
-      ...(siblingCounterexamples.length ? [
-        "OBSERVED CHECK COUNTEREXAMPLES ON THIS SHARED PLAN (trusted check outputs from sibling R1 runs):",
-        siblingCounterexamples.slice(0, 4).map(w => "- " + w).join("\n"),
-      ] : []),
     ].join("\n");
     const workerInvocationContext = { treeId: tree.id, role: "worker", branchId: branch.id, revisionId: id, policySha256: tree.policySha256,
       guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 };

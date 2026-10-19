@@ -5,7 +5,6 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
-  BRANCH_HARNESS_PROFILES,
   classifyTaskDomain,
   computeTerminalRsiReward,
   parseBranchPlan,
@@ -159,12 +158,6 @@ test("parseBranchPlan recovers unescaped quotes inside inline LaTeX math spans (
 });
 
 test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0) from verified completion (>= 1.0) and Experience Library records verified rescues", async () => {
-  assert.deepEqual(Object.keys(BRANCH_HARNESS_PROFILES), ["A", "B", "C", "D"]);
-  assert.equal(BRANCH_HARNESS_PROFILES.A.id, "Terminus-Direct");
-  assert.equal(BRANCH_HARNESS_PROFILES.B.id, "StateM-Contract");
-  assert.equal(BRANCH_HARNESS_PROFILES.C.id, "RSRT-SelfReflect");
-  assert.equal(BRANCH_HARNESS_PROFILES.D.id, "Harness2-Composed");
-
   const rFailPub0 = computeTerminalRsiReward({
     checks: { status: "FAIL", stdout: "", stderr: "FAIL on PUBLIC case #0: COUNTEREXAMPLE" },
   });

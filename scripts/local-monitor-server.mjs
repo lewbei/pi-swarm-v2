@@ -1156,8 +1156,6 @@ function projectBranches(run) {
                 }
               : sanitizeForDisplay(revision.diagnosis ?? null);
 
-            const defaultProfileMap = { A: "Terminus-Direct", B: "StateM-Contract", C: "RSRT-SelfReflect", D: "Harness2-Composed" };
-            const harnessProfile = sanitizeForDisplay(revision.harnessProfile ?? defaultProfileMap[String(branchId)] ?? null);
             const checkComb = `${rawChecks?.stdout ?? ""}\n${rawChecks?.stderr ?? ""}`;
             const passM = /\bPASS\s+(\d+)\s*\/\s*(\d+)/i.exec(checkComb);
             const privM = /\bFAIL\s+on\s+PRIVATE\s+case\s+#(\d+)/i.exec(checkComb);
@@ -1177,7 +1175,6 @@ function projectBranches(run) {
             return {
               revisionId,
               revisionUid,
-              harnessProfile,
               sprReward,
               parentRevisionId: sanitizeForDisplay(revision.parentRevisionId ?? null),
               parentRevisionUid: sanitizeForDisplay(revision.parentRevisionUid ?? null),
