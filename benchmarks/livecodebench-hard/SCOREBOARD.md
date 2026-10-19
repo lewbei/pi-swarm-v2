@@ -1,16 +1,16 @@
 # Official LiveCodeBench v6 (Hard) Benchmark Scoreboard (`pi-swarm-v2`)
 
-- **Updated At**: `2026-10-19T07:01:51.943Z`
+- **Updated At**: `2026-10-19T10:04:54.246Z`
 - **Model**: `google/diffusiongemma-26b-a4b-it` (4 parallel shared-plan branches `A`–`D`)
-- **Active Task**: `idle`
-- **Completed Tasks**: `68 / 80` (`55` worker-attempted, `13` pre-worker infra/interrupted)
-- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `27 / 68` (`27 / 55` on worker-attempted tasks)
-- **Trees Executed**: `126` (`8` multi-tree `T1 -> T2 / T3` rescues)
-- **Verified Branch Executions (Terminal Tree)**: `63 / 272` (`63 / 484` across all trees)
-- **Revision & Private Memory Recovery**: `47` solved on `R1`, `16 / 273` failed-`R1` branches recovered on `R2` via private episode memory (`6` tasks rescued solely by `R2`)
-- **Memory Governance**: `61` branch memories promoted to `verifiedMemory`, `355` unverified branches blocked (`SKIPPED`), `678` cross-tree diagnostic entries
-- **Total Official Test Cases Verified**: `1,070`
-- **Total Runtime**: `57,089.6s`
+- **Active Task**: `LCB_74`
+- **Completed Tasks**: `74 / 80` (`61` worker-attempted, `13` pre-worker infra/interrupted)
+- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `30 / 74` (`30 / 61` on worker-attempted tasks)
+- **Trees Executed**: `138` (`8` multi-tree `T1 -> T2 / T3` rescues)
+- **Verified Branch Executions (Terminal Tree)**: `71 / 296` (`71 / 532` across all trees)
+- **Revision & Private Memory Recovery**: `55` solved on `R1`, `16 / 307` failed-`R1` branches recovered on `R2` via private episode memory (`6` tasks rescued solely by `R2`)
+- **Memory Governance**: `69` branch memories promoted to `verifiedMemory`, `395` unverified branches blocked (`SKIPPED`), `760` cross-tree diagnostic entries
+- **Total Official Test Cases Verified**: `1,196`
+- **Total Runtime**: `66,094.8s`
 
 | Task | Problem (`platform:id`) | Title | Cases (Pub + Priv) | Trees | Solved Branches | R1 / R2 Solved | Champion | Time (s) | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -82,3 +82,9 @@
 | `LCB/65` | `leetcode:3762` | maximize-the-minimum-game-score | 2 + 40 (42) | `T1->T2` | 0 / 4 | 0 R1 / 0 R2 | - | 1907.4s | `NO_VERIFIED_CHAMPION` |
 | `LCB/66` | `atcoder:arc191_d` | Moving Pieces on Graph | 3 + 40 (43) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | - | `INTERRUPTED` |
 | `LCB/67` | `atcoder:abc400_g` | Patisserie ABC 3 | 2 + 4 (6) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1188.4s | `FAILED` |
+| `LCB/68` | `atcoder:abc393_f` | Prefix LIS Query | 2 + 40 (42) | `T1` | 3 / 4 | 3 R1 / 0 R2 | tied | 268.3s | `VERIFIED_CANDIDATES` |
+| `LCB/69` | `leetcode:3744` | minimum-operations-to-make-array-elements-zero | 2 + 40 (42) | `T1` | 4 / 4 | 4 R1 / 0 R2 | tied | 195.7s | `VERIFIED_CANDIDATES` |
+| `LCB/70` | `leetcode:3687` | longest-special-path | 2 + 40 (42) | `T1` | 1 / 4 | 1 R1 / 0 R2 | C1 | 712.1s | `VERIFIED_CANDIDATE` |
+| `LCB/71` | `atcoder:arc194_c` | Cost to Flip | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1999.5s | `NO_VERIFIED_CHAMPION` |
+| `LCB/72` | `leetcode:3725` | maximum-and-minimum-sums-of-at-most-size-k-subarrays | 2 + 40 (42) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 3035.3s | `NO_VERIFIED_CHAMPION` |
+| `LCB/73` | `atcoder:abc392_g` | Fine Triplets | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 2794.3s | `NO_VERIFIED_CHAMPION` |

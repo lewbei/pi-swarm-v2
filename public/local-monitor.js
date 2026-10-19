@@ -512,6 +512,39 @@ function renderTop(snapshot) {
   if (Number.isSafeInteger(run?.verifiedCandidateCount)) budgetNotes.push(`${run.verifiedCandidateCount} verified`);
   $("metric-budget-note").textContent = budgetNotes.join(" · ") || "Charged attempts and dispatches not recorded";
 
+  const apiRate = snapshot.apiRate ?? {};
+  const rpmEl = $("metric-rpm");
+  const rpmNoteEl = $("metric-rpm-note");
+  if (rpmEl && rpmNoteEl) {
+    const isRunningNow = String(run?.status ?? "").toUpperCase() === "RUNNING";
+    const maxRpm = apiRate.maxRequestsPerMinute ?? 10;
+    if (isRunningNow && Number.isSafeInteger(apiRate.requestsInWindow)) {
+      rpmEl.textContent = `${apiRate.requestsInWindow} / ${maxRpm} RPM`;
+    } else if (typeof apiRate.avgPerMinute === "number" && Number.isFinite(apiRate.avgPerMinute)) {
+      rpmEl.textContent = `${apiRate.avgPerMinute.toFixed(1)} / min`;
+    } else if (Number.isSafeInteger(apiRate.requestsInWindow)) {
+      rpmEl.textContent = `${apiRate.requestsInWindow} / ${maxRpm} RPM`;
+    } else {
+      rpmEl.textContent = "Unknown";
+    }
+    const rpmNotes = [];
+    if (typeof apiRate.avgPerMinute === "number" && Number.isFinite(apiRate.avgPerMinute)) {
+      rpmNotes.push(`Avg ${apiRate.avgPerMinute.toFixed(1)}/min`);
+    }
+    if (Number.isSafeInteger(apiRate.peakPerMinute)) {
+      rpmNotes.push(`Peak ${apiRate.peakPerMinute}/${maxRpm} RPM`);
+    } else {
+      rpmNotes.push(`Limit ${maxRpm}/min`);
+    }
+    if (Number.isSafeInteger(apiRate.totalCalls) && typeof apiRate.elapsedMs === "number" && apiRate.elapsedMs > 0) {
+      rpmNotes.push(`${apiRate.totalCalls} calls in ${(apiRate.elapsedMs / 60000).toFixed(1)}m`);
+    }
+    if (Number.isSafeInteger(apiRate.retries429) && apiRate.retries429 > 0) {
+      rpmNotes.push(`${apiRate.retries429}× HTTP 429`);
+    }
+    rpmNoteEl.textContent = rpmNotes.join(" · ") || "Rate telemetry unavailable";
+  }
+
   const tokens = usage?.tokens;
   const complete = tokens?.completeness === "complete" && Number.isSafeInteger(tokens.total);
   const hasSubtotal = Number.isSafeInteger(tokens?.measuredSubtotal) && tokens.measuredSubtotal > 0;

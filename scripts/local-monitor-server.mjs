@@ -1326,11 +1326,13 @@ export function buildSnapshot({ run, events = [], journal = [], manifest = null,
   const resolvedSourceLabel = typeof sourceLabel === "string" && sourceLabel.trim()
     ? sanitizeForDisplay(sourceLabel.trim()) : streamState.label;
   const resolvedUsage = run?.usage ?? deriveLiveUsageFromAttempts(attempts);
+  const apiRate = computeApiRateTelemetry(run, events, attempts, lastEventAt, nowMs);
   return {
     loadedAt: new Date(nowMs).toISOString(),
     stream: { ...streamState, label: resolvedSourceLabel, sourceLabel: resolvedSourceLabel, lastEventAt,
       staleAfterMs: mode === "live-tail" ? STALE_AFTER_MS : null },
     sources: sanitizeForDisplay(sourceStates),
+    apiRate,
     run: run ? {
       id: sanitizeForDisplay(run.runId ?? null),
       status: sanitizeForDisplay(run.status ?? "unknown"),
@@ -1420,6 +1422,79 @@ async function attachRevisionArtifacts(runDirectory, run) {
       }
     }
   }
+}
+
+function computeApiRateTelemetry(run, events = [], attempts = [], lastEventAt = null, nowMs = Date.now()) {
+  const nimSnap = run?.nimHttpTransport?.snapshot ?? run?.nimTransport?.snapshot ?? null;
+  const maxRequestsPerMinute = Number.isSafeInteger(nimSnap?.maxRequestsPerMinute)
+    ? nimSnap.maxRequestsPerMinute
+    : (Number.isSafeInteger(run?.config?.nimMaxRequestsPerMinute) ? run.config.nimMaxRequestsPerMinute : 10);
+
+  const submittedEvents = Array.isArray(events)
+    ? events.filter(e => e?.type === "nim_http_attempt_submitted" || e?.type === "nim_http_response")
+    : [];
+  const responseEvents = Array.isArray(events)
+    ? events.filter(e => typeof e?.requestsInWindow === "number")
+    : [];
+  const retries429FromEvents = Array.isArray(events)
+    ? events.filter(e => e?.type === "nim_http_429_retry" || (e?.type === "nim_http_response" && e?.status === 429)).length
+    : 0;
+  const retries429FromTransport = Array.isArray(run?.nimHttpTransport?.completedAttempts)
+    ? run.nimHttpTransport.completedAttempts.filter(a => a?.status === 429).length
+    : 0;
+  const retries429 = Math.max(retries429FromEvents, retries429FromTransport);
+
+  const totalCalls = Number.isSafeInteger(nimSnap?.httpAttempts)
+    ? nimSnap.httpAttempts
+    : Number.isSafeInteger(run?.usage?.physicalAttemptAccounting?.nativeHttpAttemptsObserved)
+      ? run.usage.physicalAttemptAccounting.nativeHttpAttemptsObserved
+      : submittedEvents.length > 0
+        ? submittedEvents.filter(e => e?.type === "nim_http_attempt_submitted").length || submittedEvents.length
+        : (Array.isArray(attempts) && attempts.length > 0 ? attempts.length : null);
+
+  const startedMs = run?.startedAt ? Date.parse(run.startedAt) : NaN;
+  const endRef = run?.finishedAt ?? run?.completedAt ?? lastEventAt;
+  const endedMs = endRef ? Date.parse(endRef) : NaN;
+  const wallElapsedMs = Number.isFinite(startedMs) && Number.isFinite(endedMs) && endedMs > startedMs
+    ? endedMs - startedMs
+    : null;
+  const elapsedMs = (typeof nimSnap?.elapsedMs === "number" && nimSnap.elapsedMs > 0)
+    ? nimSnap.elapsedMs
+    : (typeof run?.runExecution?.elapsedMs === "number" && run.runExecution.elapsedMs > 0)
+      ? run.runExecution.elapsedMs
+      : wallElapsedMs;
+
+  const avgPerMinute = (typeof totalCalls === "number" && totalCalls > 0 && typeof elapsedMs === "number" && elapsedMs > 0)
+    ? Number(((totalCalls / (elapsedMs / 60_000))).toFixed(2))
+    : null;
+
+  let peakPerMinute = responseEvents.length > 0
+    ? Math.max(...responseEvents.map(e => e.requestsInWindow))
+    : (Number.isSafeInteger(nimSnap?.requestsInWindow) ? nimSnap.requestsInWindow : null);
+
+  let requestsInWindow = null;
+  const isRunning = String(run?.status ?? "").toUpperCase() === "RUNNING" && !run?.finishedAt && !run?.completedAt;
+  if (isRunning) {
+    const recent60s = Array.isArray(events)
+      ? events.filter(e => e?.type === "nim_http_attempt_submitted" && e?.at && (nowMs - Date.parse(e.at)) <= 60_000 && (nowMs - Date.parse(e.at)) >= -5_000).length
+      : 0;
+    const latestWindowVal = responseEvents.at(-1)?.requestsInWindow ?? nimSnap?.requestsInWindow ?? null;
+    requestsInWindow = recent60s > 0 ? recent60s : latestWindowVal;
+  } else if (Number.isSafeInteger(nimSnap?.requestsInWindow)) {
+    requestsInWindow = nimSnap.requestsInWindow;
+  } else if (responseEvents.length > 0) {
+    requestsInWindow = responseEvents.at(-1).requestsInWindow;
+  }
+
+  return {
+    totalCalls,
+    elapsedMs: typeof elapsedMs === "number" ? Math.round(elapsedMs) : null,
+    avgPerMinute,
+    requestsInWindow,
+    peakPerMinute,
+    maxRequestsPerMinute,
+    retries429,
+  };
 }
 
 function deriveLiveUsageFromAttempts(attempts) {
