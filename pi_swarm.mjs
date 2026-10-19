@@ -2946,10 +2946,61 @@ function treeOutcomeSignature(tree) {
   })));
 }
 
+function expectedTreeBranchIds(tree) {
+  if (Array.isArray(tree?.branchIds) && tree.branchIds.length >= 1 && tree.branchIds.length <= BRANCH_IDS.length
+    && canonicalJson(tree.branchIds) === canonicalJson(BRANCH_IDS.slice(0, tree.branchIds.length))) {
+    return tree.branchIds;
+  }
+  return BRANCH_IDS;
+}
+
+export function determineAdaptiveBranchCount(report, tree, previousTrees = [], plan = null) {
+  if (!tree || (tree.index ?? 1) <= 2) {
+    return { branchCount: BRANCH_COUNT, branchIds: [...BRANCH_IDS], reason: "fixed_initial_trees_t1_t2" };
+  }
+  if (Number.isSafeInteger(plan?.recommendedBranches) && plan.recommendedBranches >= 1 && plan.recommendedBranches <= BRANCH_COUNT) {
+    const count = plan.recommendedBranches;
+    return {
+      branchCount: count,
+      branchIds: BRANCH_IDS.slice(0, count),
+      reason: `planner_recommended_${count}_branches`,
+    };
+  }
+  let maxSpr = 0;
+  const distinctFailures = new Set();
+  for (const prev of previousTrees) {
+    for (const branch of prev?.branches ?? []) {
+      const term = branch?.revisions?.at(-1);
+      if (!term) continue;
+      const sprObj = term.sprReward || computeTerminalRsiReward(term, report?.check);
+      if (sprObj.spr > maxSpr) maxSpr = sprObj.spr;
+      if (term.checks?.status === "FAIL") {
+        const witness = extractFailureWitness(term.checks);
+        if (witness) distinctFailures.add(witness);
+      }
+    }
+  }
+  const failCount = distinctFailures.size;
+  let count = BRANCH_COUNT;
+  let reason = "full_exploration_4_branches";
+  if (maxSpr >= 0.65 || failCount === 1) {
+    count = 1;
+    reason = maxSpr >= 0.65 ? `high_partial_spr_${maxSpr.toFixed(2)}_surgical_1_branch` : "single_converged_failure_1_branch";
+  } else if (maxSpr >= 0.20 || failCount === 2) {
+    count = Math.min(2, BRANCH_COUNT);
+    reason = maxSpr >= 0.20 ? `moderate_partial_spr_${maxSpr.toFixed(2)}_2_branches` : "two_distinct_failures_2_branches";
+  } else if (failCount === 3) {
+    count = Math.min(3, BRANCH_COUNT);
+    reason = "three_distinct_failures_3_branches";
+  }
+  return { branchCount: count, branchIds: BRANCH_IDS.slice(0, count), reason };
+}
+
 // Only completed heads and controller signals are visible; ongoing output and private prose are omitted.
 export function observeExploration(report, tree) {
+  const treeBranchIds = expectedTreeBranchIds(tree);
   if (report.trees?.at(-1) !== tree || tree.explorationActionSchemaVersion !== 1
-    || tree.policySha256 !== (tree.explorationPolicy || report.explorationPolicy)?.sha256 || tree.branches.length !== BRANCH_COUNT) {
+    || tree.policySha256 !== (tree.explorationPolicy || report.explorationPolicy)?.sha256 || tree.branches.length !== treeBranchIds.length) {
     throw new Error("Exploration observation requires this run's current tree with action-enabled fixed branches");
   }
   const limits = treePolicyLimits(report, tree);
@@ -3118,9 +3169,10 @@ function validateTreeWorld(world) {
       [...(tree?.plannerAttempts || []), ...(tree?.plannerRepairAttempts || [])]))) {
     throw new Error("Invalid tree world planner guidance evidence");
   }
+  const treeBranchIds = expectedTreeBranchIds(tree);
   if (tree?.id !== payload.treeId || tree.policySha256 !== policy.sha256 || !tree.boardFinalized || !tree.finishedAt
     || !["VERIFIED_CHAMPION", "VERIFIED_CANDIDATES", "COMPLETED_NO_CHAMPION"].includes(tree.status)
-    || tree.branches?.length !== BRANCH_COUNT || tree.branches.some(branch =>
+    || tree.branches?.length !== treeBranchIds.length || tree.branches.some(branch =>
       !["SOLVED", "STAGNATED", "FAILED", "INTERRUPTED", "DEAD_END"].includes(branch.status))) {
     throw new Error("A tree world requires a finalized terminal tree with its frozen policy");
   }
@@ -3190,9 +3242,11 @@ function replayInitialInputHash(revision) {
 
 function validateReplayHistory(payload) {
   const tree = payload.tree, actions = tree.explorationActions;
+  const treeBranchIds = expectedTreeBranchIds(tree);
+  const treeBranchCount = treeBranchIds.length;
   const fail = message => { throw new Error("Invalid historical action history: " + message); };
   const revisions = new Map(), admitted = new Map(), stopped = new Set(), shown = new Map(), previous = new Map();
-  if (canonicalJson(tree.branches.map(branch => branch.id)) !== canonicalJson(BRANCH_IDS)) fail("branch identity/order");
+  if (canonicalJson(tree.branches.map(branch => branch.id)) !== canonicalJson(treeBranchIds)) fail("branch identity/order");
   for (const branch of tree.branches) {
     if (branch.assignmentSha256 !== sha256(canonicalJson(branch.assignment))
       || branch.seed?.id !== branch.id + "0" || branch.seed.uid !== tree.id + "/" + branch.seed.id
@@ -3222,7 +3276,7 @@ function validateReplayHistory(payload) {
       || observation.policySha256 !== payload.policy.sha256 || observation.baselineSha256 !== payload.baselineSha256
       || observation.checksSha256 !== (payload.check?.sha256 || null) || canonicalJson(observation.limits) !== canonicalJson(limits)
       || observation.worldSha256 !== null || observation.runStopped !== false || observation.runStopReason !== null
-      || observation.infrastructureFailure !== null || observation.branches.length !== BRANCH_COUNT) fail("observation context/limits");
+      || observation.infrastructureFailure !== null || observation.branches.length !== treeBranchCount) fail("observation context/limits");
     for (const [branchIndex, observed] of observation.branches.entries()) {
       exactActionKeys(observed, ["branchId", "assignmentSha256", "status", "finished", "busy", "canContinue", "head", "stopReady", "stopReason"]);
       exactActionKeys(observed.head, ["revisionId", "revisionUid", "revisionIndex", "artifactSha256", "completed",
@@ -3251,7 +3305,7 @@ function validateReplayHistory(payload) {
       previous.set(branch.id, observed);
     }
     validateExplorationAction(observation, action.request);
-    if (index === 0 && (action.request.type !== "BATCH" || action.request.targets.length !== BRANCH_COUNT
+    if (index === 0 && (action.request.type !== "BATCH" || action.request.targets.length !== treeBranchCount
       || observation.branches.some(branch => branch.head.revisionIndex || branch.finished || branch.busy))) fail("initial seed batch");
     for (const target of action.request.targets || []) {
       const uid = tree.id + "/" + target.branchId + target.nextRevisionIndex;
@@ -3267,7 +3321,7 @@ function validateReplayHistory(payload) {
       stopped.add(branch.id);
     }
   }
-  if (stopped.size !== BRANCH_COUNT || [...revisions.values()].some(revision => admitted.get(revision.uid) !== revision.explorationActionId)) fail("missing final STOP or revision admission");
+  if (stopped.size !== treeBranchCount || [...revisions.values()].some(revision => admitted.get(revision.uid) !== revision.explorationActionId)) fail("missing final STOP or revision admission");
   if (isComparativeSelection(payload.policy.definition.selection)) {
     const failure = selectionEvidenceError({ taskSha256: payload.taskSha256, task: payload.task, check: payload.check }, tree);
     if (failure) fail("recorded comparative selection evidence: " + failure);
@@ -5171,7 +5225,13 @@ export function parseBranchPlan(text) {
     instruction: assignment.instruction.trim(),
     focus: assignment.focus.map((item) => item.trim()),
   }));
-  return { summary: value.summary.trim(), assignments };
+  const rawRec = value.recommendedBranches ?? value.branchCount ?? value.assignment?.recommendedBranches;
+  const recommendedBranches = Number.isSafeInteger(rawRec) && rawRec >= 1 && rawRec <= BRANCH_COUNT ? rawRec : undefined;
+  return {
+    summary: value.summary.trim(),
+    assignments,
+    ...(recommendedBranches !== undefined ? { recommendedBranches } : {}),
+  };
 }
 
 async function getDiff(baseline, branch) {
@@ -5532,7 +5592,8 @@ export function projectPlannerMemory(entries, query, { limit = 8, budgetBytes = 
 }
 
 function observationError(report, tree, branch, revision) {
-  if (!tree?.boardFinalized || !tree.finishedAt || tree.branches.length !== BRANCH_COUNT
+  const treeBranchIds = expectedTreeBranchIds(tree);
+  if (!tree?.boardFinalized || !tree.finishedAt || tree.branches.length !== treeBranchIds.length
     || tree.branches.some(item => !["SOLVED", "STAGNATED", "FAILED", "INTERRUPTED", "DEAD_END"].includes(item.status))) return "source_tree_not_completed";
   if (!revision || revision.treeId !== tree.id || revision.branchId !== branch?.id
     || revision.uid !== tree.id + "/" + revision.id || revision.id !== branch.id + revision.revisionIndex) return "source_revision_missing";
@@ -6266,7 +6327,8 @@ async function runBranch({ tree, branch, baseline, task, plan, report, log, maxE
 }
 
 export async function promoteTreeMemory(tree, report, taskHash, log) {
-  if (!tree.boardFinalized || tree.branches.length !== BRANCH_COUNT
+  const treeBranchIds = expectedTreeBranchIds(tree);
+  if (!tree.boardFinalized || tree.branches.length !== treeBranchIds.length
     || tree.branches.some(branch => !["SOLVED", "STAGNATED", "FAILED", "INTERRUPTED", "DEAD_END"].includes(branch.status))) {
     throw new Error("Cannot promote memory before all branches terminate and the board finalizes");
   }
@@ -7080,15 +7142,29 @@ async function runCoordinator(task, baseline, report, log, limits, policyImprove
     await log.save();
     const plan = await planTree(task, baseline, report, log, tree, previousTrees);
     assertRunActive("branch creation");
+    const useAdaptiveAfterT2 = (!process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1") && treeIndex > 2;
+    let activeBranchIds = BRANCH_IDS;
+    if (useAdaptiveAfterT2) {
+      const adaptive = determineAdaptiveBranchCount(report, tree, previousTrees, plan);
+      activeBranchIds = adaptive.branchIds;
+      tree.branchIds = activeBranchIds;
+      tree.adaptiveBranchReceipt = {
+        treeId: tree.id,
+        branchCount: adaptive.branchCount,
+        branchIds: activeBranchIds,
+        reason: adaptive.reason,
+      };
+      plan.assignments = plan.assignments.slice(0, adaptive.branchCount);
+    }
     tree.branches = plan.assignments.map((assignment, index) => ({
-      id: BRANCH_IDS[index], treeId: tree.id, assignment, status: "ACTIVE", startedAt: null, finishedAt: null,
-      workerId: report.runId + "/" + tree.id + "/" + BRANCH_IDS[index],
+      id: activeBranchIds[index], treeId: tree.id, assignment, status: "ACTIVE", startedAt: null, finishedAt: null,
+      workerId: report.runId + "/" + tree.id + "/" + activeBranchIds[index],
       assignmentSha256: sha256(canonicalJson(assignment)),
-      seed: { id: BRANCH_IDS[index] + "0", uid: tree.id + "/" + BRANCH_IDS[index] + "0", parentRevisionId: null,
+      seed: { id: activeBranchIds[index] + "0", uid: tree.id + "/" + activeBranchIds[index] + "0", parentRevisionId: null,
         workspace: baseline, artifactSha256: report.baselineSha256, status: "UNCHANGED_ORIGINAL_BASELINE" },
       revisions: [], terminalRevisionId: null, reason: null, progressHistory: [],
       memoryReceipt: { suppliedMemoryIds: [], omittedMemoryIds: [...report.diagnosticMemory, ...report.verifiedMemory].map(item => item.id),
-        siblingBranchesOmitted: BRANCH_IDS.filter(id => id !== BRANCH_IDS[index]) },
+        siblingBranchesOmitted: activeBranchIds.filter(id => id !== activeBranchIds[index]) },
     }));
     report.coordinator.stage = "branch_expansions";
     await log.save();
