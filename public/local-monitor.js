@@ -64,6 +64,7 @@ function escapeHtml(str) {
 
 function statusClass(status) {
   const value = String(status ?? "unknown").toLowerCase();
+  if (/interrupted/.test(value)) return "interrupted";
   if (/failed|error|blocked/.test(value)) return "bad";
   if (/completed|pass|succeed|verified/.test(value)) return "good";
   return "";
@@ -188,9 +189,10 @@ function renderSessions() {
   else {
     const verifiedRuns = sessions.filter(s => String(s.status ?? "").toUpperCase() === "VERIFIED_CANDIDATE"
       || (Number.isSafeInteger(s.verifiedCandidateCount) && s.verifiedCandidateCount > 0)).length;
+    const interruptedRuns = sessions.filter(s => String(s.status ?? "").toUpperCase() === "INTERRUPTED").length;
     const t2Runs = sessions.filter(s => sessionTreeIds(s).length > 1
       || (Number.isSafeInteger(s.treeCount) && s.treeCount > 1)).length;
-    status.textContent = `${sessions.length} persisted run${sessions.length === 1 ? "" : "s"}${verifiedRuns > 0 ? ` · ${verifiedRuns}/${sessions.length} verified` : ""}${t2Runs > 0 ? ` · ${t2Runs} reached T2` : ""}`;
+    status.textContent = `${sessions.length} persisted run${sessions.length === 1 ? "" : "s"}${verifiedRuns > 0 ? ` · ${verifiedRuns}/${sessions.length} verified` : ""}${interruptedRuns > 0 ? ` · ${interruptedRuns} interrupted` : ""}${t2Runs > 0 ? ` · ${t2Runs} reached T2` : ""}`;
   }
 
   if (!visible.length && sessionIndex.state !== "loading") {
@@ -512,11 +514,26 @@ function renderTop(snapshot) {
 
   const tokens = usage?.tokens;
   const complete = tokens?.completeness === "complete" && Number.isSafeInteger(tokens.total);
-  $("metric-usage").textContent = complete ? `${tokens.total.toLocaleString()} tokens` : "Unknown";
+  const hasSubtotal = Number.isSafeInteger(tokens?.measuredSubtotal) && tokens.measuredSubtotal > 0;
+  $("metric-usage").textContent = complete
+    ? `${tokens.total.toLocaleString()} tokens`
+    : hasSubtotal
+      ? `≥ ${tokens.measuredSubtotal.toLocaleString()} tokens`
+      : "Unknown";
   const usageNotes = [];
-  if (Number.isSafeInteger(tokens?.measuredSubtotal)) usageNotes.push(`${tokens.measuredSubtotal.toLocaleString()} measured subtotal`);
+  const knownAttempts = usage?.knownSdkSubtotals?.total?.knownAttemptCount
+    ?? usage?.knownSdkSubtotals?.input?.knownAttemptCount
+    ?? usage?.measuredAttempts;
   const unknownAttempts = usage?.knownSdkSubtotals?.total?.unknownAttemptCount
     ?? usage?.knownSdkSubtotals?.input?.unknownAttemptCount;
+  if (!complete && hasSubtotal && Number.isSafeInteger(knownAttempts) && knownAttempts > 0) {
+    const totalAttempts = Number.isSafeInteger(unknownAttempts) ? knownAttempts + unknownAttempts : null;
+    usageNotes.push(totalAttempts
+      ? `${knownAttempts}/${totalAttempts} attempts measured (${tokens.measuredSubtotal.toLocaleString()} measured subtotal)`
+      : `${tokens.measuredSubtotal.toLocaleString()} measured subtotal`);
+  } else if (Number.isSafeInteger(tokens?.measuredSubtotal)) {
+    usageNotes.push(`${tokens.measuredSubtotal.toLocaleString()} measured subtotal`);
+  }
   if (Number.isSafeInteger(unknownAttempts) && unknownAttempts > 0) usageNotes.push(`${unknownAttempts} attempt${unknownAttempts === 1 ? "" : "s"} with unknown usage`);
   if (!complete && tokens?.reason) usageNotes.push(tokens.reason);
   $("metric-usage-note").textContent = usageNotes.join(" · ") || (complete ? "Complete usage recorded" : "No complete token usage record");
@@ -2644,10 +2661,75 @@ async function selectSession(sessionKey) {
   await refreshSnapshot(sessionKey);
 }
 
+async function refreshBenchmarkStatus() {
+  const pill = $("benchmark-state-pill");
+  const text = $("benchmark-status-text");
+  const resumeBtn = $("btn-resume-benchmark");
+  const retryBtn = $("btn-retry-interrupted");
+  if (!pill || !text || !resumeBtn || !retryBtn) return;
+  try {
+    const response = await fetch("/api/benchmark/status", { cache: "no-store", headers: { accept: "application/json" } });
+    if (!response.ok) return;
+    const status = await response.json();
+    if (!status || typeof status !== "object") return;
+    if (status.running) {
+      pill.textContent = "RUNNING";
+      pill.className = "status-badge status-running";
+      const taskLabel = status.activeTask ? ` · ${status.activeTask}` : "";
+      text.textContent = `${status.completedTasks ?? 0}/${status.totalTasks ?? 80} done${taskLabel}`;
+      resumeBtn.disabled = true;
+      resumeBtn.textContent = "Running…";
+      retryBtn.disabled = true;
+    } else {
+      const rem = status.remainingTasks ?? 0;
+      const intr = status.interruptedCount ?? 0;
+      pill.textContent = rem > 0 ? "IDLE" : "DONE";
+      pill.className = `status-badge ${rem > 0 ? "status-unknown" : "status-completed"}`;
+      text.textContent = `${status.completedTasks ?? 0}/${status.totalTasks ?? 80} done · ${rem} remaining${intr > 0 ? ` · ${intr} interrupted` : ""}`;
+      resumeBtn.disabled = rem === 0;
+      resumeBtn.textContent = rem > 0 ? `▶ Resume (${rem} left)` : "All Run";
+      retryBtn.disabled = intr === 0;
+      retryBtn.textContent = intr > 0 ? `↻ Retry Interrupted (${intr})` : "↻ Retry Interrupted";
+    }
+  } catch {
+    // Ignore when running against synthetic test servers without benchmark state
+  }
+}
+
+async function triggerBenchmarkResume(retryInterrupted = false) {
+  const resumeBtn = $("btn-resume-benchmark");
+  const retryBtn = $("btn-retry-interrupted");
+  if (resumeBtn) resumeBtn.disabled = true;
+  if (retryBtn) retryBtn.disabled = true;
+  try {
+    const response = await fetch("/api/benchmark/resume", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ retryInterrupted: Boolean(retryInterrupted) }),
+    });
+    if (response.ok) {
+      const toast = $("toast");
+      if (toast) {
+        toast.textContent = retryInterrupted
+          ? "Archived interrupted runs and resumed benchmark"
+          : "Benchmark resumed in background";
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 2000);
+      }
+    }
+  } catch {
+    // Ignore network error
+  }
+  await refreshBenchmarkStatus();
+  await pollLiveUpdates(false);
+}
+
 async function pollLiveUpdates(showToast = false) {
   const prevActiveKey = sessionIndex?.activeSessionKey ?? null;
   const wasOnActive = !userPinnedSession || Boolean(prevActiveKey && currentSessionKey === prevActiveKey);
   await refreshSessions();
+  void refreshBenchmarkStatus();
   const nextActiveKey = sessionIndex?.activeSessionKey ?? null;
   const followToggle = $("follow-live-toggle");
   const canFollow = !followToggle || followToggle.checked !== false;
@@ -2666,6 +2748,7 @@ async function refreshAll(showToast = false) {
 
 async function initialize() {
   await refreshSessions();
+  void refreshBenchmarkStatus();
   renderSessions();
   renderLoadingSnapshot();
   await refreshSnapshot(currentSessionKey);
@@ -2677,6 +2760,8 @@ $('timeline-tab')?.addEventListener("click", () => activateView("timeline"));
 $('tab-branches')?.addEventListener("click", () => activateView("branches"));
 $('conversations-tab')?.addEventListener("click", () => activateView("conversations"));
 $("refresh").addEventListener("click", () => void refreshAll(true));
+$("btn-resume-benchmark")?.addEventListener("click", () => void triggerBenchmarkResume(false));
+$("btn-retry-interrupted")?.addEventListener("click", () => void triggerBenchmarkResume(true));
 $("timeline-search").addEventListener("input", () => {
   const view = sessionView();
   if (view) view.timelineSearch = $("timeline-search").value;

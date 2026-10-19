@@ -3326,4 +3326,59 @@ test("T2 and T3 starting memory & findings projection: priorOutcomes, suppliedDi
   }
 });
 
+test("superseded RUNNING sessions resolve to INTERRUPTED, live usage subtotal derives from attempts, and /api/benchmark/status responds", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-interrupted-sessions-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const olderInterrupted = path.join(root, "LCB_66", "out");
+  const newerRunning = path.join(root, "LCB_67", "out");
+  await mkdir(olderInterrupted, { recursive: true });
+  await mkdir(newerRunning, { recursive: true });
+  await writeFile(path.join(olderInterrupted, "run.json"), JSON.stringify({
+    runId: "run-lcb-66",
+    task: "# Official Benchmark Task: LCB/66 (Moving Pieces on Graph)",
+    status: "RUNNING",
+    startedAt: "2026-10-17T08:35:55.520Z",
+    usage: null,
+    trees: [{
+      id: "T1",
+      plannerAttempts: [{ status: "SUCCEEDED", usage: { tokens: { input: 3000, output: 500, total: 3500, measuredSubtotal: 3500 } } }],
+      branches: [],
+    }],
+  }));
+  await writeFile(path.join(newerRunning, "run.json"), JSON.stringify({
+    runId: "run-lcb-67",
+    task: "# Official Benchmark Task: LCB/67 (Patisserie ABC 3)",
+    status: "RUNNING",
+    startedAt: "2026-10-19T06:42:02.907Z",
+    usage: null,
+    trees: [],
+  }));
+
+  const server = createLocalMonitorServer({ sessionsRoot: root, dynamicActiveSession: true, mode: "live-tail" });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const port = server.address().port;
+
+  const sessionsRes = await (await fetch(`http://127.0.0.1:${port}/api/sessions`)).json();
+  const s67 = sessionsRes.sessions.find(s => s.runId === "run-lcb-67");
+  const s66 = sessionsRes.sessions.find(s => s.runId === "run-lcb-66");
+  assert.equal(s67.status, "RUNNING", "newest active session remains RUNNING");
+  assert.equal(s66.status, "INTERRUPTED", "superseded unfinished session resolves to INTERRUPTED");
+
+  const snap66 = await (await fetch(`http://127.0.0.1:${port}/api/snapshot?sessionKey=${encodeURIComponent(s66.sessionKey)}`)).json();
+  assert.equal(snap66.run.status, "INTERRUPTED");
+  assert.equal(snap66.run.usage.tokens.measuredSubtotal, 3500);
+  assert.equal(snap66.run.usage.knownSdkSubtotals.input.knownTokens, 3000);
+
+  const benchRes = await fetch(`http://127.0.0.1:${port}/api/benchmark/status`);
+  assert.equal(benchRes.status, 200);
+  const benchStatus = await benchRes.json();
+  assert.equal(typeof benchStatus.running, "boolean");
+  assert.equal(typeof benchStatus.interruptedCount, "number");
+});
+
+
 

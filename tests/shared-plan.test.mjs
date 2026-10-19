@@ -112,6 +112,20 @@ test("parseBranchPlan recovers unescaped LaTeX backslashes and normalizes flat o
   assert.equal(parsedString.assignments[0].strategy, "Bitmask DP over grid states");
   assert.equal(parsedString.assignments[0].instruction, "Implement profile DP in solution.py and write answer.txt.");
 
+  const arrayInstructionPlan = JSON.stringify({
+    summary: "Maximum weight matching on top-M candidate cakes.",
+    strategy: "Select top 400 cakes per dimension and run max-weight matching.",
+    instruction: [
+      "Read N and K, then N cakes with (X, Y, Z).",
+      "Collect unique indices of top 400 cakes in X, Y, Z.",
+      "Output the total weight for K pairs.",
+    ],
+    focus: ["Top 400 candidate reduction", "Complexity within N=10^5"],
+  });
+  const parsedArrayInstruction = parseBranchPlan(arrayInstructionPlan);
+  assert.equal(parsedArrayInstruction.assignments.length, 4);
+  assert.match(parsedArrayInstruction.assignments[0].instruction, /Read N and K[\s\S]*Collect unique indices/);
+
   assert.throws(() => parseBranchPlan(JSON.stringify({
     summary: "Bad focus",
     assignment: { strategy: "S", instruction: "I", focus: "scalar" },

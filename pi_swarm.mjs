@@ -4998,13 +4998,13 @@ export function parseBranchPlan(text) {
     || Object.hasOwn(value, "assignments")) {
     throw new Error("Planner output must contain a summary and one shared assignment");
   }
-  const assignment = (value.assignment && typeof value.assignment === "object" && !Array.isArray(value.assignment))
+  const rawAssignment = (value.assignment && typeof value.assignment === "object" && !Array.isArray(value.assignment))
     ? {
       strategy: value.assignment.strategy ?? value.strategy,
       instruction: value.assignment.instruction ?? value.instruction,
       focus: value.assignment.focus ?? value.focus,
     }
-    : (!value.assignment && (typeof value.strategy === "string" || typeof value.instruction === "string" || value.focus !== undefined))
+    : (!value.assignment && (value.strategy !== undefined || value.instruction !== undefined || value.focus !== undefined))
       ? { strategy: value.strategy, instruction: value.instruction, focus: value.focus }
       : (typeof value.assignment === "string" && value.assignment.trim() && Array.isArray(value.focus))
         ? {
@@ -5013,9 +5013,24 @@ export function parseBranchPlan(text) {
           focus: value.focus,
         }
         : null;
-  if (!assignment) {
+  if (!rawAssignment) {
     throw new Error("Planner output must contain a summary and one shared assignment");
   }
+  const normalizePlanText = (field) => typeof field === "string"
+    ? field
+    : (Array.isArray(field) && field.length > 0 && field.every((item) => typeof item === "string" && item.trim()))
+      ? field.map((item) => item.trim()).join("\n")
+      : field;
+  const assignment = {
+    strategy: normalizePlanText(rawAssignment.strategy),
+    instruction: normalizePlanText(rawAssignment.instruction),
+    focus: rawAssignment.focus === undefined
+      && Array.isArray(rawAssignment.instruction)
+      && rawAssignment.instruction.length > 0
+      && rawAssignment.instruction.every((item) => typeof item === "string" && item.trim())
+      ? rawAssignment.instruction.slice(0, 5)
+      : rawAssignment.focus,
+  };
   if (typeof assignment.strategy !== "string" || !assignment.strategy.trim()
     || typeof assignment.instruction !== "string" || !assignment.instruction.trim()
     || !Array.isArray(assignment.focus)

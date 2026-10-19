@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import { lstat, open, readFile, readdir } from "node:fs/promises";
@@ -6,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, "..");
 const PUBLIC = path.resolve(HERE, "../public");
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const READ_ONLY_NONBLOCKING = fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0) | (fsConstants.O_NOFOLLOW ?? 0);
@@ -17,6 +19,7 @@ const MAX_SESSION_RECORDS = 2_000;
 const MAX_SESSION_DEPTH = 20;
 const MAX_STRING_CHARS = 4000;
 const STALE_AFTER_MS = 15_000;
+const STALE_RUNNING_SESSION_MS = 15 * 60 * 1000;
 const SECRET_FIELD_PARTS = new Set([
   "authorization", "cookie", "setcookie", "password", "passwd", "secret", "credential",
   "privatekey", "apikey", "apitoken", "accesstoken", "refreshtoken", "authtoken", "bearer",
@@ -1305,6 +1308,7 @@ export function buildSnapshot({ run, events = [], journal = [], manifest = null,
   const streamState = deriveStreamState(mode, lastEventAt, nowMs);
   const resolvedSourceLabel = typeof sourceLabel === "string" && sourceLabel.trim()
     ? sanitizeForDisplay(sourceLabel.trim()) : streamState.label;
+  const resolvedUsage = run?.usage ?? deriveLiveUsageFromAttempts(attempts);
   return {
     loadedAt: new Date(nowMs).toISOString(),
     stream: { ...streamState, label: resolvedSourceLabel, sourceLabel: resolvedSourceLabel, lastEventAt,
@@ -1328,7 +1332,7 @@ export function buildSnapshot({ run, events = [], journal = [], manifest = null,
         requestedAt: sanitizeForDisplay(cancellationRequestedAt),
         observed: cancellationRecorded ? cancellationReason != null || cancellationSignal != null || cancellationRequestedAt != null : null,
       },
-      usage: sanitizeForDisplay(run.usage ?? null),
+      usage: sanitizeForDisplay(resolvedUsage ?? null),
       champion: sanitizeForDisplay(run.champion ? { status: run.champion.status ?? "unknown",
         treeId: run.champion.treeId ?? null, branchId: run.champion.branchId ?? null,
         revisionId: run.champion.revisionId ?? null, artifactSha256: run.champion.artifactSha256 ?? null } : null),
@@ -1401,7 +1405,59 @@ async function attachRevisionArtifacts(runDirectory, run) {
   }
 }
 
-export async function loadSnapshot({ runDirectory, journalFile, manifestFile, accountingFile, mode = "replay", sourceLabel = null, nowMs = Date.now() }) {
+function deriveLiveUsageFromAttempts(attempts) {
+  if (!Array.isArray(attempts) || attempts.length === 0) return null;
+  let measuredSubtotal = 0;
+  let knownAttemptCount = 0;
+  let unknownAttemptCount = 0;
+  let inputKnown = 0;
+  let outputKnown = 0;
+  for (const attempt of attempts) {
+    const t = attempt?.usage?.tokens;
+    const sub = Number.isSafeInteger(t?.measuredSubtotal) ? t.measuredSubtotal
+      : Number.isSafeInteger(t?.total) ? t.total : null;
+    if (Number.isSafeInteger(sub) && sub > 0) {
+      measuredSubtotal += sub;
+      knownAttemptCount++;
+    } else {
+      unknownAttemptCount++;
+    }
+    if (Number.isSafeInteger(t?.input) && t.input >= 0) inputKnown += t.input;
+    if (Number.isSafeInteger(t?.output) && t.output >= 0) outputKnown += t.output;
+  }
+  if (knownAttemptCount === 0) return null;
+  return {
+    measuredAttempts: knownAttemptCount,
+    tokens: {
+      input: unknownAttemptCount === 0 ? inputKnown : null,
+      output: unknownAttemptCount === 0 ? outputKnown : null,
+      total: null,
+      measuredSubtotal,
+      completeness: "partial or unavailable",
+      reason: "live or interrupted session; showing measured attempt subtotal so far",
+    },
+    knownSdkSubtotals: {
+      input: { knownTokens: inputKnown, knownAttemptCount, unknownAttemptCount },
+      output: { knownTokens: outputKnown, knownAttemptCount, unknownAttemptCount },
+    },
+  };
+}
+
+async function latestDirectoryActivityMs(directory) {
+  if (!directory) return null;
+  let latest = null;
+  for (const file of ["events.jsonl", "run.json"]) {
+    try {
+      const stat = await lstat(path.join(directory, file));
+      if (Number.isFinite(stat?.mtimeMs) && (latest === null || stat.mtimeMs > latest)) {
+        latest = stat.mtimeMs;
+      }
+    } catch {}
+  }
+  return latest;
+}
+
+export async function loadSnapshot({ runDirectory, journalFile, manifestFile, accountingFile, mode = "replay", sourceLabel = null, nowMs = Date.now(), sessionStatus = null, active = false }) {
   const [runState, eventLog, journalLog, manifestState, accountingState] = await Promise.all([
     readOptionalJson(path.join(runDirectory, "run.json")),
     readBoundedJsonl(path.join(runDirectory, "events.jsonl")),
@@ -1410,7 +1466,20 @@ export async function loadSnapshot({ runDirectory, journalFile, manifestFile, ac
     readOptionalJson(accountingFile),
   ]);
   await attachRevisionArtifacts(runDirectory, runState.value);
-  return buildSnapshot({ run: runState.value, events: eventLog.rows, journal: journalLog.rows,
+  let effectiveRun = runState.value;
+  if (effectiveRun && typeof effectiveRun === "object" && !Array.isArray(effectiveRun)
+    && String(effectiveRun.status ?? "").toUpperCase() === "RUNNING"
+    && !effectiveRun.finishedAt && !effectiveRun.completedAt) {
+    if (sessionStatus === "INTERRUPTED") {
+      effectiveRun = { ...effectiveRun, status: "INTERRUPTED" };
+    } else if (!active) {
+      const activityMs = await latestDirectoryActivityMs(runDirectory);
+      if (activityMs !== null && Date.now() - activityMs > STALE_RUNNING_SESSION_MS) {
+        effectiveRun = { ...effectiveRun, status: "INTERRUPTED" };
+      }
+    }
+  }
+  return buildSnapshot({ run: effectiveRun, events: eventLog.rows, journal: journalLog.rows,
     eventReferences: eventLog.references, journalReferences: journalLog.references,
     manifest: manifestState.value, accounting: accountingState.value, mode, sourceLabel, nowMs,
     sourceStates: { run: runState.state, events: eventLog.status ?? "available",
@@ -1469,7 +1538,7 @@ async function discoverSessions(config = {}) {
     entries.sort((a, b) => a.name.localeCompare(b.name));
     if (entries.some(entry => entry.name === "run.json" && entry.isFile())) candidates.add(directory);
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() || entry.name.startsWith("archived-interrupted-")) continue;
       if (candidates.size >= MAX_SESSION_RECORDS) {
         scanTruncated = true;
         return;
@@ -1517,11 +1586,18 @@ async function discoverSessions(config = {}) {
     const championId = run.champion?.branchId
       ? sanitizeForDisplay(`${run.champion.treeId ? `${run.champion.treeId}/` : ""}${run.champion.revisionId ?? run.champion.branchId}`)
       : null;
+    let rawStatus = String(run.status ?? "unknown");
+    if (rawStatus.toUpperCase() === "RUNNING" && !run.finishedAt && !run.completedAt && !active) {
+      const activityMs = await latestDirectoryActivityMs(directory);
+      if (activityMs !== null && Date.now() - activityMs > STALE_RUNNING_SESSION_MS) {
+        rawStatus = "INTERRUPTED";
+      }
+    }
     const summary = {
       sessionKey,
       runId: sanitizeForDisplay(rawRunId),
       taskTitle,
-      status: sanitizeForDisplay(run.status ?? "unknown"),
+      status: sanitizeForDisplay(rawStatus),
       startedAt: timestampOf({ startedAt: run.startedAt }),
       finishedAt: timestampOf({ startedAt: run.finishedAt }),
       provider: sanitizeForDisplay(run.provider ?? null),
@@ -1550,6 +1626,11 @@ async function discoverSessions(config = {}) {
     if (aHasTime !== bHasTime) return aHasTime ? -1 : 1;
     return a.sessionKey.localeCompare(b.sessionKey);
   });
+  for (let i = 1; i < sessions.length; i++) {
+    if (String(sessions[i].status ?? "").toUpperCase() === "RUNNING" && !sessions[i].active) {
+      sessions[i].status = "INTERRUPTED";
+    }
+  }
   if (config.dynamicActiveSession && sessions.length > 0 && !sessions.some(session => session.active)) {
     const running = sessions.find(session => String(session.status ?? "").toUpperCase() === "RUNNING") ?? sessions[0];
     if (running) running.active = true;
@@ -1579,6 +1660,8 @@ function configForSession(config, session) {
   return {
     ...config,
     runDirectory: session.directory,
+    sessionStatus: session.status,
+    active: Boolean(session.active),
     journalFile: session.active ? config.journalFile : null,
     manifestFile: session.active ? config.manifestFile : null,
     accountingFile: session.active ? config.accountingFile : null,
@@ -1621,13 +1704,83 @@ const STATIC_FILES = new Map([
   ["/local-monitor-export.mjs", { file: "local-monitor-export.mjs", type: "text/javascript; charset=utf-8" }],
 ]);
 
+const BENCHMARK_RUNNER = path.join(REPO_ROOT, "benchmarks/livecodebench-hard/run_benchmark.mjs");
+const BENCHMARK_SCOREBOARD = path.join(REPO_ROOT, "benchmarks/livecodebench-hard/runs/scoreboard.json");
+
+function readRequestJsonBody(request, maxBytes = 4096) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    request.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error("Request body too large"));
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("end", () => {
+      if (!chunks.length) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch (err) {
+        reject(err);
+      }
+    });
+    request.on("error", reject);
+  });
+}
+
 export function createLocalMonitorServer(rawConfig) {
   const config = {
     ...rawConfig,
     runDirectory: rawConfig?.runDirectory ? path.resolve(rawConfig.runDirectory) : resolveSessionsRoot(rawConfig ?? {}),
   };
   let sessionIndex = null;
+  let benchmarkChild = null;
   const tickets = ticketFunctions();
+
+  async function getBenchmarkStatus() {
+    let available = false;
+    try {
+      available = (await lstat(BENCHMARK_RUNNER)).isFile();
+    } catch {
+      available = false;
+    }
+    const sbState = await readOptionalJson(BENCHMARK_SCOREBOARD);
+    const sb = sbState.state === "available" && sbState.value && typeof sbState.value === "object" ? sbState.value : null;
+    sessionIndex = await discoverSessions(config);
+    const childRunning = Boolean(benchmarkChild && benchmarkChild.exitCode === null && !benchmarkChild.killed);
+    const runningSession = sessionIndex.entries.find(s => String(s.status ?? "").toUpperCase() === "RUNNING") ?? null;
+    const running = childRunning || Boolean(runningSession);
+    const interruptedSessions = sessionIndex.entries.filter(s => String(s.status ?? "").toUpperCase() === "INTERRUPTED").length;
+    const sbInterrupted = Array.isArray(sb?.results)
+      ? sb.results.filter(r => String(r?.status ?? "").toUpperCase() === "INTERRUPTED").length
+      : 0;
+    const interruptedCount = Math.max(interruptedSessions, sbInterrupted);
+    const totalTasks = Number.isSafeInteger(sb?.totalTasks) ? sb.totalTasks : 80;
+    const completedTasks = Number.isSafeInteger(sb?.completedTasks) ? sb.completedTasks : sessionIndex.entries.length;
+    const solvedTasks = Number.isSafeInteger(sb?.solvedTasks)
+      ? sb.solvedTasks
+      : sessionIndex.entries.filter(s => (s.verifiedCandidateCount ?? 0) > 0).length;
+    const remainingTasks = Math.max(0, totalTasks - completedTasks);
+    return {
+      available,
+      running,
+      pid: childRunning ? (benchmarkChild.pid ?? null) : null,
+      activeTask: sanitizeForDisplay(runningSession?.taskTitle ?? sb?.activeTask ?? null),
+      totalTasks,
+      completedTasks,
+      solvedTasks,
+      remainingTasks,
+      interruptedCount,
+    };
+  }
+
   const server = createServer(async (request, response) => {
     const address = server.address();
     const port = address && typeof address === "object" ? address.port : null;
@@ -1645,9 +1798,45 @@ export function createLocalMonitorServer(rawConfig) {
       return;
     }
     const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+    if (pathname === "/api/benchmark/resume" && request.method === "POST") {
+      try {
+        const body = await readRequestJsonBody(request);
+        const status = await getBenchmarkStatus();
+        if (!status.available) return sendJson(response, 404, { error: "Benchmark runner not found." }, "POST");
+        if (status.running) return sendJson(response, 409, { error: "Benchmark is already running.", status }, "POST");
+        const retryInterrupted = Boolean(body?.retryInterrupted);
+        const startIdx = Number.isSafeInteger(body?.start) && body.start >= 0 && body.start <= 79 ? body.start : 0;
+        const endIdx = Number.isSafeInteger(body?.end) && body.end >= startIdx && body.end <= 79 ? body.end : 79;
+        const args = [BENCHMARK_RUNNER, "--start", String(startIdx), "--end", String(endIdx)];
+        if (retryInterrupted) args.push("--retry-interrupted");
+        benchmarkChild = spawn(process.execPath, args, {
+          cwd: REPO_ROOT,
+          stdio: "ignore",
+          env: { ...process.env },
+        });
+        benchmarkChild.once("exit", () => {
+          benchmarkChild = null;
+          sessionIndex = null;
+        });
+        benchmarkChild.once("error", () => {
+          benchmarkChild = null;
+        });
+        const nextStatus = await getBenchmarkStatus();
+        return sendJson(response, 200, { started: true, retryInterrupted, status: nextStatus }, "POST");
+      } catch {
+        return sendJson(response, 400, { error: "Could not start benchmark runner." }, "POST");
+      }
+    }
     if (request.method !== "GET" && request.method !== "HEAD") {
       sendJson(response, 405, { error: "Read-only endpoint." });
       return;
+    }
+    if (pathname === "/api/benchmark/status") {
+      try {
+        return sendJson(response, 200, await getBenchmarkStatus());
+      } catch {
+        return sendJson(response, 500, { error: "Could not read benchmark status." });
+      }
     }
     const staticAsset = STATIC_FILES.get(pathname);
     if (staticAsset) {

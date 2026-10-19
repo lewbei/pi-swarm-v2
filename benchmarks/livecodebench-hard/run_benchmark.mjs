@@ -33,12 +33,14 @@ function parseArgs(argv) {
   let start = 0;
   let end = 79;
   let limit = Infinity;
+  let retryInterrupted = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--start" && argv[i + 1]) start = Number.parseInt(argv[++i], 10);
     else if (argv[i] === "--end" && argv[i + 1]) end = Number.parseInt(argv[++i], 10);
     else if (argv[i] === "--limit" && argv[i + 1]) limit = Number.parseInt(argv[++i], 10);
+    else if (argv[i] === "--retry-interrupted") retryInterrupted = true;
   }
-  return { start, end, limit };
+  return { start, end, limit, retryInterrupted };
 }
 
 function validateGuidanceFile() {
@@ -352,7 +354,7 @@ function runSingleTask(idx, manifestMap) {
 
 async function main() {
   validateGuidanceFile();
-  const { start, end, limit } = parseArgs(process.argv.slice(2));
+  const { start, end, limit, retryInterrupted } = parseArgs(process.argv.slice(2));
   const manifest = loadManifest();
   const manifestMap = new Map(manifest.map((m) => [m.index, m]));
   let executedCount = 0;
@@ -370,6 +372,10 @@ async function main() {
         if (isZeroAttemptSetupFailure(rawRun)) {
           console.log(`[CLEANUP] Removing zero-attempt setup_failed directory for ${slug} (${rawRun.error ?? "setup_failed"})`);
           fs.rmSync(path.join(RUNS_ROOT, slug), { recursive: true, force: true });
+        } else if (retryInterrupted && rawRun?.status === "RUNNING" && !rawRun?.completedAt && !rawRun?.finishedAt) {
+          const archiveDir = path.join(RUNS_ROOT, slug, `archived-interrupted-${Date.now()}`);
+          console.log(`[ARCHIVE] Moving interrupted run ${slug}/out to ${archiveDir}`);
+          fs.renameSync(outDir, archiveDir);
         }
       } catch {}
     }

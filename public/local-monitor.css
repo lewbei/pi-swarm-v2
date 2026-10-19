@@ -52,6 +52,7 @@ h2 { margin: 0; font-size: clamp(20px, 2vw, 27px); letter-spacing: -.04em; font-
 .status-failed, .status-error, .status-blocked { color: var(--red); background: var(--red-dark); border: 1px solid #6a3b3a; }
 .status-completed, .status-pass, .status-succeeded { color: var(--mint); background: var(--mint-dark); border: 1px solid #2d5d4b; }
 .status-unknown, .status-running, .status-planning, .status-cancelled { color: var(--amber); background: var(--amber-dark); border: 1px solid #664d2b; }
+.status-interrupted { color: #d8a6ff; background: #261b33; border: 1px solid #593b75; }
 .muted, .timestamp { color: var(--muted); }
 #run-subtitle { margin: 5px 0 2px; font-size: 10px; overflow-wrap: anywhere; }
 .timestamp { font-size: 9px; font-variant-numeric: tabular-nums; }
@@ -561,6 +562,54 @@ h3 { margin: 0; font-size: 12px; font-weight: 660; letter-spacing: -.01em; }
 .session-status.good { color: var(--mint); }
 .session-status.bad { color: var(--red); }
 .session-status.unknown { color: var(--amber); }
+.session-status.interrupted { color: #d8a6ff; }
+.benchmark-controls {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #101821;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.benchmark-status-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.benchmark-status-text {
+  font-size: 11px;
+  color: #b4c3ce;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.benchmark-actions-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.benchmark-resume-btn,
+.benchmark-retry-btn {
+  flex: 1 1 auto;
+  font-size: 11px;
+  font-weight: 680;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.benchmark-resume-btn:not(:disabled) {
+  border-color: #2d5d4b;
+  background: #152d25;
+  color: var(--mint);
+}
+.benchmark-resume-btn:disabled,
+.benchmark-retry-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .run-context { flex: 0 0 auto; min-height: 0; margin-top: 8px; border-top: 1px solid var(--line-soft); }
 .run-context > summary { padding: 8px 2px 2px; color: #bdc9cf; font-size: 9px; font-weight: 650; cursor: pointer; }
 .run-context[open] { flex: 0 0 42%; display: flex; flex-direction: column; overflow: hidden; }
