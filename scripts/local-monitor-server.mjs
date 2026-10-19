@@ -1201,6 +1201,7 @@ function projectBranches(run) {
                 summary: parsedStdout.summary,
                 items: checkItems,
                 stdout: sanitizeForDisplay(rawChecks?.stdout ?? null),
+                stderr: sanitizeForDisplay(rawChecks?.stderr ?? null),
               },
               diff: {
                 changed: Boolean(revision.diff?.changed || generatedArtifacts.length > 0),

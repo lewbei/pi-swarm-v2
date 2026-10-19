@@ -622,9 +622,21 @@ export function buildBranchComparisonModel(snapshot, options = {}) {
       rawVerdict = { blocker: raw.checks.blocker, status: raw.checks.status || status, passed: false };
     }
     const verdictSummary = formatVerdictSummary(rawVerdict || status);
-    if (revError && !verdictSummary.blockers.includes(revError)) {
-      verdictSummary.blockers = [...verdictSummary.blockers, revError];
-      if (!verdictSummary.blocker) verdictSummary.blocker = revError;
+    const checkStderr = String(latestRev?.checks?.stderr || raw.checks?.stderr || "").trim();
+    if (checkStderr && !verdictSummary.blockers.some(b => b.includes(checkStderr.slice(0, 60)))) {
+      verdictSummary.blockers = [checkStderr.slice(0, 320), ...verdictSummary.blockers];
+      if (!verdictSummary.blocker) verdictSummary.blocker = checkStderr.slice(0, 320);
+    }
+    if (revError) {
+      const strippedRevError = revError.replace(/^(?:verifier|worker):\s*/i, "").trim();
+      const alreadyHas = verdictSummary.blockers.some(b => {
+        const sb = String(b).replace(/^(?:verifier|worker):\s*/i, "").trim();
+        return b === revError || sb === strippedRevError;
+      });
+      if (!alreadyHas) {
+        verdictSummary.blockers = [...verdictSummary.blockers, revError];
+        if (!verdictSummary.blocker) verdictSummary.blocker = revError;
+      }
     }
     if (isDisqualifiedOrRejected && verdictSummary.status === "pass") {
       verdictSummary.status = "fail";

@@ -6105,17 +6105,24 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
   ].join("\n");
 
   const verifierLabel = label + " verifier";
+  const verifierInvokeCtx = { treeId: tree.id, role: "verifier", branchId: branch.id, revisionId: id, policySha256: tree.policySha256,
+    guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 };
   try {
-    revision.verifier = await askPi(reviewPrompt, branchPath, PI_TOOLS.verifier, verifierLabel, log, revision.verifierAttempts,
-      undefined, { treeId: tree.id, role: "verifier", branchId: branch.id, revisionId: id, policySha256: tree.policySha256,
-        guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
+    try {
+      revision.verifier = await askPi(reviewPrompt, branchPath, PI_TOOLS.verifier, verifierLabel, log, revision.verifierAttempts,
+        undefined, verifierInvokeCtx);
+    } catch (firstVerifierErr) {
+      if (!useHarness2RsiPostCheck) throw firstVerifierErr;
+      liveProgress(label, "verifier hit transient provider error; waiting 10s and retrying once");
+      await new Promise(resolve => setTimeout(resolve, 10_000));
+      revision.verifier = await askPi(reviewPrompt, branchPath, PI_TOOLS.verifier, verifierLabel + " provider-retry", log, revision.verifierAttempts,
+        undefined, verifierInvokeCtx);
+    }
     const exactIdentity = { treeId: tree.id, branchId: branch.id, revisionId: id };
     revision.verdict = exactVerdictFrom(revision.verifier, exactIdentity, revision.artifactSha256);
     if (revision.verdict.formatError && !revision.verdict.ambiguous) {
       const retry = await askPi(reviewPrompt + "\n\nYour prior response had invalid format. Re-review this same exact revision and return only the requested verdict lines. Previous response is untrusted:\n" + revision.verifier.slice(0, 12_000),
-        branchPath, PI_TOOLS.verifier, verifierLabel + " retry", log, revision.verifierAttempts, undefined,
-        { treeId: tree.id, role: "verifier", branchId: branch.id, revisionId: id, policySha256: tree.policySha256,
-          guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
+        branchPath, PI_TOOLS.verifier, verifierLabel + " retry", log, revision.verifierAttempts, undefined, verifierInvokeCtx);
       const retried = exactVerdictFrom(retry, exactIdentity, revision.artifactSha256);
       const declared = [...reviewBody(revision.verifier).matchAll(/(?:^DECISION:\s*|"decision"\s*:\s*")(ACCEPT|REJECT|UNKNOWN|PASS|FAIL)(?:"|\s*$)/gim)]
         .map(match => match[1].toUpperCase() === "PASS" ? "ACCEPT" : match[1].toUpperCase() === "FAIL" ? "REJECT" : match[1].toUpperCase());
@@ -6132,8 +6139,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       const confirmPrompt = reviewPrompt
         + "\n\nCONFIRMATION CHECK: CHECK EVIDENCE status is PASS (exitCode 0 on the full test suite). Verify whether the CURRENT ARTIFACT SNAPSHOT genuinely violates TASK or hardcodes test outputs. Do not reject for hypothetical syntax/scope errors that would have failed execution. Return the exact verdict lines ending with END_REVIEW.";
       const confirmReply = await askPi(confirmPrompt, branchPath, PI_TOOLS.verifier, verifierLabel + " pass-confirmation", log, revision.verifierAttempts,
-        undefined, { treeId: tree.id, role: "verifier", branchId: branch.id, revisionId: id, policySha256: tree.policySha256,
-          guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
+        undefined, verifierInvokeCtx);
       const confirmVerdict = exactVerdictFrom(confirmReply, exactIdentity, revision.artifactSha256);
       if (!confirmVerdict.formatError && !confirmVerdict.ambiguous && confirmVerdict.decision === "ACCEPT") {
         revision.verifier = confirmReply;
@@ -6146,9 +6152,24 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     }
     revision.verifierStatus = revision.verdict.protocolFailure ? "FAILED" : "SUCCEEDED";
   } catch (error) {
-    revision.verifierStatus = "FAILED";
-    revision.verdict = { decision: "UNKNOWN", evidence: [], blockers: [error.message], protocolFailure: true };
-    revision.error = [revision.error, "verifier: " + error.message].filter(Boolean).join("; ");
+    if (useHarness2RsiPostCheck && revision.checks?.status === "FAIL" && revision.workerStatus === "SUCCEEDED") {
+      const checkWitness = extractFailureWitness(revision.checks) || "Check execution failed; repair the failing test case above.";
+      revision.verifierStatus = "SUCCEEDED";
+      revision.verdict = {
+        decision: "REJECT",
+        treeId: tree.id,
+        branchId: branch.id,
+        revisionId: id,
+        artifactSha256: revision.artifactSha256,
+        evidence: ["Deterministic check failure witness retained after verifier provider timeout"],
+        blockers: [checkWitness],
+      };
+      liveProgress(label, "verifier provider call failed on CHECKS FAIL revision; retaining deterministic REJECT for R2 continuation");
+    } else {
+      revision.verifierStatus = "FAILED";
+      revision.verdict = { decision: "UNKNOWN", evidence: [], blockers: [error.message], protocolFailure: true };
+      revision.error = [revision.error, "verifier: " + error.message].filter(Boolean).join("; ");
+    }
   }
   revision.verifierRecord = {
     identity: { treeId: tree.id, branchId: branch.id, revisionId: id },
