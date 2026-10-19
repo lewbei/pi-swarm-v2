@@ -1156,9 +1156,29 @@ function projectBranches(run) {
                 }
               : sanitizeForDisplay(revision.diagnosis ?? null);
 
+            const defaultProfileMap = { A: "Terminus-Direct", B: "StateM-Contract", C: "RSRT-SelfReflect", D: "Harness2-Composed" };
+            const harnessProfile = sanitizeForDisplay(revision.harnessProfile ?? defaultProfileMap[String(branchId)] ?? null);
+            const checkComb = `${rawChecks?.stdout ?? ""}\n${rawChecks?.stderr ?? ""}`;
+            const passM = /\bPASS\s+(\d+)\s*\/\s*(\d+)/i.exec(checkComb);
+            const privM = /\bFAIL\s+on\s+PRIVATE\s+case\s+#(\d+)/i.exec(checkComb);
+            const pubM = /\bFAIL\s+on\s+PUBLIC\s+case\s+#(\d+)/i.exec(checkComb);
+            const sFlag = String(rawChecks?.status ?? "").toUpperCase() === "PASS" ? 1 : 0;
+            const pCount = revision.sprReward?.passedChecks
+              ?? (passM ? Number.parseInt(passM[1], 10) : privM ? 3 + Number.parseInt(privM[1], 10) : pubM ? Number.parseInt(pubM[1], 10) : (sFlag ? 10 : 0));
+            const dVal = revision.sprReward?.divisor ?? (passM ? Number.parseInt(passM[2], 10) : 10);
+            const sprVal = revision.sprReward?.spr ?? Number((sFlag + (pCount / (pCount + Math.max(1, dVal)))).toFixed(4));
+            const sprReward = {
+              s: sFlag,
+              passedChecks: pCount,
+              divisor: dVal,
+              spr: sprVal,
+            };
+
             return {
               revisionId,
               revisionUid,
+              harnessProfile,
+              sprReward,
               parentRevisionId: sanitizeForDisplay(revision.parentRevisionId ?? null),
               parentRevisionUid: sanitizeForDisplay(revision.parentRevisionUid ?? null),
               parentArtifactSha256: sanitizeForDisplay(revision.parentArtifactSha256 ?? null),

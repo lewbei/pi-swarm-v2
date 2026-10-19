@@ -1,0 +1,16 @@
+# Verified Experience Library — graphs_trees
+
+Verified contrastive lessons (only Docker PASS + ACCEPT rescues):
+
+- **[1f966a6b-0e17-4c98-bb40-f8645f33ffda] Cue**: Official LiveCodeBench v6 (Hard) Task: LCB/34 (`leetcode:3733` — length-of-longe — failed initially with: R1 (A1): FAIL on PRIVATE case #17: TimeLimitExceeded (>3.50s) with args='[[[0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0,
+  **Lesson**: Use dynamic programming or memoization to precompute the longest path starting from any cell (r, c) moving in one of the four diagonal directions, following the 2, 0, 2, 0 sequence. Since only one clockwise turn is allowed, we can define the state as (r, c, di
+- **[3699fd19-abe0-4c08-bcc9-fd4492e2df70] Cue**: Official LiveCodeBench v6 (Hard) Task: LCB/18 (`atcoder:abc394_f` — Alkane) — failed initially with: T1/A2: FAIL on PUBLIC case #0: COUNTEREXAMPLE input='9\n1 2\n2 3\n3 4\n4 5\n2 6\n2 7\n3 8\n3 9' returned='-1' expected='8'
+  **Lesson**: Use dynamic programming on the tree. Let dp[u][d] be the maximum vertices in a connected subgraph within the subtree of u such that u has degree d in that subgraph (where d in {0, 1, 2, 3, 4}). However, an alkane requires degrees to be 1 or 4. We refine the st
+- **[50fdde14-9aed-4196-aa7a-c9f600a24323] Cue**: Official LiveCodeBench v6 (Hard) Task: LCB/5 (`leetcode:3783` — permutations-iv) — failed initially with: T1/B2: FAIL on PUBLIC case #0: COUNTEREXAMPLE args=[4, 6] returned=[] expected=[3, 4, 1, 2]
+  **Lesson**: 1. Identify the count of odd (n_odd) and even (n_even) numbers in the range [1, n]. n_odd = (n+1)//2, n_even = n//2.
+- **[56e4d217-8d86-4796-9998-e7dc4c74e22d] Cue**: Official LiveCodeBench v6 (Hard) Task: LCB/20 (`leetcode:3765` — minimum-cost-to — failed initially with: R1 (C1): FAIL on PUBLIC case #0: COUNTEREXAMPLE args=[[3, 1, 4], [4, 6, 6], 1] returned=76 expected=110
+  **Lesson**: Use dynamic programming where dp[i][j] represents the minimum cost to divide the prefix of length i into exactly j subarrays. To compute dp[i][j], iterate over all possible split points p < i, where the j-th subarray spans from index p to i-1. The recurrence i
+- **[db40c74a-650a-414e-ae36-288d2183ff4b] Cue**: Official LiveCodeBench v6 (Hard) Task: LCB/31 (`atcoder:arc196_b` — Torus Loop) — failed initially with: T1/A2: FAIL on PUBLIC case #0: COUNTEREXAMPLE input='3\n3 3\nAAB\nAAB\nBBB\n3 3\nBBA\nABA\nAAB\n3 4\nBAAB\nBABA\nBBAA' returned='0\n0\n2' expected='2\n0\n2'
+  **Lesson**: The 'no dead ends' condition implies every cell must have exactly 2 incident segments. This means the segments form a set of disjoint cycles. Type B tiles connect two opposite edges (horizontal or vertical), while Type A tiles connect two adjacent edges. We ca
+- **[fcc3c65b-4c24-42b8-8035-8b79e9058a3f] Cue**: Official LiveCodeBench v6 (Hard) Task: LCB/64 (`leetcode:3692` — shortest-matchi — failed initially with: R1 (A1): FAIL on PUBLIC case #0: COUNTEREXAMPLE args=['abaacbaecebce', 'ba*c*ce'] returned=-1 expected=8
+  **Lesson**: Split p into three segments s1, s2, and s3 based on the two '*' characters. Use a sliding window or precomputed indices to find all occurrences of s1, s2, and s3. For each occurrence of s2, find the earliest possible end of s1 that occurs before s2 starts and 

@@ -4,7 +4,15 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { parseBranchPlan } from "../pi_swarm.mjs";
+import {
+  BRANCH_HARNESS_PROFILES,
+  classifyTaskDomain,
+  computeTerminalRsiReward,
+  parseBranchPlan,
+  recordVerifiedExperience,
+  retrieveDomainExperience,
+  screenRunbookLeakage,
+} from "../pi_swarm.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const fixture = path.join(root, "tests/fixtures/sample-feedback");
@@ -148,4 +156,65 @@ test("parseBranchPlan recovers unescaped quotes inside inline LaTeX math spans (
   const parsed = parseBranchPlan(lcb9Sample);
   assert.equal(parsed.summary, "Minimum cost sort plan.");
   assert.equal(parsed.assignments.length, 4);
+});
+
+test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0) from verified completion (>= 1.0) and Experience Library records verified rescues", async () => {
+  assert.deepEqual(Object.keys(BRANCH_HARNESS_PROFILES), ["A", "B", "C", "D"]);
+  assert.equal(BRANCH_HARNESS_PROFILES.A.id, "Terminus-Direct");
+  assert.equal(BRANCH_HARNESS_PROFILES.B.id, "StateM-Contract");
+  assert.equal(BRANCH_HARNESS_PROFILES.C.id, "RSRT-SelfReflect");
+  assert.equal(BRANCH_HARNESS_PROFILES.D.id, "Harness2-Composed");
+
+  const rFailPub0 = computeTerminalRsiReward({
+    checks: { status: "FAIL", stdout: "", stderr: "FAIL on PUBLIC case #0: COUNTEREXAMPLE" },
+  });
+  const rFailPriv18 = computeTerminalRsiReward({
+    sampleChecks: [{ status: "PASS" }],
+    checks: { status: "FAIL", stdout: "", stderr: "FAIL on PRIVATE case #18: COUNTEREXAMPLE" },
+  });
+  const rPass42 = computeTerminalRsiReward({
+    checks: { status: "PASS", stdout: "PASS 42/42 (2 public + 40 private)\n", stderr: "" },
+  });
+
+  assert.equal(rFailPub0.spr, 0);
+  assert.ok(rFailPriv18.spr > 0 && rFailPriv18.spr < 1, "failed trajectory with 21 passed checks must stay < 1.0 under SPR");
+  assert.ok(rPass42.spr >= 1, "strict PASS must score >= 1.0 under SPR");
+  assert.ok(rFailPub0.spr < rFailPriv18.spr && rFailPriv18.spr < rPass42.spr);
+
+  assert.equal(screenRunbookLeakage("Task", { summary: "S", assignments: [{ strategy: "if input_data == [1,2]: print(42)", instruction: "I" }] }).ok, false);
+  assert.equal(screenRunbookLeakage("Task", { summary: "S", assignments: [{ strategy: "Use O(N log N) Fenwick tree", instruction: "I" }] }).ok, true);
+
+  const tmpLib = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-exp-lib-"));
+  try {
+    const taskText = "# Shortest Path on Directed Graph\nFind shortest path across vertices and edges.";
+    assert.equal(classifyTaskDomain(taskText), "graphs_trees");
+    const rec = await recordVerifiedExperience({
+      libraryRoot: tmpLib,
+      task: taskText,
+      champion: { treeId: "T2", branchId: "A", revisionId: "A1" },
+      report: {
+        runId: "test-lcb-rescue",
+        trees: [
+          {
+            id: "T1",
+            status: "COMPLETED_NO_CHAMPION",
+            plan: { summary: "Naive BFS", assignments: [{ strategy: "BFS", instruction: "BFS" }] },
+            branches: [{ id: "A", revisions: [{ id: "A1", checks: { status: "FAIL", stderr: "FAIL on PRIVATE case #4: TimeLimitExceeded" } }] }],
+          },
+          {
+            id: "T2",
+            status: "VERIFIED_CHAMPION",
+            plan: { summary: "0-1 BFS with deque", assignments: [{ strategy: "Use 0-1 BFS deque in O(V+E)", instruction: "Implement 0-1 BFS" }] },
+            branches: [{ id: "A", revisions: [{ id: "A1", artifactSha256: "abc1234567890", checks: { status: "PASS", stdout: "PASS 42/42\n" } }] }],
+          },
+        ],
+      },
+    });
+    assert.ok(rec);
+    const retrieved = await retrieveDomainExperience(taskText, tmpLib);
+    assert.equal(retrieved.domain, "graphs_trees");
+    assert.match(retrieved.indexExcerpt, /Use 0-1 BFS deque/);
+  } finally {
+    await rm(tmpLib, { recursive: true, force: true });
+  }
 });
