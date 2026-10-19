@@ -212,25 +212,29 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     await rm(tmpLib, { recursive: true, force: true });
   }
 
-  // Adaptive branch count after T2 (T3+)
+  // Adaptive branch count after T1 (T2 and T3)
   assert.equal(determineAdaptiveBranchCount({}, { id: "T1", index: 1 }, []).branchCount, 4);
-  assert.equal(determineAdaptiveBranchCount({}, { id: "T2", index: 2 }, []).branchCount, 4);
+  assert.equal(
+    determineAdaptiveBranchCount({}, { id: "T2", index: 2 }, [], { recommendedBranches: 2 }).branchCount,
+    2,
+    "Explicit planner recommendedBranches is respected in T2 (after T1)",
+  );
   assert.equal(
     determineAdaptiveBranchCount({}, { id: "T3", index: 3 }, [{
       branches: [{ revisions: [{ sprReward: { spr: 0.75 }, checks: { status: "FAIL", stderr: "FAIL on PRIVATE case #20" } }] }],
     }]).branchCount,
     1,
-    "High partial SPR (>= 0.65) in T1/T2 selects 1 focused branch for T3",
+    "High partial SPR (>= 0.65) in prior tree selects 1 focused branch",
   );
   assert.equal(
-    determineAdaptiveBranchCount({}, { id: "T3", index: 3 }, [{
+    determineAdaptiveBranchCount({}, { id: "T2", index: 2 }, [{
       branches: [
         { revisions: [{ sprReward: { spr: 0.25 }, checks: { status: "FAIL", stderr: "FAIL on PRIVATE case #0: err1" } }] },
         { revisions: [{ sprReward: { spr: 0.25 }, checks: { status: "FAIL", stderr: "FAIL on PRIVATE case #1: err2" } }] },
       ],
     }]).branchCount,
     2,
-    "Moderate partial SPR or 2 distinct failures selects 2 branches for T3",
+    "Moderate partial SPR or 2 distinct failures selects 2 branches for T2",
   );
   assert.equal(
     determineAdaptiveBranchCount({}, { id: "T3", index: 3 }, [], { recommendedBranches: 3 }).branchCount,
