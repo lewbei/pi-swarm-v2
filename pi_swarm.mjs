@@ -7695,6 +7695,10 @@ async function main() {
 
   const limits = readLimits();
   let budget = readNimRunBudgetSettings(process.env);
+  if (PROVIDER === "nvidia-diffusiongemma" && !process.env.PI_SWARM_SDK_MODULE) {
+    process.env.PI_SWARM_NIM_REQUESTS_PER_MINUTE ||= "40";
+    process.env.PI_SWARM_NIM_MIN_SPACING_MS ||= "1500";
+  }
   const limiterSettings = readNimLimiterSettings(process.env);
   const startedAt = new Date().toISOString();
   const inheritedStartedAt = process.env.PI_SWARM_RUN_STARTED_MONOTONIC_MS;

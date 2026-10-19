@@ -517,24 +517,28 @@ function renderTop(snapshot) {
   const rpmNoteEl = $("metric-rpm-note");
   if (rpmEl && rpmNoteEl) {
     const isRunningNow = String(run?.status ?? "").toUpperCase() === "RUNNING";
-    const maxRpm = apiRate.maxRequestsPerMinute ?? 10;
+    const isNvidiaProvider = /nvidia/i.test(String(run?.provider ?? ""));
+    const maxRpm = apiRate.maxRequestsPerMinute ?? (isNvidiaProvider ? 40 : null);
     if (isRunningNow && Number.isSafeInteger(apiRate.requestsInWindow)) {
-      rpmEl.textContent = `${apiRate.requestsInWindow} / ${maxRpm} RPM`;
+      rpmEl.textContent = maxRpm ? `${apiRate.requestsInWindow} / ${maxRpm} RPM` : `${apiRate.requestsInWindow} RPM`;
     } else if (typeof apiRate.avgPerMinute === "number" && Number.isFinite(apiRate.avgPerMinute)) {
-      rpmEl.textContent = `${apiRate.avgPerMinute.toFixed(1)} / min`;
+      rpmEl.textContent = maxRpm ? `${apiRate.avgPerMinute.toFixed(1)} / ${maxRpm} RPM` : `${apiRate.avgPerMinute.toFixed(1)} / min`;
     } else if (Number.isSafeInteger(apiRate.requestsInWindow)) {
-      rpmEl.textContent = `${apiRate.requestsInWindow} / ${maxRpm} RPM`;
+      rpmEl.textContent = maxRpm ? `${apiRate.requestsInWindow} / ${maxRpm} RPM` : `${apiRate.requestsInWindow} RPM`;
     } else {
-      rpmEl.textContent = "Unknown";
+      rpmEl.textContent = maxRpm ? `0 / ${maxRpm} RPM` : "Unknown";
     }
     const rpmNotes = [];
+    if (maxRpm === 40 || isNvidiaProvider) {
+      rpmNotes.push("NVIDIA NIM max 40 RPM");
+    } else if (maxRpm) {
+      rpmNotes.push(`Max ${maxRpm} RPM`);
+    }
     if (typeof apiRate.avgPerMinute === "number" && Number.isFinite(apiRate.avgPerMinute)) {
       rpmNotes.push(`Avg ${apiRate.avgPerMinute.toFixed(1)}/min`);
     }
     if (Number.isSafeInteger(apiRate.peakPerMinute)) {
-      rpmNotes.push(`Peak ${apiRate.peakPerMinute}/${maxRpm} RPM`);
-    } else {
-      rpmNotes.push(`Limit ${maxRpm}/min`);
+      rpmNotes.push(maxRpm ? `Peak ${apiRate.peakPerMinute}/${maxRpm} RPM` : `Peak ${apiRate.peakPerMinute} RPM`);
     }
     if (Number.isSafeInteger(apiRate.totalCalls) && typeof apiRate.elapsedMs === "number" && apiRate.elapsedMs > 0) {
       rpmNotes.push(`${apiRate.totalCalls} calls in ${(apiRate.elapsedMs / 60000).toFixed(1)}m`);

@@ -1426,9 +1426,14 @@ async function attachRevisionArtifacts(runDirectory, run) {
 
 function computeApiRateTelemetry(run, events = [], attempts = [], lastEventAt = null, nowMs = Date.now()) {
   const nimSnap = run?.nimHttpTransport?.snapshot ?? run?.nimTransport?.snapshot ?? null;
-  const maxRequestsPerMinute = Number.isSafeInteger(nimSnap?.maxRequestsPerMinute)
-    ? nimSnap.maxRequestsPerMinute
-    : (Number.isSafeInteger(run?.config?.nimMaxRequestsPerMinute) ? run.config.nimMaxRequestsPerMinute : 10);
+  const isNvidiaNim = /nvidia/i.test(String(run?.provider ?? ""))
+    || (Array.isArray(run?.usage?.providerModels) && run.usage.providerModels.some(m => /nvidia/i.test(String(m?.provider ?? ""))))
+    || (Array.isArray(events) && events.some(e => /nvidia/i.test(String(e?.provider ?? ""))));
+  const maxRequestsPerMinute = isNvidiaNim
+    ? 40
+    : (Number.isSafeInteger(nimSnap?.maxRequestsPerMinute)
+        ? nimSnap.maxRequestsPerMinute
+        : (Number.isSafeInteger(run?.config?.nimMaxRequestsPerMinute) ? run.config.nimMaxRequestsPerMinute : null));
 
   const submittedEvents = Array.isArray(events)
     ? events.filter(e => e?.type === "nim_http_attempt_submitted" || e?.type === "nim_http_response")

@@ -318,6 +318,8 @@ function runSingleTask(idx, manifestMap) {
           ...process.env,
           PI_SWARM_MAX_TREES: process.env.PI_SWARM_MAX_TREES ?? "3",
           PI_SWARM_MAX_EXPANSIONS: process.env.PI_SWARM_MAX_EXPANSIONS ?? "2",
+          PI_SWARM_NIM_REQUESTS_PER_MINUTE: process.env.PI_SWARM_NIM_REQUESTS_PER_MINUTE ?? "40",
+          PI_SWARM_NIM_MIN_SPACING_MS: process.env.PI_SWARM_NIM_MIN_SPACING_MS ?? "1500",
           PI_SWARM_NIM_MAX_INFLIGHT: process.env.PI_SWARM_NIM_MAX_INFLIGHT ?? "4",
           PI_SWARM_NIM_MAX_429_RETRIES: process.env.PI_SWARM_NIM_MAX_429_RETRIES ?? "5",
           PI_SWARM_NIM_MAX_RUN_ATTEMPTS: process.env.PI_SWARM_NIM_MAX_RUN_ATTEMPTS ?? "400",
