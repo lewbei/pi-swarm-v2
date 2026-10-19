@@ -5872,10 +5872,18 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
   if (extraGuidance) tree.plannerGuidanceReceipt = { schemaVersion: 1, policySha256: tree.policySha256,
     guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance)), scope: "session.prompt input; not provider delivery",
     prompts: [{ label, prompt: redact(initialPrompt) }] };
-  tree.plannerResponse = await askPi(extraGuidance ? redact(initialPrompt) : initialPrompt,
-    baseline, PI_TOOLS.planner, label, log, tree.plannerAttempts, undefined,
-    { treeId: tree.id, role: "planner", policySha256: tree.policySha256,
-      guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
+  const plannerInvokeCtx = { treeId: tree.id, role: "planner", policySha256: tree.policySha256,
+    guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 };
+  try {
+    tree.plannerResponse = await askPi(extraGuidance ? redact(initialPrompt) : initialPrompt,
+      baseline, PI_TOOLS.planner, label, log, tree.plannerAttempts, undefined, plannerInvokeCtx);
+  } catch (plannerErr) {
+    if (!useHarness2Rsi) throw plannerErr;
+    liveProgress(label, "planner call hit transient provider/rate-limit error; waiting 15s and retrying once");
+    await new Promise(resolve => setTimeout(resolve, 15_000));
+    tree.plannerResponse = await askPi(extraGuidance ? redact(initialPrompt) : initialPrompt,
+      baseline, PI_TOOLS.planner, label + " retry", log, tree.plannerAttempts, undefined, plannerInvokeCtx);
+  }
   await log.save();
   try {
     tree.plan = parseBranchPlan(tree.plannerResponse);
@@ -7702,6 +7710,8 @@ async function main() {
     && !process.env.PI_SWARM_SDK_MODULE && !process.env.PI_SWARM_POLICY_IMPROVEMENT) {
     process.env.PI_SWARM_NIM_REQUESTS_PER_MINUTE ||= "40";
     process.env.PI_SWARM_NIM_MIN_SPACING_MS ||= "1500";
+    process.env.PI_SWARM_NIM_MAX_429_RETRIES ||= "12";
+    process.env.PI_SWARM_NIM_BACKOFF_BASE_MS ||= "3000";
   }
   const limiterSettings = readNimLimiterSettings(process.env);
   const startedAt = new Date().toISOString();

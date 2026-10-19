@@ -60,6 +60,12 @@ function validateGuidanceFile() {
   }
 }
 
+function isPreWorkerPlanningDrop(run) {
+  if (!run || run.coordinator?.stopReason !== "planning_failed") return false;
+  const trees = Array.isArray(run.trees) ? run.trees : [];
+  return trees.length <= 1 && trees.every(t => !Array.isArray(t?.branches) || t.branches.length === 0);
+}
+
 function isZeroAttemptSetupFailure(run) {
   return (
     run?.coordinator?.stopReason === "setup_failed"
@@ -321,7 +327,8 @@ function runSingleTask(idx, manifestMap) {
           PI_SWARM_NIM_REQUESTS_PER_MINUTE: process.env.PI_SWARM_NIM_REQUESTS_PER_MINUTE ?? "40",
           PI_SWARM_NIM_MIN_SPACING_MS: process.env.PI_SWARM_NIM_MIN_SPACING_MS ?? "1500",
           PI_SWARM_NIM_MAX_INFLIGHT: process.env.PI_SWARM_NIM_MAX_INFLIGHT ?? "4",
-          PI_SWARM_NIM_MAX_429_RETRIES: process.env.PI_SWARM_NIM_MAX_429_RETRIES ?? "5",
+          PI_SWARM_NIM_MAX_429_RETRIES: process.env.PI_SWARM_NIM_MAX_429_RETRIES ?? "12",
+          PI_SWARM_NIM_BACKOFF_BASE_MS: process.env.PI_SWARM_NIM_BACKOFF_BASE_MS ?? "3000",
           PI_SWARM_NIM_MAX_RUN_ATTEMPTS: process.env.PI_SWARM_NIM_MAX_RUN_ATTEMPTS ?? "400",
           PI_SWARM_CHECK: checkJsonPath,
           ...(fs.existsSync(guidancePath)
@@ -374,9 +381,12 @@ async function main() {
         if (isZeroAttemptSetupFailure(rawRun)) {
           console.log(`[CLEANUP] Removing zero-attempt setup_failed directory for ${slug} (${rawRun.error ?? "setup_failed"})`);
           fs.rmSync(path.join(RUNS_ROOT, slug), { recursive: true, force: true });
-        } else if (retryInterrupted && rawRun?.status === "RUNNING" && !rawRun?.completedAt && !rawRun?.finishedAt) {
+        } else if (retryInterrupted && (
+          (rawRun?.status === "RUNNING" && !rawRun?.completedAt && !rawRun?.finishedAt)
+          || isPreWorkerPlanningDrop(rawRun)
+        )) {
           const archiveDir = path.join(RUNS_ROOT, slug, `archived-interrupted-${Date.now()}`);
-          console.log(`[ARCHIVE] Moving interrupted run ${slug}/out to ${archiveDir}`);
+          console.log(`[ARCHIVE] Moving interrupted/pre-worker-failed run ${slug}/out to ${archiveDir}`);
           fs.renameSync(outDir, archiveDir);
         }
       } catch {}
