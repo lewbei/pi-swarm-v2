@@ -5203,9 +5203,15 @@ export function parseBranchPlan(text) {
     : (Array.isArray(field) && field.length > 0 && field.every((item) => typeof item === "string" && item.trim()))
       ? field.map((item) => item.trim()).join("\n")
       : field;
+  const normalizedStrategy = normalizePlanText(rawAssignment.strategy);
+  const normalizedInstruction = normalizePlanText(rawAssignment.instruction);
   const assignment = {
-    strategy: normalizePlanText(rawAssignment.strategy),
-    instruction: normalizePlanText(rawAssignment.instruction),
+    strategy: (typeof normalizedStrategy === "string" && normalizedStrategy.trim())
+      ? normalizedStrategy
+      : (typeof normalizedInstruction === "string" && normalizedInstruction.trim() ? value.summary : normalizedStrategy),
+    instruction: (typeof normalizedInstruction === "string" && normalizedInstruction.trim())
+      ? normalizedInstruction
+      : normalizedStrategy,
     focus: rawAssignment.focus === undefined
       && Array.isArray(rawAssignment.instruction)
       && rawAssignment.instruction.length > 0
