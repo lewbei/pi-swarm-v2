@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { parseBranchPlan } from "../pi_swarm.mjs";
+
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const fixture = path.join(root, "tests/fixtures/sample-feedback");
+
+async function runCase(mode = "feedback", checkFile = "check.json") {
+  const folder = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-sample-test-"));
+  await mkdir(folder, { recursive: true });
+  const out = path.join(folder, "run");
+  const env = {};
+  for (const key of ["HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "XDG_RUNTIME_DIR", "DOCKER_HOST", "DOCKER_CONTEXT",
+    "DOCKER_CONFIG", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"]) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
+  env.PATH = (process.env.PATH || "").split(path.delimiter).filter(item => item !== path.join(root, "tests/mocks")).join(path.delimiter);
+  Object.assign(env, {
+    PI_PROVIDER: "mock",
+    PI_MODEL: "mock",
+    PI_SWARM_SDK_MODULE: path.join(root, "tests/mocks/sample-feedback-sdk.mjs"),
+    PI_SWARM_MAX_TREES: "1",
+    PI_SWARM_MAX_EXPANSIONS: "1",
+    PI_SWARM_MAX_STAGNANT_EXPANSIONS: "1",
+    PI_SWARM_POLICY_IMPROVEMENT: "0",
+    PI_SWARM_CHECK: path.join(fixture, checkFile),
+    SWARM_SAMPLE_CASE: mode,
+  });
+  const task = await readFile(path.join(fixture, "workspace/task.md"), "utf8");
+  const child = spawn(process.execPath, [path.join(root, "pi_swarm.mjs"), path.join(fixture, "workspace"), out, task], { env, cwd: folder });
+  let output = "";
+  child.stdout.on("data", chunk => output += chunk);
+  child.stderr.on("data", chunk => output += chunk);
+  const code = await new Promise((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });
+  const report = JSON.parse(await readFile(path.join(out, "run.json"), "utf8"));
+  const calls = (await readFile(path.join(out, "sdk-calls.jsonl"), "utf8")).trim().split(/\r?\n/).map(JSON.parse);
+  let sampleResults = [];
+  try {
+    sampleResults = (await readFile(path.join(out, "sample-results.jsonl"), "utf8")).trim().split(/\r?\n/).filter(Boolean).map(JSON.parse);
+  } catch {
+    sampleResults = [];
+  }
+  return {
+    code, folder, out, report, calls, sampleResults, output,
+    cleanup: () => rm(folder, { recursive: true, force: true }),
+  };
+}
+
+test("worker run_samples tool executes public samples in Docker and repairs sample #0 failure inside R1", async () => {
+  const r = await runCase("feedback", "check.json");
+  try {
+    assert.equal(r.code, 0, r.output);
+    const a1 = r.report.trees[0].branches.find(b => b.id === "A").revisions[0];
+    assert.equal(a1.checks.status, "PASS");
+    assert.equal(a1.acceptanceStatus, "ACCEPTED");
+    assert.equal(Array.isArray(a1.sampleChecks), true);
+    assert.equal(a1.sampleChecks.length, 2);
+    assert.equal(a1.sampleChecks[0].status, "FAIL");
+    assert.equal(a1.sampleChecks[1].status, "PASS");
+    const workerCall = r.calls.find(c => c.role === "worker");
+    assert.ok(workerCall.customTools.includes("run_samples"), "worker receives run_samples when check.json declares samples");
+    const nonWorkers = r.calls.filter(c => c.role !== "worker");
+    for (const c of nonWorkers) {
+      assert.ok(!c.customTools.includes("run_samples"), "planner/verifier/comparator must never receive run_samples");
+    }
+  } finally {
+    await r.cleanup();
+  }
+});
+
+test("passing public samples never grants acceptance when private checks fail", async () => {
+  const r = await runCase("overfit", "check.json");
+  try {
+    const a1 = r.report.trees[0].branches.find(b => b.id === "A").revisions[0];
+    assert.equal(a1.sampleChecks.length, 1);
+    assert.equal(a1.sampleChecks[0].status, "PASS", "overfit solution passes public sample");
+    assert.equal(a1.checks.status, "FAIL", "full check suite fails on private case");
+    assert.equal(a1.acceptanceStatus, "REJECTED", "sample PASS cannot authorize acceptance");
+    assert.equal(r.report.champion, null);
+  } finally {
+    await r.cleanup();
+  }
+});
+
+test("run_samples enforces per-revision call cap and is omitted when check.json has no samples block", async () => {
+  const capped = await runCase("cap", "check.json");
+  try {
+    const a1Results = capped.sampleResults.filter(s => s.revision === "A1");
+    assert.equal(a1Results.length, 3);
+    assert.equal(a1Results[0].outcome, "RESULT");
+    assert.equal(a1Results[1].outcome, "RESULT");
+    assert.equal(a1Results[2].outcome, "ERROR");
+    assert.match(a1Results[2].error, /maximum sample check calls/i);
+  } finally {
+    await capped.cleanup();
+  }
+
+  const noSamples = await runCase("no-samples", "check-no-samples.json");
+  try {
+    const workerCall = noSamples.calls.find(c => c.role === "worker");
+    assert.ok(!workerCall.customTools.includes("run_samples"), "no run_samples tool when check.json omits samples");
+  } finally {
+    await noSamples.cleanup();
+  }
+});
+
+test("contradicted verifier syntax-error claims are annotated when check evidence proves code executed", async () => {
+  const r = await runCase("contradicted", "check-no-samples.json");
+  try {
+    const a1 = r.report.trees[0].branches.find(b => b.id === "A").revisions[0];
+    assert.equal(a1.checks.status, "FAIL");
+    assert.match(a1.checks.stderr, /returned='2' expected='3'/);
+    // Check diagnosis must appear first so counterexample is never buried, and contradicted syntax claims are flagged
+    assert.ok(a1.diagnosis.indexOf("CHECKS FAIL:") < a1.diagnosis.indexOf("VERIFIER REJECT:"),
+      "executable check counterexample should precede advisory verifier prose in diagnosis");
+    assert.match(a1.diagnosis, /NOTE: Check execution ran the code and produced runtime output; ignore unexecuted syntax-error claims/i);
+  } finally {
+    await r.cleanup();
+  }
+
+  const realSyntax = await runCase("real-syntax", "check-no-samples.json");
+  try {
+    const a1 = realSyntax.report.trees[0].branches.find(b => b.id === "A").revisions[0];
+    assert.equal(a1.checks.status, "FAIL");
+    assert.match(a1.checks.stderr, /SyntaxError/);
+    assert.doesNotMatch(a1.diagnosis, /ignore unexecuted syntax-error claims/i);
+  } finally {
+    await realSyntax.cleanup();
+  }
+});
+
+test("parseBranchPlan recovers unescaped quotes inside inline LaTeX math spans (LCB_9 and LCB_16 regressions)", () => {
+  const lcb9Sample = JSON.stringify({
+    summary: "Minimum cost sort plan.",
+    assignment: {
+      strategy: "Consider swaps",
+      instruction: "PLACEHOLDER",
+      focus: ["n=1", "sorted", "reverse"],
+    },
+  }).replace(
+    "\"PLACEHOLDER\"",
+    "\"Is it possible the cost is $i$ where $i$ is the *right* index? No, \"swap $P_i$ and $P_{i+1}$ costs $i$\" and $\\\\sum_{k=1}^N (\\\\text{count})\"\"",
+  );
+  const parsed = parseBranchPlan(lcb9Sample);
+  assert.equal(parsed.summary, "Minimum cost sort plan.");
+  assert.equal(parsed.assignments.length, 4);
+});

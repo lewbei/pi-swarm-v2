@@ -169,3 +169,18 @@ for (const [mode, name, expectedBlockers] of [
     } finally { await r.cleanup(); }
   });
 }
+
+test("benchmark planner-guidance.json files satisfy normalizeGuidance 8-line and 4096-byte limits", async () => {
+  const guidancePath = path.join(root, "benchmarks/livecodebench-hard/planner-guidance.json");
+  const text = await readFile(guidancePath, "utf8").catch(() => null);
+  if (!text) return;
+  const doc = JSON.parse(text);
+  assert.equal(doc.schemaVersion, 1);
+  assert.ok(Array.isArray(doc.guidance), "guidance must be an array");
+  assert.ok(doc.guidance.length <= 8, `guidance has ${doc.guidance.length} lines (max 8)`);
+  const normalized = doc.guidance.map(line => line.replace(/\s+/g, " ").trim());
+  assert.equal(new Set(normalized).size, normalized.length, "guidance lines must be unique");
+  const byteLen = Buffer.byteLength(normalized.join("\n"));
+  assert.ok(byteLen <= 4096, `planner-guidance.json normalized byte length ${byteLen} exceeds 4096 bytes`);
+});
+

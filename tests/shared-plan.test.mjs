@@ -94,3 +94,27 @@ test("old four-strategy planner output fails closed instead of choosing a fallba
     assert.ok(result.calls.every(call=>call.role==="planner"));
   } finally {await result.cleanup();}
 });
+test("parseBranchPlan recovers unescaped LaTeX backslashes and normalizes flat or string-assignment shared plans while rejecting invalid shapes", async () => {
+  const { parseBranchPlan } = await import("../pi_swarm.mjs");
+  const flatLatex = String.raw`{"summary":"Solve for 1 \le N \le 10^5","strategy":"Use O(N \log N) Fenwick tree","instruction":"Compute \sum_{i=1}^N a_i \pmod{10^9+7}","focus":["Check N=1","Verify \pmod{10^9+7}"]}`;
+  const parsedFlat = parseBranchPlan(flatLatex);
+  assert.equal(parsedFlat.assignments.length, 4);
+  assert.equal(parsedFlat.assignments[0].strategy, String.raw`Use O(N \log N) Fenwick tree`);
+  assert.deepEqual(parsedFlat.assignments[0].focus, ["Check N=1", String.raw`Verify \pmod{10^9+7}`]);
+
+  const stringAssignment = JSON.stringify({
+    summary: "Bitmask DP over grid states",
+    assignment: "Implement profile DP in solution.py and write answer.txt.",
+    focus: ["Base case N=0", "Modulo arithmetic"],
+  });
+  const parsedString = parseBranchPlan(stringAssignment);
+  assert.equal(parsedString.assignments.length, 4);
+  assert.equal(parsedString.assignments[0].strategy, "Bitmask DP over grid states");
+  assert.equal(parsedString.assignments[0].instruction, "Implement profile DP in solution.py and write answer.txt.");
+
+  assert.throws(() => parseBranchPlan(JSON.stringify({
+    summary: "Bad focus",
+    assignment: { strategy: "S", instruction: "I", focus: "scalar" },
+  })), /Planner shared assignment had an invalid shape/);
+});
+
