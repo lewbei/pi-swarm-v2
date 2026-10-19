@@ -82,8 +82,8 @@ function formatTime(value, includeDate = false) {
   if (!value || !Number.isFinite(Date.parse(value))) return "Time unavailable";
   const date = new Date(value);
   return new Intl.DateTimeFormat(undefined, includeDate
-    ? { dateStyle: "medium", timeStyle: "medium", timeZone: "UTC" }
-    : { timeStyle: "medium", timeZone: "UTC" }).format(date) + " UTC";
+    ? { dateStyle: "medium", timeStyle: "medium" }
+    : { timeStyle: "medium" }).format(date);
 }
 
 function formatStoredTime(value) {

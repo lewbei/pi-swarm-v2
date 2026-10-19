@@ -274,11 +274,17 @@ export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth
 
 export function formatTimelineTick(atMs, spanMs) {
   const date = new Date(atMs);
-  if (spanMs < 10_000) return date.toISOString().slice(11, 23);
+  if (spanMs < 10_000) {
+    const hh = String(date.getHours()).padStart(2, "0");
+    const mm = String(date.getMinutes()).padStart(2, "0");
+    const ss = String(date.getSeconds()).padStart(2, "0");
+    const ms = String(date.getMilliseconds()).padStart(3, "0");
+    return `${hh}:${mm}:${ss}.${ms}`;
+  }
   let options;
-  if (spanMs < 3_600_000) options = { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC" };
-  else if (spanMs < 86_400_000) options = { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" };
-  else options = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" };
+  if (spanMs < 3_600_000) options = { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false };
+  else if (spanMs < 86_400_000) options = { hour: "2-digit", minute: "2-digit", hour12: false };
+  else options = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false };
   return new Intl.DateTimeFormat(undefined, options).format(date);
 }
 
