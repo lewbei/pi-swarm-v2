@@ -5088,6 +5088,64 @@ export function computeTerminalRsiReward(revision, checkConfig = null) {
   return { s, passedChecks, totalChecks, divisor, fdr, spr, failureStage };
 }
 
+export function computeUnifiedTreeObjective(tree, report = null, { lambdaBatch = 0.05, lambdaCall = 0.05, maxExpectedCalls = 40 } = {}) {
+  const branches = Array.isArray(tree?.branches) ? tree.branches : [];
+  let bestSpr = 0;
+  let bestRevision = null;
+  let discoveryRevisions = 0;
+  let sequentialBatches = 0;
+  let verifiedSuccess = (tree?.champion || (Array.isArray(tree?.verifiedCandidates) && tree.verifiedCandidates.length > 0)) ? 1 : 0;
+
+  for (const branch of branches) {
+    const revs = Array.isArray(branch?.revisions) ? branch.revisions : [];
+    discoveryRevisions += revs.length;
+    if (revs.length > sequentialBatches) sequentialBatches = revs.length;
+    if (branch?.status === "SOLVED") verifiedSuccess = 1;
+    for (const rev of revs) {
+      const sprObj = rev?.sprReward || computeTerminalRsiReward(rev, report?.check);
+      if (!bestRevision || sprObj.spr > bestSpr) {
+        bestSpr = sprObj.spr;
+        bestRevision = {
+          branchId: branch.id,
+          revisionId: rev.id,
+          spr: sprObj.spr,
+          passedChecks: sprObj.passedChecks,
+          failureStage: sprObj.failureStage,
+        };
+      }
+    }
+  }
+
+  const bestQuality = verifiedSuccess === 1
+    ? 1.0
+    : Number(Math.min(0.4999, Math.max(0, bestSpr / 2)).toFixed(4));
+  const sdkAttempts = (tree?.plannerAttempts?.length || 0)
+    + (tree?.plannerRepairAttempts?.length || 0)
+    + (tree?.comparisonAttempts?.length || 0)
+    + branches.reduce((sum, b) => sum + (b?.revisions || []).reduce((rSum, r) =>
+      rSum + (r?.workerAttempts?.length || 0) + (r?.verifierAttempts?.length || 0), 0), 0);
+  const batchPenalty = discoveryRevisions > 0
+    ? Number((lambdaBatch * (sequentialBatches / discoveryRevisions)).toFixed(4))
+    : 0;
+  const callPenalty = Number((lambdaCall * Math.min(1, sdkAttempts / Math.max(1, maxExpectedCalls))).toFixed(4));
+  const objectiveScore = Number((bestQuality - batchPenalty - callPenalty).toFixed(4));
+
+  return {
+    schemaVersion: 1,
+    treeId: tree?.id || null,
+    verifiedSuccess,
+    bestQuality,
+    bestSpr,
+    discoveryRevisions,
+    sequentialBatches,
+    sdkAttempts,
+    batchPenalty,
+    callPenalty,
+    objectiveScore,
+    bestRevision,
+  };
+}
+
 export function classifyTaskDomain(taskText) {
   const low = String(taskText ?? "").toLowerCase();
   if (/\b(?:tree|graph|vertex|vertices|edge|connected|shortest path|bipartite|cycle|dag|topological|flow|matching)\b/.test(low)) {
@@ -5178,12 +5236,29 @@ function createWorkerRunSamplesTool({ report, tree, branch, revision, branchPath
           await rm(probeFile, { force: true }).catch(() => {});
         }
       }
+      const sampleSprObj = computeTerminalRsiReward({ checks: result }, report.check);
+      const prevReceipt = revision.sampleChecks.at(-1) || null;
+      const previousSampleSpr = typeof prevReceipt?.sampleSpr === "number" ? prevReceipt.sampleSpr : null;
+      const deltaSpr = previousSampleSpr !== null ? Number((sampleSprObj.spr - previousSampleSpr).toFixed(4)) : null;
+      const trialDirection = previousSampleSpr === null
+        ? "INITIAL"
+        : deltaSpr > 0
+          ? "IMPROVED"
+          : deltaSpr < 0
+            ? "REGRESSED"
+            : "UNCHANGED";
       const receipt = {
         callNumber,
         status: result.status,
         exitCode: result.exitCode,
         artifactSha256: result.artifactSha256,
         durationMs: result.durationMs,
+        sampleSpr: sampleSprObj.spr,
+        passedChecks: sampleSprObj.passedChecks,
+        failureStage: sampleSprObj.failureStage,
+        previousSampleSpr,
+        deltaSpr,
+        trialDirection,
         stdout: (result.stdout || "").slice(0, 1_000),
         stderr: (result.stderr || "").slice(0, 1_000),
         error: result.error || null,
@@ -5192,9 +5267,12 @@ function createWorkerRunSamplesTool({ report, tree, branch, revision, branchPath
       revision.sampleChecks.push(receipt);
       await log.event(label, { type: "sample_check", ...receipt });
       await log.save();
+      const deltaText = deltaSpr !== null
+        ? `, delta=${deltaSpr >= 0 ? "+" : ""}${deltaSpr} [${trialDirection}${trialDirection === "REGRESSED" ? " — fix or revert regression before finishing!" : ""}]`
+        : ` [${trialDirection}]`;
       const lines = [
         `SAMPLE CHECK #${callNumber} (public samples only; does NOT verify private tests):`,
-        `STATUS: ${result.status} (exitCode: ${result.exitCode ?? "null"})`,
+        `STATUS: ${result.status} (exitCode: ${result.exitCode ?? "null"}, R_sample: ${sampleSprObj.spr}, passed: ${sampleSprObj.passedChecks}, stage: ${sampleSprObj.failureStage}${deltaText})`,
       ];
       if (result.stdout?.trim()) lines.push("STDOUT:\n" + result.stdout.trim().slice(0, 1_000));
       if (result.stderr?.trim()) lines.push("STDERR:\n" + result.stderr.trim().slice(0, 1_000));
@@ -5943,6 +6021,9 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
   const label = tree.id + " planner";
   const useHarness2Rsi = !process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1";
   const priorOutcomes = [], priorOutcomeOmitted = [], priorTreePlans = [];
+  let overallBestPriorBranch = null;
+  let totalInvFailures = 0;
+  let totalDomFailures = 0;
   for (const previous of previousTrees) {
     const distinctCheckFailures = [], distinctVerifierBlockers = [];
     const invExecutionFailures = [], domAlgorithmicFailures = [];
@@ -5960,13 +6041,25 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
         if (terminal) {
           const sprObj = terminal.sprReward || computeTerminalRsiReward(terminal, report.check);
           if (!bestSprBranch || sprObj.spr > bestSprBranch.spr) {
+            let codeExcerpt = null;
+            if (useHarness2Rsi && sprObj.spr >= 0.50 && terminal.workspace) {
+              try {
+                const rawSol = await readFile(path.join(terminal.workspace, "solution.py"), "utf8");
+                if (rawSol.trim()) codeExcerpt = redact(rawSol.trim()).slice(0, 2_400);
+              } catch {}
+            }
             bestSprBranch = {
+              treeId: previous.id,
               branchId: branch.id,
               revisionId: terminal.id,
               spr: sprObj.spr,
               passedChecks: sprObj.passedChecks,
               failureStage: sprObj.failureStage,
+              ...(codeExcerpt ? { codeExcerpt } : {}),
             };
+            if (!overallBestPriorBranch || sprObj.spr > overallBestPriorBranch.spr) {
+              overallBestPriorBranch = bestSprBranch;
+            }
           }
         }
         if (terminal?.checks?.status === "FAIL") {
@@ -5997,6 +6090,8 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
         ...(reason ? { evidenceOmittedReason: reason, executionError: terminal?.error || null } : {}) });
     }
     if (previous?.plan) {
+      totalInvFailures += invExecutionFailures.length;
+      totalDomFailures += domAlgorithmicFailures.length;
       const assignment = previous.plan.assignments?.[0] || {};
       priorTreePlans.push({
         treeId: previous.id,
@@ -6014,6 +6109,28 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     }
   }
   const domainExperience = useHarness2Rsi ? await retrieveDomainExperience(task) : null;
+  if (useHarness2Rsi && previousTrees.length > 0) {
+    const maxPriorSpr = overallBestPriorBranch?.spr ?? 0;
+    const regime = maxPriorSpr >= 0.50 ? "SURGICAL_REFINEMENT" : "ALGORITHMIC_PIVOT";
+    tree.replanDiagnostics = {
+      treeId: tree.id,
+      regime,
+      maxPriorSpr,
+      bestPriorBranch: overallBestPriorBranch ? {
+        treeId: overallBestPriorBranch.treeId,
+        branchId: overallBestPriorBranch.branchId,
+        revisionId: overallBestPriorBranch.revisionId,
+        spr: overallBestPriorBranch.spr,
+        passedChecks: overallBestPriorBranch.passedChecks,
+        failureStage: overallBestPriorBranch.failureStage,
+        hasCodeExcerpt: Boolean(overallBestPriorBranch.codeExcerpt),
+      } : null,
+      invFailureCount: totalInvFailures,
+      domFailureCount: totalDomFailures,
+      experienceLibraryDomain: domainExperience?.domain || null,
+    };
+    await log.event(label, { type: "tree_replan_diagnostics", ...tree.replanDiagnostics });
+  }
   const projection = await retrievePlannerMemory(report, tree, task);
   tree.memorySection = projection.section;
   tree.memoryReceipt = {
@@ -6217,7 +6334,33 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
   }
   const useHarness2RsiPostCheck = !process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1";
   if (useHarness2RsiPostCheck) {
-    revision.sprReward = computeTerminalRsiReward(revision, report.check);
+    const baseSpr = computeTerminalRsiReward(revision, report.check);
+    const prevRev = expansion > 1 ? branch.revisions.find(r => r.id === parentRevisionId) : null;
+    const parentSpr = typeof prevRev?.sprReward?.spr === "number" ? prevRev.sprReward.spr : null;
+    const deltaSpr = parentSpr !== null ? Number((baseSpr.spr - parentSpr).toFixed(4)) : null;
+    const trialOutcome = revision.checks.status === "PASS"
+      ? "SOLVED_CHECKS"
+      : parentSpr === null
+        ? "INITIAL_ATTEMPT"
+        : deltaSpr > 0
+          ? "IMPROVED_PARTIAL"
+          : deltaSpr < 0
+            ? "REGRESSED_PARTIAL"
+            : "STAGNATED_PARTIAL";
+    revision.sprReward = {
+      ...baseSpr,
+      parentRevisionId: prevRev?.id ?? null,
+      parentSpr,
+      deltaSpr,
+      trialOutcome,
+    };
+    await log.event(label, {
+      type: "spr_reward_evaluated",
+      treeId: tree.id,
+      branchId: branch.id,
+      revisionId: id,
+      ...revision.sprReward,
+    });
   }
   if (revision.workerStatus === "FAILED"
     && revision.artifactSha256
@@ -7389,8 +7532,10 @@ async function runCoordinator(task, baseline, report, log, limits, policyImprove
         branchCount: adaptive.branchCount,
         branchIds: activeBranchIds,
         reason: adaptive.reason,
+        plannerRecommendedBranches: plan?.recommendedBranches ?? null,
       };
       plan.assignments = plan.assignments.slice(0, adaptive.branchCount);
+      await log.event(tree.id, { type: "adaptive_branch_allocation", ...tree.adaptiveBranchReceipt });
     }
     tree.branches = plan.assignments.map((assignment, index) => ({
       id: activeBranchIds[index], treeId: tree.id, assignment, status: "ACTIVE", startedAt: null, finishedAt: null,
@@ -7433,13 +7578,21 @@ async function runCoordinator(task, baseline, report, log, limits, policyImprove
     report.coordinator.stage = "tree_finalization";
     const champion = await selectTreeChampion(tree, report, log);
     await promoteTreeMemory(tree, report, taskHash, log);
+    if (!process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1") {
+      tree.unifiedObjective = computeUnifiedTreeObjective(tree, report);
+      await log.event(tree.id, { type: "tree_objective_scored", ...tree.unifiedObjective });
+    }
     await log.save();
     report.coordinator.stage = "tree_world_recording";
     await recordCompletedTreeWorld(report, tree, log);
     report.coordinator.stage = "tree_finalization";
     if (champion) {
       if (!process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1") {
-        await recordVerifiedExperience({ report, task, champion }).catch(() => null);
+        const expRec = await recordVerifiedExperience({ report, task, champion }).catch(() => null);
+        if (expRec) {
+          report.recordedExperience = expRec;
+          await log.event(tree.id, { type: "experience_library_recorded", treeId: tree.id, ...expRec });
+        }
       }
       await requestExplorationAction(report, tree, { type: "STOP", scope: "run", reason: "verified_champion_selected" }, log);
       return champion;
@@ -7447,7 +7600,13 @@ async function runCoordinator(task, baseline, report, log, limits, policyImprove
     if (hasVerifiedCandidates(report, tree)) {
       if (!process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1") {
         const rep = report.verifiedCandidates?.[0] || tree.verifiedCandidates?.[0];
-        if (rep) await recordVerifiedExperience({ report, task, champion: rep }).catch(() => null);
+        if (rep) {
+          const expRec = await recordVerifiedExperience({ report, task, champion: rep }).catch(() => null);
+          if (expRec) {
+            report.recordedExperience = expRec;
+            await log.event(tree.id, { type: "experience_library_recorded", treeId: tree.id, ...expRec });
+          }
+        }
       }
       await requestExplorationAction(report, tree, { type: "STOP", scope: "run", reason: "verified_candidates_champion_undecided" }, log);
       return null;

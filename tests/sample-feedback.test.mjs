@@ -318,4 +318,55 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   } finally {
     await rm(tmpWinDir, { recursive: true, force: true });
   }
+
+  // Unified Tree Objective (Dream-RSI Eq.1 + Terminal-RSI R_SPR)
+  const { computeUnifiedTreeObjective } = await import("../pi_swarm.mjs");
+  const partialTreeObj = computeUnifiedTreeObjective({
+    id: "T1",
+    status: "COMPLETED_NO_CHAMPION",
+    plannerAttempts: [{}],
+    branches: [
+      {
+        id: "A",
+        status: "STAGNATED",
+        revisions: [
+          { id: "A1", workerAttempts: [{}], verifierAttempts: [{}], sprReward: { spr: 0.8, passedChecks: 38, failureStage: "private_counterexample" } },
+          { id: "A2", workerAttempts: [{}], verifierAttempts: [{}], sprReward: { spr: 0.85, passedChecks: 39, failureStage: "private_counterexample" } },
+        ],
+      },
+      {
+        id: "B",
+        status: "STAGNATED",
+        revisions: [
+          { id: "B1", workerAttempts: [{}], verifierAttempts: [{}], sprReward: { spr: 0.1, passedChecks: 1, failureStage: "public_sample" } },
+        ],
+      },
+    ],
+  });
+  assert.equal(partialTreeObj.verifiedSuccess, 0);
+  assert.equal(partialTreeObj.bestSpr, 0.85);
+  assert.equal(partialTreeObj.bestQuality, 0.425, "Unverified tree quality is strictly < 0.5 and proportional to bestSpr");
+  assert.equal(partialTreeObj.discoveryRevisions, 3);
+  assert.equal(partialTreeObj.sequentialBatches, 2);
+  assert.equal(partialTreeObj.bestRevision.revisionId, "A2");
+  assert.ok(partialTreeObj.objectiveScore > 0 && partialTreeObj.objectiveScore < 0.5);
+
+  const solvedTreeObj = computeUnifiedTreeObjective({
+    id: "T2",
+    status: "VERIFIED_CHAMPION",
+    champion: { branchId: "A", revisionId: "A1" },
+    plannerAttempts: [{}],
+    branches: [
+      {
+        id: "A",
+        status: "SOLVED",
+        revisions: [
+          { id: "A1", workerAttempts: [{}], verifierAttempts: [{}], sprReward: { spr: 1.5, passedChecks: 40, failureStage: "passed" } },
+        ],
+      },
+    ],
+  });
+  assert.equal(solvedTreeObj.verifiedSuccess, 1);
+  assert.equal(solvedTreeObj.bestQuality, 1.0);
+  assert.ok(solvedTreeObj.objectiveScore > partialTreeObj.objectiveScore, "Verified tree strictly outscores unverified partial tree");
 });
