@@ -1092,11 +1092,51 @@ function processIsAlive(pid) {
   }
 }
 
+export function defaultNimWindowStatePath(env = process.env) {
+  if (typeof env?.PI_SWARM_NIM_WINDOW_PATH === "string" && env.PI_SWARM_NIM_WINDOW_PATH.trim()) {
+    return env.PI_SWARM_NIM_WINDOW_PATH.trim();
+  }
+  const userSuffix = typeof process.getuid === "function" ? String(process.getuid()) : "local";
+  return path.join(tmpdir(), `pi-swarm-nim-window-${userSuffix}.json`);
+}
+
+export async function loadPersistedNimWindowState(windowPath, {
+  nowMono = monotonicNowMs(),
+  nowEpoch = Date.now(),
+  windowMs = DEFAULTS.windowMs,
+} = {}) {
+  if (typeof windowPath !== "string" || !windowPath) {
+    return { priorWindowTimestampsMs: [], initialBlockedUntilMs: 0 };
+  }
+  try {
+    const raw = JSON.parse(await readFile(windowPath, "utf8"));
+    if (raw?.schemaVersion !== 1 || !Number.isFinite(raw.savedAtEpochMs) || !Array.isArray(raw.offsetsAgoMs)) {
+      return { priorWindowTimestampsMs: [], initialBlockedUntilMs: 0 };
+    }
+    const elapsedSinceSaveMs = Math.max(0, nowEpoch - raw.savedAtEpochMs);
+    if (elapsedSinceSaveMs >= windowMs) {
+      return { priorWindowTimestampsMs: [], initialBlockedUntilMs: 0 };
+    }
+    const cutoff = nowMono - windowMs;
+    const priorWindowTimestampsMs = raw.offsetsAgoMs
+      .filter(offset => Number.isFinite(offset) && offset >= 0)
+      .map(offset => nowMono - (elapsedSinceSaveMs + offset))
+      .filter(ts => ts > cutoff && ts <= nowMono)
+      .sort((a, b) => a - b);
+    const remainingCooldownMs = Number.isFinite(raw.remainingCooldownMs) ? Math.max(0, raw.remainingCooldownMs - elapsedSinceSaveMs) : 0;
+    const initialBlockedUntilMs = remainingCooldownMs > 0 ? nowMono + remainingCooldownMs : 0;
+    return { priorWindowTimestampsMs, initialBlockedUntilMs };
+  } catch {
+    return { priorWindowTimestampsMs: [], initialBlockedUntilMs: 0 };
+  }
+}
+
 export function createNimHttpLimiterBroker(options = {}) {
   const settings = { ...DEFAULTS, ...(options.settings || options) };
   const budgetOptions = options.budget || options;
   const now = options.nowMonotonicMs || monotonicNowMs;
   const random = options.random || Math.random;
+  const persistWindowPath = typeof options.persistWindowPath === "string" && options.persistWindowPath ? options.persistWindowPath : null;
   const active = new Map();
   const attempts = [];
   const lifecycleAttempts = [];
@@ -1104,9 +1144,22 @@ export function createNimHttpLimiterBroker(options = {}) {
   const reservations = [];
   const attemptsByPermit = new Map();
   let pendingStarts = 0;
-  let blockedUntilMs = 0;
+  let blockedUntilMs = Number.isFinite(options.initialBlockedUntilMs) ? Math.max(0, options.initialBlockedUntilMs) : 0;
   let backoffLevel = 0;
   let nextAllowedAtMs = Number.NEGATIVE_INFINITY;
+  if (Array.isArray(options.priorWindowTimestampsMs) && options.priorWindowTimestampsMs.length > 0) {
+    const initNow = now();
+    const cutoff = initNow - settings.windowMs;
+    for (const ts of options.priorWindowTimestampsMs) {
+      if (Number.isFinite(ts) && ts > cutoff && ts <= initNow) {
+        attempts.push(ts);
+      }
+    }
+    attempts.sort((a, b) => a - b);
+    if (attempts.length > 0 && settings.minSpacingMs > 0) {
+      nextAllowedAtMs = Math.max(nextAllowedAtMs, attempts.at(-1) + settings.minSpacingMs);
+    }
+  }
   let serial = Promise.resolve();
   const startedAtMonotonicMs = Number.isFinite(options.startedAtMonotonicMs) ? options.startedAtMonotonicMs : now();
   const maxElapsedMs = Number.isSafeInteger(budgetOptions.maxElapsedMs) && budgetOptions.maxElapsedMs > 0
@@ -1114,6 +1167,20 @@ export function createNimHttpLimiterBroker(options = {}) {
   const maxHttpAttempts = Number.isSafeInteger(budgetOptions.maxHttpAttempts) && budgetOptions.maxHttpAttempts > 0
     ? budgetOptions.maxHttpAttempts : RUN_BUDGET_DEFAULTS.maxHttpAttempts;
   const runId = typeof options.runId === "string" ? options.runId : null;
+
+  function savePersistedWindow(nowMs) {
+    if (!persistWindowPath) return;
+    const payload = JSON.stringify({
+      schemaVersion: 1,
+      savedAtEpochMs: Date.now(),
+      offsetsAgoMs: attempts.map(t => Math.max(0, Math.round(nowMs - t))),
+      remainingCooldownMs: Math.max(0, Math.round(blockedUntilMs - nowMs)),
+    }) + "\n";
+    const tmpPath = `${persistWindowPath}.${process.pid}.${randomUUID()}.tmp`;
+    writeFile(tmpPath, payload, { mode: 0o600 })
+      .then(() => rename(tmpPath, persistWindowPath))
+      .catch(() => unlink(tmpPath).catch(() => {}));
+  }
 
   function chargedAttemptCount() {
     return lifecycleAttempts.length + possibleAttempts.length + pendingStarts;
@@ -1323,6 +1390,7 @@ export function createNimHttpLimiterBroker(options = {}) {
         lifecycleAttempts.push(attempt);
         attemptsByPermit.set(id, attempt);
         const state = snapshotUnsafe(nowMs);
+        savePersistedWindow(nowMs);
         return { invoked: true, httpAttemptId, invokedAtMs: actualAt, ...state };
       });
     },
@@ -1349,6 +1417,7 @@ export function createNimHttpLimiterBroker(options = {}) {
           const jitteredBackoffMs = exponential === 0 ? 0 : Math.floor(exponential * (0.5 + random() * 0.5));
           const backoffWaitMs = Math.max(jitteredBackoffMs, Number.isFinite(retryAfterMs) ? Math.max(0, retryAfterMs) : 0);
           blockedUntilMs = Math.max(blockedUntilMs, nowMs + backoffWaitMs);
+          savePersistedWindow(nowMs);
           return { observed: true, status, retryAfterMs, jitteredBackoffMs, backoffWaitMs,
             ...snapshotUnsafe(nowMs) };
         }
@@ -1926,8 +1995,22 @@ export async function installNimHttpLimiter({ env = process.env, settings = read
     socketAvailable = true;
   }
   else {
+    const persistWindowPath = (typeof env.PI_SWARM_NIM_WINDOW_PATH === "string" && env.PI_SWARM_NIM_WINDOW_PATH.trim())
+      ? env.PI_SWARM_NIM_WINDOW_PATH.trim()
+      : null;
+    const persistedWindow = persistWindowPath
+      ? await loadPersistedNimWindowState(persistWindowPath, { windowMs: settings.windowMs })
+      : { priorWindowTimestampsMs: [], initialBlockedUntilMs: 0 };
     try {
-      server = await startNimHttpLimiterBroker({ settings, budget, runId, startedAtMonotonicMs });
+      server = await startNimHttpLimiterBroker({
+        settings,
+        budget,
+        runId,
+        startedAtMonotonicMs,
+        persistWindowPath,
+        priorWindowTimestampsMs: persistedWindow.priorWindowTimestampsMs,
+        initialBlockedUntilMs: persistedWindow.initialBlockedUntilMs,
+      });
       broker = server.broker;
       env[NIM_LIMITER_SOCKET_ENV] = server.socketPath;
       owner = true;
@@ -1935,7 +2018,15 @@ export async function installNimHttpLimiter({ env = process.env, settings = read
     } catch (error) {
       if (hasOwnerToken || hasOwnerPath) throw new Error("Inherited NIM controller is unavailable; child transport cannot safely start");
       socketUnavailableCode = /^[A-Z0-9_]{2,40}$/.test(error?.code || "") ? error.code : "UNKNOWN";
-      broker = createNimHttpLimiterBroker({ ...settings, ...budget, runId, startedAtMonotonicMs });
+      broker = createNimHttpLimiterBroker({
+        ...settings,
+        ...budget,
+        runId,
+        startedAtMonotonicMs,
+        persistWindowPath,
+        priorWindowTimestampsMs: persistedWindow.priorWindowTimestampsMs,
+        initialBlockedUntilMs: persistedWindow.initialBlockedUntilMs,
+      });
     }
   }
   const limiter = createNimHttpLimiter({ broker, settings, fetchImpl: originalFetch,
@@ -4807,6 +4898,15 @@ async function prepareCheck(configPath, out, workspace) {
     samples = { command: [...config.samples.command], maxCallsPerRevision, timeoutMs: sampleTimeoutMs };
     freezeJson(samples);
   }
+  let deliverables;
+  if (config.deliverables !== undefined) {
+    if (!Array.isArray(config.deliverables) || !config.deliverables.length || config.deliverables.length > 20
+      || !config.deliverables.every(item => typeof item === "string" && item.trim().length > 0 && !item.includes(".."))) {
+      throw new Error("Check deliverables must be an array of 1 to 20 relative file paths");
+    }
+    deliverables = config.deliverables.map(item => item.trim());
+    freezeJson(deliverables);
+  }
   const files = await realpath(path.resolve(path.dirname(configFile), config.files));
   if (within(workspace, files) || within(out, files)) throw new Error("Trusted check files must be outside WORKSPACE and OUTPUT_DIR");
   if (!(await lstat(files)).isDirectory()) throw new Error("Check files must be a directory");
@@ -4820,7 +4920,8 @@ async function prepareCheck(configPath, out, workspace) {
   return { image: config.image, imageId: image.stdout.trim(), command: config.command,
     files: snapshot, sha256: await fingerprint(snapshot), timeoutMs,
     ...(criteria ? { criteria, criteriaManifestSha256: sha256(canonicalJson(criteria)) } : {}),
-    ...(samples ? { samples } : {}) };
+    ...(samples ? { samples } : {}),
+    ...(deliverables ? { deliverables } : {}) };
 }
 
 async function checkBranch(branch, check, log, label) {
@@ -4918,6 +5019,14 @@ export function computeTerminalRsiReward(revision, checkConfig = null) {
   const passMatch = /\bPASS\s+(\d+)\s*\/\s*(\d+)/i.exec(combined);
   const pubFailMatch = /\bFAIL\s+on\s+PUBLIC\s+case\s+#(\d+)/i.exec(combined);
   const privFailMatch = /\bFAIL\s+on\s+PRIVATE\s+case\s+#(\d+)/i.exec(combined);
+  const ctrfMatch = /"summary"\s*:\s*\{[^}]*"tests"\s*:\s*(\d+)[^}]*"passed"\s*:\s*(\d+)/i.exec(combined)
+    || /"summary"\s*:\s*\{[^}]*"passed"\s*:\s*(\d+)[^}]*"tests"\s*:\s*(\d+)/i.exec(combined);
+  const nodeTapPassMatch = /^#\s*pass\s+(\d+)/im.exec(combined);
+  const nodeTapTestsMatch = /^#\s*tests\s+(\d+)/im.exec(combined);
+  const cargoMatch = /test result:\s*(?:ok|FAILED)\.\s*(\d+)\s+passed;\s*(\d+)\s+failed/i.exec(combined);
+  const pytestPassMatch = /\b(\d+)\s+passed\b/i.exec(combined);
+  const pytestFailMatch = /\b(\d+)\s+(?:failed|errors?)\b/i.exec(combined);
+  const junitMatch = /<testsuite\b[^>]*\btests="(\d+)"[^>]*\bfailures="(\d+)"/i.exec(combined);
 
   if (passMatch) {
     passedChecks = Number.parseInt(passMatch[1], 10) || 0;
@@ -4934,6 +5043,31 @@ export function computeTerminalRsiReward(revision, checkConfig = null) {
     totalChecks = checks.criteria.length;
     passedChecks = checks.criteria.filter(c => c?.status === "PASS").length;
     failureStage = status === "PASS" ? "passed" : "criteria_partial";
+  } else if (ctrfMatch) {
+    const isTestsFirst = /"summary"\s*:\s*\{[^}]*"tests"\s*:\s*\d+[^}]*"passed"/.test(ctrfMatch[0]);
+    totalChecks = Number.parseInt(isTestsFirst ? ctrfMatch[1] : ctrfMatch[2], 10) || null;
+    passedChecks = Number.parseInt(isTestsFirst ? ctrfMatch[2] : ctrfMatch[1], 10) || 0;
+    failureStage = status === "PASS" ? "passed" : "ctrf_partial";
+  } else if (nodeTapPassMatch && nodeTapTestsMatch) {
+    passedChecks = Number.parseInt(nodeTapPassMatch[1], 10) || 0;
+    totalChecks = Number.parseInt(nodeTapTestsMatch[1], 10) || null;
+    failureStage = status === "PASS" ? "passed" : "tap_partial";
+  } else if (cargoMatch) {
+    passedChecks = Number.parseInt(cargoMatch[1], 10) || 0;
+    const failedChecks = Number.parseInt(cargoMatch[2], 10) || 0;
+    totalChecks = (passedChecks + failedChecks) || null;
+    failureStage = status === "PASS" ? "passed" : "cargo_partial";
+  } else if (pytestPassMatch || (pytestFailMatch && /=+\s*.*\bin\s+\d+(?:\.\d+)?s\b/i.test(combined))) {
+    passedChecks = pytestPassMatch ? (Number.parseInt(pytestPassMatch[1], 10) || 0) : 0;
+    const failedChecks = pytestFailMatch ? (Number.parseInt(pytestFailMatch[1], 10) || 0) : 0;
+    totalChecks = (passedChecks + failedChecks) || null;
+    failureStage = status === "PASS" ? "passed" : "pytest_partial";
+  } else if (junitMatch) {
+    const t = Number.parseInt(junitMatch[1], 10) || 0;
+    const f = Number.parseInt(junitMatch[2], 10) || 0;
+    totalChecks = t || null;
+    passedChecks = Math.max(0, t - f);
+    failureStage = status === "PASS" ? "passed" : "junit_partial";
   } else if (status === "PASS") {
     passedChecks = 10;
     totalChecks = 10;
@@ -5984,6 +6118,9 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       createWorkerMemoryRememberTool({ report, tree, branch, revision, log }),
       ...(hasSamples ? [createWorkerRunSamplesTool({ report, tree, branch, revision, branchPath, label, log })] : []),
     ];
+    const deliverablesTarget = Array.isArray(report.check?.deliverables) && report.check.deliverables.length > 0
+      ? report.check.deliverables.join(" and ")
+      : "solution.py and answer.txt";
     const workerPrompt = [
       "You are an independent coding worker for a fixed swarm branch.",
       "TREE ID: " + tree.id,
@@ -5993,7 +6130,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       "PARENT REVISION ID: " + parentRevisionId,
       "This is one expansion of your existing branch. Continue from the files already in this copy; only this branch's preceding revision was copied.",
       `All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} independently solve the complete TASK using this same shared solution plan. The original TASK is authoritative; explain any necessary deviation from the plan and do not change task semantics.`,
-      "Use the available file and memory tools only. The coordinator will run checks and a separate verifier afterward. Do not claim execution that did not occur. You MUST call the write tool to write solution.py and answer.txt to disk (never paste ```python code blocks into your assistant text response without calling write, as text responses do not modify files). Write each target file cleanly in a single pass rather than repeatedly rewriting drafts, and finish your response promptly once the files are written.",
+      `Use the available file and memory tools only. The coordinator will run checks and a separate verifier afterward. Do not claim execution that did not occur. You MUST call the write tool to write ${deliverablesTarget} to disk (never paste \`\`\`python code blocks into your assistant text response without calling write, as text responses do not modify files). Write each target file cleanly in a single pass rather than repeatedly rewriting drafts, and finish your response promptly once the files are written.`,
       ...(hasSamples ? [
         `You may call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check.samples.maxCallsPerRevision} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py before finishing.`,
       ] : []),

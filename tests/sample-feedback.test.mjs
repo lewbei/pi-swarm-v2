@@ -241,4 +241,81 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     3,
     "Explicit planner recommendedBranches is respected in T3+",
   );
+
+  // Phase 4: CTRF, pytest, node --test TAP, cargo test, and JUnit XML parsing in computeTerminalRsiReward
+  const pytestRev = computeTerminalRsiReward({
+    checks: { status: "FAIL", stdout: "=== 3 failed, 12 passed in 0.42s ===\n" },
+  });
+  assert.equal(pytestRev.passedChecks, 12);
+  assert.equal(pytestRev.totalChecks, 15);
+  assert.equal(pytestRev.failureStage, "pytest_partial");
+  assert.ok(pytestRev.spr > 0.4 && pytestRev.spr < 1.0);
+
+  const tapRev = computeTerminalRsiReward({
+    checks: { status: "FAIL", stdout: "# tests 20\n# pass 18\n# fail 2\n" },
+  });
+  assert.equal(tapRev.passedChecks, 18);
+  assert.equal(tapRev.totalChecks, 20);
+  assert.equal(tapRev.failureStage, "tap_partial");
+
+  const ctrfRev = computeTerminalRsiReward({
+    checks: { status: "FAIL", stdout: '{"results":{"summary":{"tests":10,"passed":7,"failed":3}}}' },
+  });
+  assert.equal(ctrfRev.passedChecks, 7);
+  assert.equal(ctrfRev.totalChecks, 10);
+  assert.equal(ctrfRev.failureStage, "ctrf_partial");
+
+  const cargoRev = computeTerminalRsiReward({
+    checks: { status: "FAIL", stdout: "test result: FAILED. 14 passed; 2 failed; 0 ignored;\n" },
+  });
+  assert.equal(cargoRev.passedChecks, 14);
+  assert.equal(cargoRev.totalChecks, 16);
+  assert.equal(cargoRev.failureStage, "cargo_partial");
+
+  // Phase 3: Cross-process persistent NIM rate window
+  const { createNimHttpLimiterBroker, loadPersistedNimWindowState } = await import("../pi_swarm.mjs");
+  const tmpWinDir = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-nim-win-"));
+  try {
+    const winFile = path.join(tmpWinDir, "nim-window.json");
+    let mono = 10_000;
+    const broker1 = createNimHttpLimiterBroker({
+      requestsPerMinute: 40,
+      minSpacingMs: 1500,
+      windowMs: 60_000,
+      nowMonotonicMs: () => mono,
+      persistWindowPath: winFile,
+    });
+    const p1 = await broker1.acquire({ pid: process.pid });
+    assert.equal(p1.granted, true);
+    const s1 = await broker1.start(p1.id, { role: "planner" });
+    assert.equal(s1.started, true);
+    await broker1.markInvoked(p1.id, { invokedAtMs: mono });
+    await broker1.release(p1.id);
+    // Wait briefly for async atomic file write
+    await new Promise(r => setTimeout(r, 40));
+
+    const loaded = await loadPersistedNimWindowState(winFile, {
+      nowMono: 500,
+      nowEpoch: Date.now() + 200,
+      windowMs: 60_000,
+    });
+    assert.equal(loaded.priorWindowTimestampsMs.length, 1);
+
+    const broker2 = createNimHttpLimiterBroker({
+      requestsPerMinute: 40,
+      minSpacingMs: 1500,
+      windowMs: 60_000,
+      nowMonotonicMs: () => 500,
+      priorWindowTimestampsMs: loaded.priorWindowTimestampsMs,
+      initialBlockedUntilMs: loaded.initialBlockedUntilMs,
+    });
+    const snap2 = await broker2.snapshot();
+    assert.equal(snap2.requestsInWindow, 1, "New process broker inherits prior 60s window count");
+    const p2 = await broker2.acquire({ pid: process.pid });
+    const s2 = await broker2.start(p2.id, { role: "planner" });
+    assert.equal(s2.started, false, "minSpacingMs carries over across back-to-back processes");
+    assert.equal(s2.reason, "min-spacing");
+  } finally {
+    await rm(tmpWinDir, { recursive: true, force: true });
+  }
 });
