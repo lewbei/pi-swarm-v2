@@ -1885,9 +1885,9 @@ export function createLocalMonitorServer(rawConfig) {
     const running = childRunning || Boolean(runningSession);
     const interruptedSessions = sessionIndex.entries.filter(s => String(s.status ?? "").toUpperCase() === "INTERRUPTED").length;
     const sbInterrupted = Array.isArray(sb?.results)
-      ? sb.results.filter(r => String(r?.status ?? "").toUpperCase() === "INTERRUPTED").length
+      ? sb.results.filter(r => String(r?.status ?? "").toUpperCase() === "INTERRUPTED" || (r?.totalRevisions ?? 0) === 0).length
       : 0;
-    const interruptedCount = Math.max(interruptedSessions, sbInterrupted);
+    const interruptedCount = Math.max(interruptedSessions, sbInterrupted, Number.isSafeInteger(sb?.infraOrInterruptedTasks) ? sb.infraOrInterruptedTasks : 0);
     const totalTasks = Number.isSafeInteger(sb?.totalTasks) ? sb.totalTasks : 80;
     const completedTasks = Number.isSafeInteger(sb?.completedTasks) ? sb.completedTasks : sessionIndex.entries.length;
     const solvedTasks = Number.isSafeInteger(sb?.solvedTasks)

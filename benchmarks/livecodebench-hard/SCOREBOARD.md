@@ -1,16 +1,16 @@
 # Official LiveCodeBench v6 (Hard) Benchmark Scoreboard (`pi-swarm-v2`)
 
-- **Updated At**: `2026-10-19T14:06:36.247Z`
+- **Updated At**: `2026-10-19T15:06:47.008Z`
 - **Model**: `google/diffusiongemma-26b-a4b-it` (4 parallel shared-plan branches `A`–`D`)
-- **Active Task**: `LCB_79`
-- **Completed Tasks**: `79 / 80` (`65` worker-attempted, `14` pre-worker infra/interrupted)
-- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `36 / 79` (`36 / 65` on worker-attempted tasks)
-- **Trees Executed**: `145` (`9` multi-tree `T1 -> T2 / T3` rescues)
-- **Verified Branch Executions (Terminal Tree)**: `85 / 310` (`85 / 550` across all trees)
-- **Revision & Private Memory Recovery**: `65` solved on `R1`, `20 / 320` failed-`R1` branches recovered on `R2` via private episode memory (`6` tasks rescued solely by `R2`)
-- **Memory Governance**: `85` branch memories promoted to `verifiedMemory`, `409` unverified branches blocked (`SKIPPED`), `813` cross-tree diagnostic entries
+- **Active Task**: `idle`
+- **Completed Tasks**: `80 / 80` (`66` worker-attempted, `14` pre-worker infra/interrupted)
+- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `36 / 80` (`36 / 66` on worker-attempted tasks)
+- **Trees Executed**: `147` (`9` multi-tree `T1 -> T2 / T3` rescues)
+- **Verified Branch Executions (Terminal Tree)**: `85 / 312` (`85 / 556` across all trees)
+- **Revision & Private Memory Recovery**: `65` solved on `R1`, `20 / 325` failed-`R1` branches recovered on `R2` via private episode memory (`6` tasks rescued solely by `R2`)
+- **Memory Governance**: `85` branch memories promoted to `verifiedMemory`, `413` unverified branches blocked (`SKIPPED`), `821` cross-tree diagnostic entries
 - **Total Official Test Cases Verified**: `1,451`
-- **Total Runtime**: `76,642.7s`
+- **Total Runtime**: `80,252.9s`
 
 | Task | Problem (`platform:id`) | Title | Cases (Pub + Priv) | Trees | Solved Branches | R1 / R2 Solved | Champion | Time (s) | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -93,3 +93,4 @@
 | `LCB/76` | `atcoder:abc396_e` | Min of Restricted Sum | 3 + 40 (43) | `T1` | 4 / 4 | 4 R1 / 0 R2 | tied | 295.6s | `VERIFIED_CANDIDATES` |
 | `LCB/77` | `leetcode:3674` | count-non-decreasing-subarrays-after-k-operations | 2 + 40 (42) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 6.7s | `FAILED` |
 | `LCB/78` | `atcoder:abc396_f` | Rotated Inversions | 3 + 40 (43) | `T1` | 1 / 4 | 1 R1 / 0 R2 | B1 | 1768.9s | `VERIFIED_CANDIDATE` |
+| `LCB/79` | `atcoder:arc190_c` | Basic Grid Problem with Updates | 2 + 40 (42) | `T1->T2` | 0 / 2 | 0 R1 / 0 R2 | - | 3610.2s | `INTERRUPTED` |

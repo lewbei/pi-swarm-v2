@@ -382,7 +382,8 @@ async function main() {
           console.log(`[CLEANUP] Removing zero-attempt setup_failed directory for ${slug} (${rawRun.error ?? "setup_failed"})`);
           fs.rmSync(path.join(RUNS_ROOT, slug), { recursive: true, force: true });
         } else if (retryInterrupted && (
-          (rawRun?.status === "RUNNING" && !rawRun?.completedAt && !rawRun?.finishedAt)
+          rawRun?.status === "INTERRUPTED"
+          || (rawRun?.status === "RUNNING" && !rawRun?.completedAt && !rawRun?.finishedAt)
           || isPreWorkerPlanningDrop(rawRun)
         )) {
           const archiveDir = path.join(RUNS_ROOT, slug, `archived-interrupted-${Date.now()}`);
