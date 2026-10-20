@@ -348,6 +348,7 @@ function runSingleTask(idx, manifestMap) {
           PI_SWARM_NIM_BACKOFF_BASE_MS: process.env.PI_SWARM_NIM_BACKOFF_BASE_MS ?? "3000",
           PI_SWARM_NIM_MAX_RUN_ATTEMPTS: process.env.PI_SWARM_NIM_MAX_RUN_ATTEMPTS ?? "400",
           PI_SWARM_NIM_WINDOW_PATH: process.env.PI_SWARM_NIM_WINDOW_PATH ?? "/tmp/pi-swarm-nim-window-lcb.json",
+          PI_SWARM_EXPERIENCE_LIBRARY: process.env.PI_SWARM_EXPERIENCE_LIBRARY ?? path.join(RUNS_ROOT, "library"),
           PI_SWARM_CHECK: checkJsonPath,
           ...(fs.existsSync(guidancePath)
             ? { PI_SWARM_PLANNER_GUIDANCE: process.env.PI_SWARM_PLANNER_GUIDANCE ?? guidancePath }

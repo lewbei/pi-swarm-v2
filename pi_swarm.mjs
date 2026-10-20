@@ -5982,7 +5982,28 @@ export async function retrieveDomainExperience(taskText, libraryRoot = process.e
   try {
     const content = await readFile(indexPath, "utf8");
     if (!content.trim()) return null;
-    return { domain, indexExcerpt: redact(content.trim()).slice(0, 1_500) };
+    const lcbCodeMatch = String(taskText ?? "").match(/\b(LCB\/\d+)\b/);
+    let filtered = content.trim();
+    if (lcbCodeMatch) {
+      const ownCode = lcbCodeMatch[1];
+      const lines = filtered.split(/\r?\n/);
+      const kept = [];
+      let skipLessonLine = false;
+      for (const line of lines) {
+        if (line.startsWith("- **[")) {
+          skipLessonLine = line.includes(` ${ownCode} `) || line.includes(` ${ownCode}(`);
+          if (!skipLessonLine) kept.push(line);
+        } else if (skipLessonLine && line.startsWith("  **Lesson**:")) {
+          continue;
+        } else {
+          skipLessonLine = false;
+          kept.push(line);
+        }
+      }
+      filtered = kept.join("\n").trim();
+      if (!filtered.includes("- **[")) return null;
+    }
+    return { domain, indexExcerpt: redact(filtered).slice(0, 1_500) };
   } catch {
     return null;
   }
