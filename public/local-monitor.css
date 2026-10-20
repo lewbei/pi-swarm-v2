@@ -592,7 +592,8 @@ h3 { margin: 0; font-size: 12px; font-weight: 660; letter-spacing: -.01em; }
   flex-wrap: wrap;
 }
 .benchmark-resume-btn,
-.benchmark-retry-btn {
+.benchmark-retry-btn,
+.benchmark-pause-btn {
   flex: 1 1 auto;
   font-size: 11px;
   font-weight: 680;
@@ -605,8 +606,14 @@ h3 { margin: 0; font-size: 12px; font-weight: 660; letter-spacing: -.01em; }
   background: #152d25;
   color: var(--mint);
 }
+.benchmark-pause-btn:not(:disabled) {
+  border-color: #6b5322;
+  background: #2b2110;
+  color: var(--amber);
+}
 .benchmark-resume-btn:disabled,
-.benchmark-retry-btn:disabled {
+.benchmark-retry-btn:disabled,
+.benchmark-pause-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }

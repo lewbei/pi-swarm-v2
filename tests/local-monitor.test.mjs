@@ -3378,6 +3378,31 @@ test("superseded RUNNING sessions resolve to INTERRUPTED, live usage subtotal de
   const benchStatus = await benchRes.json();
   assert.equal(typeof benchStatus.running, "boolean");
   assert.equal(typeof benchStatus.interruptedCount, "number");
+  assert.equal(benchStatus.pauseRequested, false);
+
+  const healthRes = await fetch(`http://127.0.0.1:${port}/api/health`);
+  assert.equal(healthRes.status, 200);
+  const health = await healthRes.json();
+  assert.equal(health.status, "ok");
+
+  const pauseRes = await fetch(`http://127.0.0.1:${port}/api/benchmark/pause`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pause: true }),
+  });
+  assert.equal(pauseRes.status, 200);
+  const pauseJson = await pauseRes.json();
+  assert.equal(pauseJson.pauseRequested, true);
+  assert.equal(pauseJson.status.pauseRequested, true);
+
+  const unpauseRes = await fetch(`http://127.0.0.1:${port}/api/benchmark/pause`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ pause: false }),
+  });
+  assert.equal(unpauseRes.status, 200);
+  const unpauseJson = await unpauseRes.json();
+  assert.equal(unpauseJson.pauseRequested, false);
 });
 
 

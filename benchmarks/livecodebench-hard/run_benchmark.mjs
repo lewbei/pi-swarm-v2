@@ -19,6 +19,7 @@ const RUNS_ROOT = path.join(HERE, "runs");
 const MANIFEST_PATH = path.join(HERE, "manifest.json");
 const SCOREBOARD_JSON = path.join(RUNS_ROOT, "scoreboard.json");
 const SCOREBOARD_MD = path.join(HERE, "SCOREBOARD.md");
+const PAUSE_FLAG_PATH = path.join(RUNS_ROOT, ".pause-after-current");
 
 function loadManifest() {
   if (!fs.existsSync(MANIFEST_PATH)) return [];
@@ -368,10 +369,16 @@ async function main() {
   const manifest = loadManifest();
   const manifestMap = new Map(manifest.map((m) => [m.index, m]));
   let executedCount = 0;
+  try { fs.rmSync(PAUSE_FLAG_PATH, { force: true }); } catch {}
   writeScoreboard(null);
 
   for (let idx = start; idx <= end; idx++) {
     if (executedCount >= limit) break;
+    if (executedCount > 0 && fs.existsSync(PAUSE_FLAG_PATH)) {
+      console.log(`[PAUSE] Graceful pause requested via ${PAUSE_FLAG_PATH}; stopping cleanly at task boundary.`);
+      try { fs.rmSync(PAUSE_FLAG_PATH, { force: true }); } catch {}
+      break;
+    }
     validateGuidanceFile();
     const slug = `LCB_${idx}`;
     const outDir = path.join(RUNS_ROOT, slug, "out");

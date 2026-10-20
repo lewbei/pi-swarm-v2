@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
-import { lstat, open, readFile, readdir } from "node:fs/promises";
+import { lstat, mkdir, open, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -1832,6 +1832,7 @@ const STATIC_FILES = new Map([
 
 const BENCHMARK_RUNNER = path.join(REPO_ROOT, "benchmarks/livecodebench-hard/run_benchmark.mjs");
 const BENCHMARK_SCOREBOARD = path.join(REPO_ROOT, "benchmarks/livecodebench-hard/runs/scoreboard.json");
+const BENCHMARK_PAUSE_FLAG = path.join(REPO_ROOT, "benchmarks/livecodebench-hard/runs/.pause-after-current");
 
 function readRequestJsonBody(request, maxBytes = 4096) {
   return new Promise((resolve, reject) => {
@@ -1869,6 +1870,7 @@ export function createLocalMonitorServer(rawConfig) {
   let sessionIndex = null;
   let benchmarkChild = null;
   const tickets = ticketFunctions();
+  const pauseFlagPath = path.join(resolveSessionsRoot(config), ".pause-after-current");
 
   async function getBenchmarkStatus() {
     let available = false;
@@ -1894,9 +1896,16 @@ export function createLocalMonitorServer(rawConfig) {
       ? sb.solvedTasks
       : sessionIndex.entries.filter(s => (s.verifiedCandidateCount ?? 0) > 0).length;
     const remainingTasks = Math.max(0, totalTasks - completedTasks);
+    let pauseRequested = false;
+    try {
+      pauseRequested = (await lstat(pauseFlagPath)).isFile();
+    } catch {
+      pauseRequested = false;
+    }
     return {
       available,
       running,
+      pauseRequested,
       pid: childRunning ? (benchmarkChild.pid ?? null) : null,
       activeTask: sanitizeForDisplay(runningSession?.taskTitle ?? sb?.activeTask ?? null),
       totalTasks,
@@ -1924,12 +1933,30 @@ export function createLocalMonitorServer(rawConfig) {
       return;
     }
     const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+    if (pathname === "/api/benchmark/pause" && request.method === "POST") {
+      try {
+        const body = await readRequestJsonBody(request);
+        const curStatus = await getBenchmarkStatus();
+        const shouldPause = typeof body?.pause === "boolean" ? body.pause : !curStatus.pauseRequested;
+        if (shouldPause) {
+          await mkdir(path.dirname(pauseFlagPath), { recursive: true });
+          await writeFile(pauseFlagPath, new Date().toISOString() + "\n", "utf8");
+        } else {
+          await unlink(pauseFlagPath).catch(() => {});
+        }
+        const nextStatus = await getBenchmarkStatus();
+        return sendJson(response, 200, { pauseRequested: shouldPause, status: nextStatus }, "POST");
+      } catch {
+        return sendJson(response, 400, { error: "Could not update benchmark pause state." }, "POST");
+      }
+    }
     if (pathname === "/api/benchmark/resume" && request.method === "POST") {
       try {
         const body = await readRequestJsonBody(request);
         const status = await getBenchmarkStatus();
         if (!status.available) return sendJson(response, 404, { error: "Benchmark runner not found." }, "POST");
         if (status.running) return sendJson(response, 409, { error: "Benchmark is already running.", status }, "POST");
+        await unlink(pauseFlagPath).catch(() => {});
         const retryInterrupted = Boolean(body?.retryInterrupted);
         const startIdx = Number.isSafeInteger(body?.start) && body.start >= 0 && body.start <= 79 ? body.start : 0;
         const endIdx = Number.isSafeInteger(body?.end) && body.end >= startIdx && body.end <= 79 ? body.end : 79;
@@ -1956,6 +1983,13 @@ export function createLocalMonitorServer(rawConfig) {
     if (request.method !== "GET" && request.method !== "HEAD") {
       sendJson(response, 405, { error: "Read-only endpoint." });
       return;
+    }
+    if (pathname === "/api/health") {
+      return sendJson(response, 200, {
+        status: "ok",
+        mode: config.mode,
+        uptimeSec: Math.round(process.uptime()),
+      }, request.method);
     }
     if (pathname === "/api/benchmark/status") {
       try {
@@ -2081,6 +2115,12 @@ export async function startLocalMonitorCli(argv = process.argv.slice(2)) {
     return null;
   }
   const server = createLocalMonitorServer(config);
+  const gracefulClose = () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+  process.once("SIGINT", gracefulClose);
+  process.once("SIGTERM", gracefulClose);
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(config.port, "127.0.0.1", () => {

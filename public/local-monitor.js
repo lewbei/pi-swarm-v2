@@ -2703,6 +2703,7 @@ async function refreshBenchmarkStatus() {
   const text = $("benchmark-status-text");
   const resumeBtn = $("btn-resume-benchmark");
   const retryBtn = $("btn-retry-interrupted");
+  const pauseBtn = $("btn-pause-benchmark");
   if (!pill || !text || !resumeBtn || !retryBtn) return;
   try {
     const response = await fetch("/api/benchmark/status", { cache: "no-store", headers: { accept: "application/json" } });
@@ -2710,13 +2711,17 @@ async function refreshBenchmarkStatus() {
     const status = await response.json();
     if (!status || typeof status !== "object") return;
     if (status.running) {
-      pill.textContent = "RUNNING";
-      pill.className = "status-badge status-running";
+      pill.textContent = status.pauseRequested ? "PAUSING" : "RUNNING";
+      pill.className = `status-badge ${status.pauseRequested ? "status-interrupted" : "status-running"}`;
       const taskLabel = status.activeTask ? ` · ${status.activeTask}` : "";
-      text.textContent = `${status.completedTasks ?? 0}/${status.totalTasks ?? 80} done${taskLabel}`;
+      text.textContent = `${status.completedTasks ?? 0}/${status.totalTasks ?? 80} done${taskLabel}${status.pauseRequested ? " (pauses after task)" : ""}`;
       resumeBtn.disabled = true;
       resumeBtn.textContent = "Running…";
       retryBtn.disabled = true;
+      if (pauseBtn) {
+        pauseBtn.disabled = false;
+        pauseBtn.textContent = status.pauseRequested ? "▶ Cancel Pause" : "⏸ Pause After Task";
+      }
     } else {
       const rem = status.remainingTasks ?? 0;
       const intr = status.interruptedCount ?? 0;
@@ -2727,10 +2732,41 @@ async function refreshBenchmarkStatus() {
       resumeBtn.textContent = rem > 0 ? `▶ Resume (${rem} left)` : "All Run";
       retryBtn.disabled = intr === 0;
       retryBtn.textContent = intr > 0 ? `↻ Retry Interrupted (${intr})` : "↻ Retry Interrupted";
+      if (pauseBtn) {
+        pauseBtn.disabled = true;
+        pauseBtn.textContent = "⏸ Pause After Task";
+      }
     }
   } catch {
     // Ignore when running against synthetic test servers without benchmark state
   }
+}
+
+async function triggerBenchmarkPauseToggle() {
+  const pauseBtn = $("btn-pause-benchmark");
+  if (pauseBtn) pauseBtn.disabled = true;
+  try {
+    const response = await fetch("/api/benchmark/pause", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({}),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      const toast = $("toast");
+      if (toast) {
+        toast.textContent = data.pauseRequested
+          ? "Will pause cleanly after the current task finishes"
+          : "Cancelled pause-after-task request";
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 2000);
+      }
+    }
+  } catch {
+    // Ignore network error
+  }
+  await refreshBenchmarkStatus();
 }
 
 async function triggerBenchmarkResume(retryInterrupted = false) {
@@ -2799,6 +2835,7 @@ $('conversations-tab')?.addEventListener("click", () => activateView("conversati
 $("refresh").addEventListener("click", () => void refreshAll(true));
 $("btn-resume-benchmark")?.addEventListener("click", () => void triggerBenchmarkResume(false));
 $("btn-retry-interrupted")?.addEventListener("click", () => void triggerBenchmarkResume(true));
+$("btn-pause-benchmark")?.addEventListener("click", () => void triggerBenchmarkPauseToggle());
 $("timeline-search").addEventListener("input", () => {
   const view = sessionView();
   if (view) view.timelineSearch = $("timeline-search").value;
