@@ -7,7 +7,7 @@
  *   benchmarks/livecodebench-hard/runs/LCB_<N>/out (preserving AGENTS.md non-resampling rules).
  * - Updates benchmarks/livecodebench-hard/runs/scoreboard.json and SCOREBOARD.md after every task.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,16 @@ let RUNS_ROOT = path.join(HERE, SESSION_FOLDER);
 let SCOREBOARD_JSON = path.join(RUNS_ROOT, "scoreboard.json");
 let SCOREBOARD_MD = path.join(HERE, "SCOREBOARD.md");
 let PAUSE_FLAG_PATH = path.join(RUNS_ROOT, ".pause-after-current");
+
+function ensureDockerImage(image = "python:3.11-slim") {
+  const inspectRes = spawnSync("docker", ["image", "inspect", image], { stdio: "ignore" });
+  if (inspectRes.status === 0) return;
+  console.log(`[DOCKER] Image ${image} not found locally; pulling ${image} ...`);
+  const pullRes = spawnSync("docker", ["pull", image], { stdio: "inherit" });
+  if (pullRes.status !== 0) {
+    throw new Error(`Failed to pull required Docker image ${image}`);
+  }
+}
 
 function configureSessionFolder(folderName = "runs") {
   const clean = String(folderName || "runs").trim();
@@ -434,6 +444,7 @@ async function main() {
       break;
     }
     writeScoreboard(slug);
+    ensureDockerImage("python:3.11-slim");
     await runSingleTask(idx, manifestMap);
     if (fs.existsSync(runJsonPath)) {
       const postRun = JSON.parse(fs.readFileSync(runJsonPath, "utf8"));
