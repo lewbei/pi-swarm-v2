@@ -1392,7 +1392,7 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
   <header class="branch-card-header">
     <div class="branch-card-title-group">
       <h3 class="branch-card-title">${nameText}</h3>
-      <span class="branch-card-id">Branch ${idText}${b.treeId ? ` · ${escapeHtml(b.treeId)}` : ""}${typeof b.sprReward?.spr === "number" ? ` · SPR ${b.sprReward.spr.toFixed(2)}${typeof b.sprReward.deltaSpr === "number" ? ` (${b.sprReward.deltaSpr >= 0 ? "+" : ""}${b.sprReward.deltaSpr.toFixed(2)})` : ""}${typeof b.sprReward.fdr === "number" ? ` · FDR ${b.sprReward.fdr.toFixed(2)}` : ""}` : ""}</span>
+      <span class="branch-card-id">Branch ${idText}${b.treeId ? ` · ${escapeHtml(b.treeId)}` : ""}${formatBranchSprSubtitle(b.sprReward)}</span>
     </div>
     <div class="branch-card-badges">
       ${treeBadge}
@@ -1429,29 +1429,45 @@ export function renderBranchCards(branchesOrModel, championBranchId = null) {
 </article>`.trim();
   }).join("\n");
 
+  const equationTelemetryHtml = renderTreeUnifiedTelemetryHtml(branchesOrModel);
+
+  return `${equationTelemetryHtml}<div class="branch-comparison-grid branches-grid" role="region" aria-label="4-Branch Comparison">\n${cardsHtml}\n</div>`;
+}
+
+export function formatBranchSprSubtitle(sprReward) {
+  if (typeof sprReward?.spr !== "number") return "";
+  const parts = [`SPR ${sprReward.spr.toFixed(2)}`];
+  if (typeof sprReward.deltaSpr === "number") {
+    const sign = sprReward.deltaSpr >= 0 ? "+" : "";
+    parts[0] += ` (${sign}${sprReward.deltaSpr.toFixed(2)})`;
+  }
+  if (typeof sprReward.fdr === "number") {
+    parts.push(`FDR ${sprReward.fdr.toFixed(2)}`);
+  }
+  return " · " + parts.join(" · ");
+}
+
+export function renderTreeUnifiedTelemetryHtml(branchesOrModel) {
   const uObj = branchesOrModel?.selectedTreeUnifiedObjective ?? null;
   const rDiag = branchesOrModel?.selectedTreeReplanDiagnostics ?? null;
   const aBranch = branchesOrModel?.selectedTreeAdaptiveBranchReceipt ?? null;
-  let equationTelemetryHtml = "";
-  if (uObj || rDiag || aBranch) {
-    const eqPills = [];
-    if (uObj && typeof uObj.objectiveScore === "number") {
-      eqPills.push(`<span class="tree-memory-metric is-origin">J_unified = ${uObj.objectiveScore.toFixed(4)}</span>`);
-      eqPills.push(`<span class="tree-memory-metric">Q* = ${Number(uObj.bestQuality ?? 0).toFixed(4)} (best SPR = ${Number(uObj.bestSpr ?? 0).toFixed(2)})</span>`);
-      eqPills.push(`<span class="tree-memory-metric">Revisions = ${uObj.discoveryRevisions ?? 0} · Batches = ${uObj.sequentialBatches ?? 0} · SDK Calls = ${uObj.sdkAttempts ?? 0}</span>`);
-    }
-    if (rDiag?.regime) {
-      eqPills.push(`<span class="tree-memory-metric is-diag">Regime: ${escapeHtml(rDiag.regime)} (INV=${rDiag.invFailureCount ?? 0}, DOM=${rDiag.domFailureCount ?? 0})</span>`);
-    }
-    if (aBranch?.branchCount) {
-      eqPills.push(`<span class="tree-memory-metric">Adaptive Branches: ${aBranch.branchCount} (${escapeHtml(aBranch.reason || "shared plan")})</span>`);
-    }
-    if (eqPills.length > 0) {
-      equationTelemetryHtml = `<div class="task-plan-box" style="margin-bottom:10px;padding:8px 12px;border:1px solid #2d5d4b;border-radius:8px;background:#101c19;"><div class="task-plan-label" style="color:#8ad9bd;font-size:10px;font-weight:700;margin-bottom:5px;">Unified Equation &amp; Trial-and-Error Telemetry (${escapeHtml(branchesOrModel?.selectedTreeId || "T1")})</div><div class="tree-memory-metrics-bar">${eqPills.join("")}</div></div>\n`;
-    }
-  }
+  if (!uObj && !rDiag && !aBranch) return "";
 
-  return `${equationTelemetryHtml}<div class="branch-comparison-grid branches-grid" role="region" aria-label="4-Branch Comparison">\n${cardsHtml}\n</div>`;
+  const eqPills = [];
+  if (typeof uObj?.objectiveScore === "number") {
+    eqPills.push(`<span class="tree-memory-metric is-origin">J_unified = ${uObj.objectiveScore.toFixed(4)}</span>`);
+    eqPills.push(`<span class="tree-memory-metric">Q* = ${Number(uObj.bestQuality ?? 0).toFixed(4)} (best SPR = ${Number(uObj.bestSpr ?? 0).toFixed(2)})</span>`);
+    eqPills.push(`<span class="tree-memory-metric">Revisions = ${uObj.discoveryRevisions ?? 0} · Batches = ${uObj.sequentialBatches ?? 0} · SDK Calls = ${uObj.sdkAttempts ?? 0}</span>`);
+  }
+  if (rDiag?.regime) {
+    eqPills.push(`<span class="tree-memory-metric is-diag">Regime: ${escapeHtml(rDiag.regime)} (INV=${rDiag.invFailureCount ?? 0}, DOM=${rDiag.domFailureCount ?? 0})</span>`);
+  }
+  if (aBranch?.branchCount) {
+    eqPills.push(`<span class="tree-memory-metric">Adaptive Branches: ${aBranch.branchCount} (${escapeHtml(aBranch.reason || "shared plan")})</span>`);
+  }
+  if (eqPills.length === 0) return "";
+  const treeLabel = escapeHtml(branchesOrModel?.selectedTreeId || "T1");
+  return `<div class="task-plan-box" style="margin-bottom:10px;padding:8px 12px;border:1px solid #2d5d4b;border-radius:8px;background:#101c19;"><div class="task-plan-label" style="color:#8ad9bd;font-size:10px;font-weight:700;margin-bottom:5px;">Unified Equation &amp; Trial-and-Error Telemetry (${treeLabel})</div><div class="tree-memory-metrics-bar">${eqPills.join("")}</div></div>\n`;
 }
 
 /**

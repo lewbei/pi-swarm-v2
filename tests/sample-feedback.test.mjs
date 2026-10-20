@@ -241,8 +241,47 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     await rm(tmpLib, { recursive: true, force: true });
   }
 
-  // Test extracted modular helpers: recoverWorkerAfterCompletedWrite & evaluateRevisionSprReward
-  const { recoverWorkerAfterCompletedWrite, evaluateRevisionSprReward } = await import("../pi_swarm.mjs");
+  // Test extracted modular helpers: recoverWorkerAfterCompletedWrite, evaluateRevisionSprReward, classifySampleTrialDirection, formatDiffStatusLabel, buildDeterministicCheckFailVerdict
+  const {
+    recoverWorkerAfterCompletedWrite,
+    evaluateRevisionSprReward,
+    classifySampleTrialDirection,
+    formatDiffStatusLabel,
+    buildDeterministicCheckFailVerdict,
+  } = await import("../pi_swarm.mjs");
+  const { formatBranchSprSubtitle, renderTreeUnifiedTelemetryHtml } = await import("../public/local-monitor-branches.mjs");
+
+  assert.equal(classifySampleTrialDirection(null, null), "INITIAL");
+  assert.equal(classifySampleTrialDirection(0.1, 0.2), "IMPROVED");
+  assert.equal(classifySampleTrialDirection(0.3, -0.1), "REGRESSED");
+  assert.equal(classifySampleTrialDirection(0.3, 0), "UNCHANGED");
+
+  assert.equal(formatDiffStatusLabel(null), "Unavailable");
+  assert.equal(formatDiffStatusLabel({ changed: false, reviewable: true }), "No changes");
+  assert.equal(formatDiffStatusLabel({ changed: true, reviewable: false }), "Changed, not text-reviewable");
+  assert.equal(formatDiffStatusLabel({ changed: true, reviewable: true }), "Changed and reviewable");
+
+  const detVerdict = buildDeterministicCheckFailVerdict({
+    tree: { id: "T1" },
+    branch: { id: "A" },
+    revisionId: "A1",
+    revision: { artifactSha256: "sha123", checks: { stderr: "FAIL on PUBLIC case #0" }, verdict: {} },
+    fallbackEvidence: "Fallback witness",
+  });
+  assert.equal(detVerdict.decision, "REJECT");
+  assert.equal(detVerdict.treeId, "T1");
+  assert.equal(detVerdict.evidence[0], "Fallback witness");
+
+  assert.equal(formatBranchSprSubtitle({ spr: 0.45, deltaSpr: 0.15, fdr: 0.8 }), " · SPR 0.45 (+0.15) · FDR 0.80");
+  assert.match(
+    renderTreeUnifiedTelemetryHtml({
+      selectedTreeId: "T2",
+      selectedTreeUnifiedObjective: { objectiveScore: 0.9125, bestQuality: 1.0, bestSpr: 1.5, discoveryRevisions: 2, sequentialBatches: 1, sdkAttempts: 5 },
+      selectedTreeReplanDiagnostics: { regime: "SURGICAL_REFINEMENT", invFailureCount: 0, domFailureCount: 1 },
+      selectedTreeAdaptiveBranchReceipt: { branchCount: 2, reason: "moderate_partial_spr" },
+    }),
+    /J_unified = 0\.9125.*SURGICAL_REFINEMENT.*Adaptive Branches: 2/s,
+  );
   const mockRev = {
     workerStatus: "FAILED",
     workerSummary: null,

@@ -5307,6 +5307,21 @@ export function screenRunbookLeakage(taskText, plan) {
   return { ok: true, reason: null };
 }
 
+export function classifySampleTrialDirection(previousSampleSpr, deltaSpr) {
+  switch (true) {
+    case previousSampleSpr === null: return "INITIAL";
+    case deltaSpr > 0:               return "IMPROVED";
+    case deltaSpr < 0:               return "REGRESSED";
+    default:                         return "UNCHANGED";
+  }
+}
+
+const ESCAPED_CONTROL_CHARS = Object.freeze({
+  "\n": "\\n",
+  "\r": "\\r",
+  "\t": "\\t",
+});
+
 function createWorkerRunSamplesTool({ report, tree, branch, revision, branchPath, label, log }) {
   const samples = report.check?.samples;
   const maxCalls = samples?.maxCallsPerRevision ?? 3;
@@ -5374,13 +5389,7 @@ function createWorkerRunSamplesTool({ report, tree, branch, revision, branchPath
       const prevReceipt = revision.sampleChecks.at(-1) || null;
       const previousSampleSpr = typeof prevReceipt?.sampleSpr === "number" ? prevReceipt.sampleSpr : null;
       const deltaSpr = previousSampleSpr !== null ? Number((sampleSprObj.spr - previousSampleSpr).toFixed(4)) : null;
-      const trialDirection = previousSampleSpr === null
-        ? "INITIAL"
-        : deltaSpr > 0
-          ? "IMPROVED"
-          : deltaSpr < 0
-            ? "REGRESSED"
-            : "UNCHANGED";
+      const trialDirection = classifySampleTrialDirection(previousSampleSpr, deltaSpr);
       const receipt = {
         callNumber,
         status: result.status,
@@ -5442,10 +5451,8 @@ function escapeInlineJsonQuotes(src) {
       }
       continue;
     }
-    if (ch === "\n") { out += "\\n"; continue; }
-    if (ch === "\r") { out += "\\r"; continue; }
-    if (ch === "\t") { out += "\\t"; continue; }
-    out += ch;
+    const escapedCtrl = ESCAPED_CONTROL_CHARS[ch];
+    out += escapedCtrl ?? ch;
   }
   return out;
 }
@@ -6280,6 +6287,62 @@ export async function summarizePriorTreesForPlanner(previousTrees, report, useHa
   };
 }
 
+async function invokeAskPiWithTransientRetry({
+  prompt,
+  cwd,
+  tools,
+  label,
+  retryLabel = label,
+  log,
+  attempts,
+  customTools,
+  invokeCtx,
+  canRetry,
+  delayMs = 15_000,
+  clearAttemptsOnRetry = false,
+  retryMessage,
+}) {
+  try {
+    return await askPi(prompt, cwd, tools, label, log, attempts, customTools, invokeCtx);
+  } catch (err) {
+    if (!canRetry) throw err;
+    liveProgress(label, retryMessage);
+    await new Promise(resolve => setTimeout(resolve, delayMs));
+    if (clearAttemptsOnRetry) attempts.length = 0;
+    return await askPi(prompt, cwd, tools, retryLabel, log, attempts, customTools, invokeCtx);
+  }
+}
+
+export function formatDiffStatusLabel(diff) {
+  switch (true) {
+    case diff === null:   return "Unavailable";
+    case !diff.changed:   return "No changes";
+    case !diff.reviewable: return "Changed, not text-reviewable";
+    default:              return "Changed and reviewable";
+  }
+}
+
+const DECISION_SYNONYM_MAP = Object.freeze({
+  PASS: "ACCEPT",
+  FAIL: "REJECT",
+});
+
+export function buildDeterministicCheckFailVerdict({ tree, branch, revisionId, revision, fallbackEvidence }) {
+  const checkWitness = extractFailureWitness(revision.checks) || "Check execution failed; repair the failing test case above.";
+  const retainedBlockers = Array.isArray(revision.verdict?.rawBlockers) && revision.verdict.rawBlockers.length
+    ? revision.verdict.rawBlockers
+    : [checkWitness];
+  return {
+    decision: "REJECT",
+    treeId: tree.id,
+    branchId: branch.id,
+    revisionId,
+    artifactSha256: revision.artifactSha256,
+    evidence: revision.verdict?.evidence?.length ? revision.verdict.evidence : [fallbackEvidence],
+    blockers: retainedBlockers,
+  };
+}
+
 async function planTree(task, baseline, report, log, tree, previousTrees) {
   const label = tree.id + " planner";
   const useHarness2Rsi = !process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1";
@@ -6343,17 +6406,19 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     prompts: [{ label, prompt: redact(initialPrompt) }] };
   const plannerInvokeCtx = { treeId: tree.id, role: "planner", policySha256: tree.policySha256,
     guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 };
-  try {
-    tree.plannerResponse = await askPi(extraGuidance ? redact(initialPrompt) : initialPrompt,
-      baseline, PI_TOOLS.planner, label, log, tree.plannerAttempts, undefined, plannerInvokeCtx);
-  } catch (plannerErr) {
-    if (!useHarness2Rsi) throw plannerErr;
-    liveProgress(label, "planner call hit transient provider/rate-limit error; waiting 15s and retrying once");
-    await new Promise(resolve => setTimeout(resolve, 15_000));
-    tree.plannerAttempts.length = 0;
-    tree.plannerResponse = await askPi(extraGuidance ? redact(initialPrompt) : initialPrompt,
-      baseline, PI_TOOLS.planner, label, log, tree.plannerAttempts, undefined, plannerInvokeCtx);
-  }
+  tree.plannerResponse = await invokeAskPiWithTransientRetry({
+    prompt: extraGuidance ? redact(initialPrompt) : initialPrompt,
+    cwd: baseline,
+    tools: PI_TOOLS.planner,
+    label,
+    log,
+    attempts: tree.plannerAttempts,
+    invokeCtx: plannerInvokeCtx,
+    canRetry: useHarness2Rsi,
+    delayMs: 15_000,
+    clearAttemptsOnRetry: true,
+    retryMessage: "planner call hit transient provider/rate-limit error; waiting 15s and retrying once",
+  });
   await log.save();
   try {
     tree.plan = parseBranchPlan(tree.plannerResponse);
@@ -6368,17 +6433,19 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     ].join("\n") + extraGuidance;
     const repairLabel = label + " format repair";
     if (extraGuidance) tree.plannerGuidanceReceipt.prompts.push({ label: repairLabel, prompt: redact(repairPrompt) });
-    try {
-      tree.plannerRepair = await askPi(extraGuidance ? redact(repairPrompt) : repairPrompt,
-        baseline, PI_TOOLS.planner, repairLabel, log, tree.plannerRepairAttempts, undefined, plannerInvokeCtx);
-    } catch (repairErr) {
-      if (!useHarness2Rsi) throw repairErr;
-      liveProgress(label, "planner format repair hit transient provider/rate-limit error; waiting 15s and retrying once");
-      await new Promise(resolve => setTimeout(resolve, 15_000));
-      tree.plannerRepairAttempts.length = 0;
-      tree.plannerRepair = await askPi(extraGuidance ? redact(repairPrompt) : repairPrompt,
-        baseline, PI_TOOLS.planner, repairLabel, log, tree.plannerRepairAttempts, undefined, plannerInvokeCtx);
-    }
+    tree.plannerRepair = await invokeAskPiWithTransientRetry({
+      prompt: extraGuidance ? redact(repairPrompt) : repairPrompt,
+      cwd: baseline,
+      tools: PI_TOOLS.planner,
+      label: repairLabel,
+      log,
+      attempts: tree.plannerRepairAttempts,
+      invokeCtx: plannerInvokeCtx,
+      canRetry: useHarness2Rsi,
+      delayMs: 15_000,
+      clearAttemptsOnRetry: true,
+      retryMessage: "planner format repair hit transient provider/rate-limit error; waiting 15s and retrying once",
+    });
     tree.plan = parseBranchPlan(tree.plannerRepair);
   }
   if (extraGuidance) {
@@ -6393,24 +6460,22 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
 }
 
 export function recoverWorkerAfterCompletedWrite(revision, currentArtifactSha256, parentArtifactSha256, label) {
-  if (revision.workerStatus === "FAILED"
-    && currentArtifactSha256
-    && currentArtifactSha256 !== parentArtifactSha256
-    && revision.workerAttempts.some((attempt) => Array.isArray(attempt.toolExecutions)
-      && attempt.toolExecutions.some((tool) => (tool.endToolName === "write" || tool.endToolName === "edit") && tool.outcome === "COMPLETED"))) {
-    revision.workerStatus = "SUCCEEDED";
-    revision.workerSummary ||= "Completed file edits prior to final turn provider error; verified by check execution.";
-    revision.error = null;
-    for (const attempt of revision.workerAttempts) {
-      if (Array.isArray(attempt.toolExecutions)
-        && attempt.toolExecutions.some((tool) => (tool.endToolName === "write" || tool.endToolName === "edit") && tool.outcome === "COMPLETED")) {
-        attempt.status = "SUCCEEDED";
-      }
-    }
-    liveProgress(label, "worker recovered after post-write empty/provider error with modified artifact");
-    return true;
+  if (revision.workerStatus !== "FAILED" || !currentArtifactSha256 || currentArtifactSha256 === parentArtifactSha256) {
+    return false;
   }
-  return false;
+  const hasCompletedWrite = (attempt) => Array.isArray(attempt.toolExecutions)
+    && attempt.toolExecutions.some((tool) => (tool.endToolName === "write" || tool.endToolName === "edit") && tool.outcome === "COMPLETED");
+  if (!revision.workerAttempts.some(hasCompletedWrite)) {
+    return false;
+  }
+  revision.workerStatus = "SUCCEEDED";
+  revision.workerSummary ||= "Completed file edits prior to final turn provider error; verified by check execution.";
+  revision.error = null;
+  for (const attempt of revision.workerAttempts) {
+    if (hasCompletedWrite(attempt)) attempt.status = "SUCCEEDED";
+  }
+  liveProgress(label, "worker recovered after post-write empty/provider error with modified artifact");
+  return true;
 }
 
 export async function runPostWorkerSampleGate({
@@ -6701,7 +6766,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     "PARENT ARTIFACT SHA-256:", parent.artifactSha256,
     "ARTIFACT SNAPSHOT STATUS:", snapshot.complete ? "COMPLETE" : "INCOMPLETE; omitted " + snapshot.omittedCount + " file(s)",
     "CURRENT ARTIFACT SNAPSHOT:", snapshot.text || "[No text files in artifact.]",
-    "DIFF STATUS:", diff === null ? "Unavailable" : !diff.changed ? "No changes" : !diff.reviewable ? "Changed, not text-reviewable" : "Changed and reviewable",
+    "DIFF STATUS:", formatDiffStatusLabel(diff),
     "DIFF:", omitDiffForPass
       ? "[Omitted on PASS revision so review evaluates CURRENT ARTIFACT SNAPSHOT directly against TASK and CHECK EVIDENCE without prior-revision diff noise.]"
       : (diff?.reviewable ? diff.text : "[No reviewable text diff.]"),
@@ -6711,16 +6776,20 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
   const verifierInvokeCtx = { treeId: tree.id, role: "verifier", branchId: branch.id, revisionId: id, policySha256: tree.policySha256,
     guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 };
   try {
-    try {
-      revision.verifier = await askPi(reviewPrompt, branchPath, PI_TOOLS.verifier, verifierLabel, log, revision.verifierAttempts,
-        undefined, verifierInvokeCtx);
-    } catch (firstVerifierErr) {
-      if (!useHarness2RsiPostCheck) throw firstVerifierErr;
-      liveProgress(label, "verifier hit transient provider error; waiting 10s and retrying once");
-      await new Promise(resolve => setTimeout(resolve, 10_000));
-      revision.verifier = await askPi(reviewPrompt, branchPath, PI_TOOLS.verifier, verifierLabel + " provider-retry", log, revision.verifierAttempts,
-        undefined, verifierInvokeCtx);
-    }
+    revision.verifier = await invokeAskPiWithTransientRetry({
+      prompt: reviewPrompt,
+      cwd: branchPath,
+      tools: PI_TOOLS.verifier,
+      label: verifierLabel,
+      retryLabel: verifierLabel + " provider-retry",
+      log,
+      attempts: revision.verifierAttempts,
+      invokeCtx: verifierInvokeCtx,
+      canRetry: useHarness2RsiPostCheck,
+      delayMs: 10_000,
+      clearAttemptsOnRetry: false,
+      retryMessage: "verifier hit transient provider error; waiting 10s and retrying once",
+    });
     const exactIdentity = { treeId: tree.id, branchId: branch.id, revisionId: id };
     revision.verdict = exactVerdictFrom(revision.verifier, exactIdentity, revision.artifactSha256);
     if (revision.verdict.formatError && !revision.verdict.ambiguous) {
@@ -6731,7 +6800,10 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
         branchPath, PI_TOOLS.verifier, verifierLabel + " retry", log, revision.verifierAttempts, undefined, verifierInvokeCtx);
       const retried = exactVerdictFrom(retry, exactIdentity, revision.artifactSha256);
       const declared = [...reviewBody(revision.verifier).matchAll(/(?:^DECISION:\s*|"decision"\s*:\s*")(ACCEPT|REJECT|UNKNOWN|PASS|FAIL)(?:"|\s*$)/gim)]
-        .map(match => match[1].toUpperCase() === "PASS" ? "ACCEPT" : match[1].toUpperCase() === "FAIL" ? "REJECT" : match[1].toUpperCase());
+        .map(match => {
+          const upper = match[1].toUpperCase();
+          return DECISION_SYNONYM_MAP[upper] ?? upper;
+        });
       revision.verdict = !retried.formatError && (declared.length > 1 || (declared.length === 1 && retried.decision !== declared[0]))
         ? { decision: "UNKNOWN", evidence: retried.evidence, blockers: ["Verifier retry disagreed with the original declared decision"], protocolFailure: true }
         : retried;
@@ -6762,34 +6834,25 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     }
     if (useHarness2RsiPostCheck && revision.checks?.status === "FAIL" && revision.workerStatus === "SUCCEEDED"
       && (revision.verdict.decision !== "REJECT" || revision.verdict.protocolFailure)) {
-      const checkWitness = extractFailureWitness(revision.checks) || "Check execution failed; repair the failing test case above.";
-      const retainedBlockers = Array.isArray(revision.verdict.rawBlockers) && revision.verdict.rawBlockers.length
-        ? revision.verdict.rawBlockers
-        : [checkWitness];
-      revision.verdict = {
-        decision: "REJECT",
-        treeId: tree.id,
-        branchId: branch.id,
+      revision.verdict = buildDeterministicCheckFailVerdict({
+        tree,
+        branch,
         revisionId: id,
-        artifactSha256: revision.artifactSha256,
-        evidence: revision.verdict.evidence?.length ? revision.verdict.evidence : ["Deterministic check failure witness retained"],
-        blockers: retainedBlockers,
-      };
+        revision,
+        fallbackEvidence: "Deterministic check failure witness retained",
+      });
     }
     revision.verifierStatus = revision.verdict.protocolFailure ? "FAILED" : "SUCCEEDED";
   } catch (error) {
     if (useHarness2RsiPostCheck && revision.checks?.status === "FAIL" && revision.workerStatus === "SUCCEEDED") {
-      const checkWitness = extractFailureWitness(revision.checks) || "Check execution failed; repair the failing test case above.";
       revision.verifierStatus = "SUCCEEDED";
-      revision.verdict = {
-        decision: "REJECT",
-        treeId: tree.id,
-        branchId: branch.id,
+      revision.verdict = buildDeterministicCheckFailVerdict({
+        tree,
+        branch,
         revisionId: id,
-        artifactSha256: revision.artifactSha256,
-        evidence: ["Deterministic check failure witness retained after verifier provider timeout"],
-        blockers: [checkWitness],
-      };
+        revision,
+        fallbackEvidence: "Deterministic check failure witness retained after verifier provider timeout",
+      });
       liveProgress(label, "verifier provider call failed on CHECKS FAIL revision; retaining deterministic REJECT for R2 continuation");
     } else {
       revision.verifierStatus = "FAILED";
