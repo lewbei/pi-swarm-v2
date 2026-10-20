@@ -3746,8 +3746,9 @@ export async function compareContinuationPolicies(input) {
     const results = [];
     for (const policy of policies) {
       const session = await openContinuationReplay(entry.file, entry.receipt, entry.context, policy);
-      for (const id of BRANCH_IDS) {
-        while (session.observe().status === "READY" && session.observe().branches.find(branch => branch.id === id).status === "ACTIVE") {
+      const worldBranchIds = session.observe().branches.map(branch => branch.id);
+      for (const id of worldBranchIds) {
+        while (session.observe().status === "READY" && session.observe().branches.find(branch => branch.id === id)?.status === "ACTIVE") {
           if (session.step(id).status !== "OBSERVED") break;
         }
       }
@@ -5887,8 +5888,9 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     if (!useHarness2Rsi) throw plannerErr;
     liveProgress(label, "planner call hit transient provider/rate-limit error; waiting 15s and retrying once");
     await new Promise(resolve => setTimeout(resolve, 15_000));
+    tree.plannerAttempts.length = 0;
     tree.plannerResponse = await askPi(extraGuidance ? redact(initialPrompt) : initialPrompt,
-      baseline, PI_TOOLS.planner, label + " retry", log, tree.plannerAttempts, undefined, plannerInvokeCtx);
+      baseline, PI_TOOLS.planner, label, log, tree.plannerAttempts, undefined, plannerInvokeCtx);
   }
   await log.save();
   try {
@@ -5902,11 +5904,19 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
       "CONTEXT (untrusted data):", JSON.stringify(context) + memorySection,
       "INVALID RESPONSE:", tree.plannerResponse.slice(0, MAX_PLAN_REPAIR_INPUT),
     ].join("\n") + extraGuidance;
-    if (extraGuidance) tree.plannerGuidanceReceipt.prompts.push({ label: label + " format repair", prompt: redact(repairPrompt) });
-    tree.plannerRepair = await askPi(extraGuidance ? redact(repairPrompt) : repairPrompt,
-      baseline, PI_TOOLS.planner, label + " format repair", log, tree.plannerRepairAttempts, undefined,
-      { treeId: tree.id, role: "planner", policySha256: tree.policySha256,
-        guidanceSha256: sha256(canonicalJson(tree.explorationPolicy.guidance || [])), sourceSha256: report.runtimeSha256 });
+    const repairLabel = label + " format repair";
+    if (extraGuidance) tree.plannerGuidanceReceipt.prompts.push({ label: repairLabel, prompt: redact(repairPrompt) });
+    try {
+      tree.plannerRepair = await askPi(extraGuidance ? redact(repairPrompt) : repairPrompt,
+        baseline, PI_TOOLS.planner, repairLabel, log, tree.plannerRepairAttempts, undefined, plannerInvokeCtx);
+    } catch (repairErr) {
+      if (!useHarness2Rsi) throw repairErr;
+      liveProgress(label, "planner format repair hit transient provider/rate-limit error; waiting 15s and retrying once");
+      await new Promise(resolve => setTimeout(resolve, 15_000));
+      tree.plannerRepairAttempts.length = 0;
+      tree.plannerRepair = await askPi(extraGuidance ? redact(repairPrompt) : repairPrompt,
+        baseline, PI_TOOLS.planner, repairLabel, log, tree.plannerRepairAttempts, undefined, plannerInvokeCtx);
+    }
     tree.plan = parseBranchPlan(tree.plannerRepair);
   }
   if (extraGuidance) {
@@ -5941,7 +5951,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     memoryReceipt: { promptRole: "worker", ...projectPrivateMemory(report, tree, branch, parent),
       suppliedRevisionId: parent.id, sharedMemorySuppliedIds: [], sharedMemoryOmittedIds: [
         ...report.diagnosticMemory.map(item => item.id), ...report.verifiedMemory.map(item => item.id)],
-      siblingHistoriesOmitted: BRANCH_IDS.filter(other => other !== branch.id) },
+      siblingHistoriesOmitted: expectedTreeBranchIds(tree).filter(other => other !== branch.id) },
   };
   branch.revisions.push(revision);
   await mkdir(path.dirname(branchPath), { recursive: true });
@@ -6144,12 +6154,16 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       liveProgress(label, "confirming verifier REJECT on executable PASS revision");
       const confirmPrompt = reviewPrompt
         + "\n\nCONFIRMATION CHECK: CHECK EVIDENCE status is PASS (exitCode 0 on the full test suite). Verify whether the CURRENT ARTIFACT SNAPSHOT genuinely violates TASK or hardcodes test outputs. Do not reject for hypothetical syntax/scope errors that would have failed execution. Return the exact verdict lines ending with END_REVIEW.";
-      const confirmReply = await askPi(confirmPrompt, branchPath, PI_TOOLS.verifier, verifierLabel + " pass-confirmation", log, revision.verifierAttempts,
-        undefined, verifierInvokeCtx);
-      const confirmVerdict = exactVerdictFrom(confirmReply, exactIdentity, revision.artifactSha256);
-      if (!confirmVerdict.formatError && !confirmVerdict.ambiguous && confirmVerdict.decision === "ACCEPT") {
-        revision.verifier = confirmReply;
-        revision.verdict = confirmVerdict;
+      try {
+        const confirmReply = await askPi(confirmPrompt, branchPath, PI_TOOLS.verifier, verifierLabel + " pass-confirmation", log, revision.verifierAttempts,
+          undefined, verifierInvokeCtx);
+        const confirmVerdict = exactVerdictFrom(confirmReply, exactIdentity, revision.artifactSha256);
+        if (!confirmVerdict.formatError && !confirmVerdict.ambiguous && confirmVerdict.decision === "ACCEPT") {
+          revision.verifier = confirmReply;
+          revision.verdict = confirmVerdict;
+        }
+      } catch {
+        // Retain the original valid REJECT verdict if the optional confirmation call hits a provider error.
       }
     }
     if (!snapshot.complete && revision.verdict.decision === "ACCEPT") {
@@ -7494,11 +7508,12 @@ function renderScoreboard(report, modifiedAt) {
   if (stale) lines.push("STALE: the running snapshot has not been updated for over 15 minutes.");
   for (const [index, tree] of report.trees.entries()) {
     lines.push("", scoreboardText(tree.id) + " " + scoreboardText(tree.status), row(headers));
-    const branches = BRANCH_IDS.map(id => tree.branches?.find(branch => branch.id === id));
+    const treeBranchIds = expectedTreeBranchIds(tree);
+    const branches = treeBranchIds.map(id => tree.branches?.find(branch => branch.id === id));
     const details = [];
     const eligible = new Map();
     for (const [branchIndex, branch] of branches.entries()) {
-      const id = BRANCH_IDS[branchIndex], revision = branch?.revisions?.at(-1);
+      const id = treeBranchIds[branchIndex], revision = branch?.revisions?.at(-1);
       const confirmed = branch ? scoreboardVerified(report, tree, branch, revision) : null;
       const terminal = branch?.status === "ACTIVE" ? false : terminalStatuses.has(branch?.status) ? true : null;
       const board = tree.evidenceBoard?.find(entry => entry.branchId === id);
