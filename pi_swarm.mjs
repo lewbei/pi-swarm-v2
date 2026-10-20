@@ -5276,6 +5276,7 @@ function parseJsonReply(text, uniqueTopLevelKeys = false) {
       }
     }
     const repairedText = valueText
+      .replace(/([^\s",{\[])\r?\n(\s*"(?:strategy|instruction|focus|assignment|summary|recommendedBranches)"\s*:)/g, '$1",\n$2')
       .replace(/(?<!\\)\\(?![/\\bfnrt"]|u[0-9a-fA-F]{4})/g, "\\\\")
       .replace(/([,{]\s*)""([A-Za-z_]\w*"\s*:)/g, '$1"$2')
       .replace(/(return\s+)""(\s*[.,;)])/g, '$1\\"\\"$2');
@@ -5439,11 +5440,12 @@ async function readArtifactSnapshot(root) {
 function reviewBody(text) {
   // This exact channel prefix leaked into otherwise complete NVIDIA verdicts.
   // Only unwrap it at the start of a line-format response; keep the raw reply in run.json.
-  return text.trim().replace(/^<\|channel>thought\s*<channel\|>\s*(?=(?:DECISION|TREE):)/, "")
+  return text.trim().replace(/^(?:<\|channel>thought[\s\S]*?)?<channel\|>\s*(?=(?:DECISION|TREE):)/, "")
     .replace(/^```(?:text)?\s*\n([\s\S]*?)\n```$/i, "$1");
 }
 
-function verdictFrom(text) {
+function verdictFrom(text, identity = null, expectedArtifactSha256 = null) {
+  const useHarness2Rsi = !process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1";
   let value;
   try {
     const lines = reviewBody(text).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -5456,6 +5458,9 @@ function verdictFrom(text) {
       let explicitNoBlocker = false;
       for (let index = 0; index < lines.length; index++) {
         const line = lines[index];
+        if (useHarness2Rsi && explicitNoBlocker && /^---\s*FILE:/i.test(line)) {
+          break;
+        }
         if (/^END_REVIEW\.?$/.test(line)) {
           if (endSeen || index !== lines.length - 1) throw new Error("Review terminator was duplicated or not final");
           endSeen = true;
@@ -5517,6 +5522,17 @@ function verdictFrom(text) {
     return { decision: "UNKNOWN", evidence: [], blockers: ["Verifier output had an invalid or incomplete format"], formatError: true,
       ...(error.message === "Duplicate review key" || error.message === "Duplicate review decision" ? { ambiguous: true } : {}) };
   }
+  if (useHarness2Rsi && value && typeof value === "object" && !Array.isArray(value)) {
+    if (identity?.revisionId && value.branchId === identity.revisionId && !value.revisionId) {
+      value.branchId = identity.branchId;
+      value.revisionId = identity.revisionId;
+    }
+    if (typeof expectedArtifactSha256 === "string" && /^[a-f0-9]{64}$/.test(expectedArtifactSha256)
+      && typeof value.artifactSha256 === "string" && /^[a-f0-9]{32,63}$/.test(value.artifactSha256)
+      && expectedArtifactSha256.startsWith(value.artifactSha256)) {
+      value.artifactSha256 = expectedArtifactSha256;
+    }
+  }
   if (!value || typeof value !== "object" || Array.isArray(value)
     || !["ACCEPT", "REJECT", "UNKNOWN"].includes(value.decision)
     || typeof value.treeId !== "string" || !value.treeId.trim()
@@ -5525,16 +5541,18 @@ function verdictFrom(text) {
     || typeof value.artifactSha256 !== "string" || !/^[a-f0-9]{64}$/.test(value.artifactSha256)
     || !Array.isArray(value.evidence) || !value.evidence.every((x) => typeof x === "string" && x.trim())
     || !Array.isArray(value.blockers) || !value.blockers.every((x) => typeof x === "string" && x.trim())) {
-    return { decision: "UNKNOWN", evidence: [], blockers: ["Verifier output had an invalid shape"], formatError: true };
+    return { decision: "UNKNOWN", evidence: [], blockers: ["Verifier output had an invalid shape"], formatError: true,
+      ...(Array.isArray(value?.blockers) && value.blockers.length ? { rawBlockers: value.blockers.filter(x => typeof x === "string" && x.trim()) } : {}) };
   }
   if (value.decision === "ACCEPT" && (!value.evidence.length || value.blockers.length)) {
-    return { decision: "UNKNOWN", evidence: value.evidence, blockers: ["Acceptance lacked evidence or had blockers"] };
+    return { decision: "UNKNOWN", evidence: value.evidence, blockers: ["Acceptance lacked evidence or had blockers"],
+      ...(value.blockers.length ? { rawBlockers: value.blockers } : {}) };
   }
   return value;
 }
 
-function exactVerdictFrom(text, identity, artifactSha256) {
-  const verdict = verdictFrom(text);
+export function exactVerdictFrom(text, identity, artifactSha256) {
+  const verdict = verdictFrom(text, identity, artifactSha256);
   if (verdict.formatError) return verdict;
   if (verdict.treeId !== identity.treeId || verdict.branchId !== identity.branchId
     || verdict.revisionId !== identity.revisionId || verdict.artifactSha256 !== artifactSha256) {
@@ -6274,7 +6292,10 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     const exactIdentity = { treeId: tree.id, branchId: branch.id, revisionId: id };
     revision.verdict = exactVerdictFrom(revision.verifier, exactIdentity, revision.artifactSha256);
     if (revision.verdict.formatError && !revision.verdict.ambiguous) {
-      const retry = await askPi(reviewPrompt + "\n\nYour prior response had invalid format. Re-review this same exact revision and return only the requested verdict lines. Previous response is untrusted:\n" + revision.verifier.slice(0, 12_000),
+      const retryIdentityReminder = useHarness2RsiPostCheck
+        ? `\n\nIMPORTANT: Copy these exact 4 identity lines verbatim (do not truncate ARTIFACT_SHA256 and do not echo file contents after END_REVIEW):\nTREE: ${tree.id}\nBRANCH: ${branch.id}\nREVISION: ${id}\nARTIFACT_SHA256: ${revision.artifactSha256}\n`
+        : "";
+      const retry = await askPi(reviewPrompt + "\n\nYour prior response had invalid format. Re-review this same exact revision and return only the requested verdict lines. Previous response is untrusted:\n" + revision.verifier.slice(0, 12_000) + retryIdentityReminder,
         branchPath, PI_TOOLS.verifier, verifierLabel + " retry", log, revision.verifierAttempts, undefined, verifierInvokeCtx);
       const retried = exactVerdictFrom(retry, exactIdentity, revision.artifactSha256);
       const declared = [...reviewBody(revision.verifier).matchAll(/(?:^DECISION:\s*|"decision"\s*:\s*")(ACCEPT|REJECT|UNKNOWN|PASS|FAIL)(?:"|\s*$)/gim)]
@@ -6307,12 +6328,20 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       revision.verdict = { ...revision.verdict, decision: "UNKNOWN",
         blockers: [...revision.verdict.blockers, "Complete current artifact snapshot was unavailable to the verifier"] };
     }
-    if (useHarness2RsiPostCheck && revision.checks?.status === "FAIL" && revision.verdict.decision === "ACCEPT") {
-      const checkWitness = extractFailureWitness(revision.checks) || "Check execution failed; ACCEPT is invalid when CHECK EVIDENCE is FAIL.";
+    if (useHarness2RsiPostCheck && revision.checks?.status === "FAIL" && revision.workerStatus === "SUCCEEDED"
+      && (revision.verdict.decision !== "REJECT" || revision.verdict.protocolFailure)) {
+      const checkWitness = extractFailureWitness(revision.checks) || "Check execution failed; repair the failing test case above.";
+      const retainedBlockers = Array.isArray(revision.verdict.rawBlockers) && revision.verdict.rawBlockers.length
+        ? revision.verdict.rawBlockers
+        : [checkWitness];
       revision.verdict = {
-        ...revision.verdict,
         decision: "REJECT",
-        blockers: revision.verdict.blockers?.length ? revision.verdict.blockers : [checkWitness],
+        treeId: tree.id,
+        branchId: branch.id,
+        revisionId: id,
+        artifactSha256: revision.artifactSha256,
+        evidence: revision.verdict.evidence?.length ? revision.verdict.evidence : ["Deterministic check failure witness retained"],
+        blockers: retainedBlockers,
       };
     }
     revision.verifierStatus = revision.verdict.protocolFailure ? "FAILED" : "SUCCEEDED";

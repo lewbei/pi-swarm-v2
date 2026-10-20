@@ -1,16 +1,16 @@
 # Official LiveCodeBench v6 (Hard) Benchmark Scoreboard (`pi-swarm-v2`)
 
-- **Updated At**: `2026-10-20T01:27:03.494Z`
+- **Updated At**: `2026-10-20T02:16:56.258Z`
 - **Model**: `google/diffusiongemma-26b-a4b-it` (4 parallel shared-plan branches `A`–`D`)
-- **Active Task**: `LCB_22`
-- **Completed Tasks**: `79 / 80` (`70` worker-attempted, `9` pre-worker infra/interrupted)
-- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `39 / 79` (`39 / 70` on worker-attempted tasks)
-- **Trees Executed**: `148` (`9` multi-tree `T1 -> T2 / T3` rescues)
-- **Verified Branch Executions (Terminal Tree)**: `92 / 306` (`92 / 556` across all trees)
-- **Revision & Private Memory Recovery**: `71` solved on `R1`, `21 / 338` failed-`R1` branches recovered on `R2` via private episode memory (`6` tasks rescued solely by `R2`)
-- **Memory Governance**: `92` branch memories promoted to `verifiedMemory`, `426` unverified branches blocked (`SKIPPED`), `854` cross-tree diagnostic entries
-- **Total Official Test Cases Verified**: `1,579`
-- **Total Runtime**: `81,677.8s`
+- **Active Task**: `LCB_32`
+- **Completed Tasks**: `79 / 80` (`72` worker-attempted, `7` pre-worker infra/interrupted)
+- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `40 / 79` (`40 / 72` on worker-attempted tasks)
+- **Trees Executed**: `150` (`9` multi-tree `T1 -> T2 / T3` rescues)
+- **Verified Branch Executions (Terminal Tree)**: `93 / 306` (`93 / 564` across all trees)
+- **Revision & Private Memory Recovery**: `71` solved on `R1`, `22 / 353` failed-`R1` branches recovered on `R2` via private episode memory (`7` tasks rescued solely by `R2`)
+- **Memory Governance**: `93` branch memories promoted to `verifiedMemory`, `441` unverified branches blocked (`SKIPPED`), `885` cross-tree diagnostic entries
+- **Total Official Test Cases Verified**: `1,621`
+- **Total Runtime**: `84,342.7s`
 
 | Task | Problem (`platform:id`) | Title | Cases (Pub + Priv) | Trees | Solved Branches | R1 / R2 Solved | Champion | Time (s) | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -36,7 +36,8 @@
 | `LCB/19` | `leetcode:3770` | lexicographically-smallest-generated-string | 3 + 40 (43) | `T1` | 2 / 4 | 2 R1 / 0 R2 | C1 | 283.1s | `VERIFIED_CANDIDATE` |
 | `LCB/20` | `leetcode:3765` | minimum-cost-to-divide-array-into-subarrays | 2 + 40 (42) | `T1` | 1 / 4 | 0 R1 / 1 R2 | C2 | 333.3s | `VERIFIED_CANDIDATE` |
 | `LCB/21` | `atcoder:abc399_f` | Range Power Sum | 3 + 40 (43) | `T1` | 2 / 4 | 2 R1 / 0 R2 | tied | 1293.4s | `VERIFIED_CANDIDATES` |
-| `LCB/23` | `atcoder:abc397_f` | Variety Split Hard | 2 + 40 (42) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 301s | `FAILED` |
+| `LCB/22` | `atcoder:abc389_g` | Odd Even Graph | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 2150.4s | `NO_VERIFIED_CHAMPION` |
+| `LCB/23` | `atcoder:abc397_f` | Variety Split Hard | 2 + 40 (42) | `T1` | 1 / 4 | 0 R1 / 1 R2 | B2 | 840.2s | `VERIFIED_CANDIDATE` |
 | `LCB/24` | `atcoder:abc398_f` | ABCBA | 3 + 40 (43) | `T1` | 4 / 4 | 4 R1 / 0 R2 | A1 | 127.9s | `VERIFIED_CANDIDATE` |
 | `LCB/25` | `atcoder:abc388_f` | Dangerous Sugoroku | 3 + 40 (43) | `T1->T3` | 1 / 4 | 1 R1 / 0 R2 | T3/D1 | 1807.1s | `VERIFIED_CANDIDATE` |
 | `LCB/26` | `atcoder:arc192_d` | Fraction Line | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 2854.2s | `NO_VERIFIED_CHAMPION` |
@@ -45,7 +46,6 @@
 | `LCB/29` | `atcoder:arc190_a` | Inside or Outside | 4 + 40 (44) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 2341.5s | `NO_VERIFIED_CHAMPION` |
 | `LCB/30` | `atcoder:abc392_f` | Insert | 2 + 40 (42) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 884.4s | `NO_VERIFIED_CHAMPION` |
 | `LCB/31` | `atcoder:arc196_b` | Torus Loop | 1 + 1 (2) | `T1->T3` | 1 / 4 | 1 R1 / 0 R2 | T3/A1 | 1771.1s | `VERIFIED_CANDIDATE` |
-| `LCB/32` | `atcoder:abc393_e` | GCD of Subset | 3 + 40 (43) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 24.7s | `FAILED` |
 | `LCB/33` | `atcoder:abc387_f` | Count Arrays | 3 + 40 (43) | `T1->T2` | 2 / 4 | 1 R1 / 1 R2 | T2/B2 | 945.7s | `VERIFIED_CANDIDATE` |
 | `LCB/34` | `leetcode:3733` | length-of-longest-v-shaped-diagonal-segment | 4 + 40 (44) | `T1` | 1 / 4 | 0 R1 / 1 R2 | A2 | 543.2s | `VERIFIED_CANDIDATE` |
 | `LCB/35` | `atcoder:abc394_g` | Dense Buildings | 1 + 40 (41) | `T1->T2` | 1 / 4 | 0 R1 / 1 R2 | T2/A2 | 972.2s | `VERIFIED_CANDIDATE` |
