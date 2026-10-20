@@ -3103,19 +3103,26 @@ export function determineAdaptiveBranchCount(report, tree, previousTrees = [], p
         : `planner_recommended_${count}_branches`,
     };
   }
-  let count = BRANCH_COUNT;
-  let reason = "full_exploration_4_branches";
-  if (maxSpr >= 0.65 || failCount === 1) {
-    count = 1;
-    reason = maxSpr >= 0.65 ? `high_partial_spr_${maxSpr.toFixed(2)}_surgical_1_branch` : "single_converged_failure_1_branch";
-  } else if (maxSpr >= 0.20 || failCount === 2) {
-    count = Math.min(2, BRANCH_COUNT);
-    reason = maxSpr >= 0.20 ? `moderate_partial_spr_${maxSpr.toFixed(2)}_2_branches` : "two_distinct_failures_2_branches";
-  } else if (failCount === 3) {
-    count = Math.min(3, BRANCH_COUNT);
-    reason = "three_distinct_failures_3_branches";
+  switch (true) {
+    case maxSpr >= 0.65:
+      return { branchCount: 1, branchIds: BRANCH_IDS.slice(0, 1), reason: `high_partial_spr_${maxSpr.toFixed(2)}_surgical_1_branch` };
+    case failCount === 1:
+      return { branchCount: 1, branchIds: BRANCH_IDS.slice(0, 1), reason: "single_converged_failure_1_branch" };
+    case maxSpr >= 0.20: {
+      const count = Math.min(2, BRANCH_COUNT);
+      return { branchCount: count, branchIds: BRANCH_IDS.slice(0, count), reason: `moderate_partial_spr_${maxSpr.toFixed(2)}_2_branches` };
+    }
+    case failCount === 2: {
+      const count = Math.min(2, BRANCH_COUNT);
+      return { branchCount: count, branchIds: BRANCH_IDS.slice(0, count), reason: "two_distinct_failures_2_branches" };
+    }
+    case failCount === 3: {
+      const count = Math.min(3, BRANCH_COUNT);
+      return { branchCount: count, branchIds: BRANCH_IDS.slice(0, count), reason: "three_distinct_failures_3_branches" };
+    }
+    default:
+      return { branchCount: BRANCH_COUNT, branchIds: BRANCH_IDS.slice(0, BRANCH_COUNT), reason: "full_exploration_4_branches" };
   }
-  return { branchCount: count, branchIds: BRANCH_IDS.slice(0, count), reason };
 }
 
 // Only completed heads and controller signals are visible; ongoing output and private prose are omitted.
@@ -5048,82 +5055,169 @@ async function checkBranch(branch, check, log, label) {
   return evidence;
 }
 
+const TEST_OUTPUT_PARSERS = Object.freeze([
+  {
+    id: "lcb_pass",
+    parse({ combined, status }) {
+      const m = /\bPASS\s+(\d+)\s*\/\s*(\d+)/i.exec(combined);
+      if (!m) return null;
+      return {
+        passedChecks: Number.parseInt(m[1], 10) || 0,
+        totalChecks: Number.parseInt(m[2], 10) || null,
+        failureStage: status === "PASS" ? "passed" : "unknown",
+      };
+    },
+  },
+  {
+    id: "lcb_private_fail",
+    parse({ combined, revision }) {
+      const m = /\bFAIL\s+on\s+PRIVATE\s+case\s+#(\d+)/i.exec(combined);
+      if (!m) return null;
+      const privIdx = Number.parseInt(m[1], 10) || 0;
+      const samplePassed = Array.isArray(revision?.sampleChecks) && revision.sampleChecks.some(c => c?.status === "PASS") ? 3 : 2;
+      return {
+        passedChecks: samplePassed + privIdx,
+        totalChecks: null,
+        failureStage: /TimeLimitExceeded|Cumulative runtime/i.test(combined) ? "private_tle" : "private_counterexample",
+      };
+    },
+  },
+  {
+    id: "lcb_public_fail",
+    parse({ combined }) {
+      const m = /\bFAIL\s+on\s+PUBLIC\s+case\s+#(\d+)/i.exec(combined);
+      if (!m) return null;
+      return {
+        passedChecks: Number.parseInt(m[1], 10) || 0,
+        totalChecks: null,
+        failureStage: /TimeLimitExceeded/i.test(combined) ? "public_tle" : "public_sample",
+      };
+    },
+  },
+  {
+    id: "criteria_partial",
+    parse({ checks, status }) {
+      if (!Array.isArray(checks?.criteria) || checks.criteria.length === 0) return null;
+      return {
+        passedChecks: checks.criteria.filter(c => c?.status === "PASS").length,
+        totalChecks: checks.criteria.length,
+        failureStage: status === "PASS" ? "passed" : "criteria_partial",
+      };
+    },
+  },
+  {
+    id: "ctrf_partial",
+    parse({ combined, status }) {
+      const m = /"summary"\s*:\s*\{[^}]*"tests"\s*:\s*(\d+)[^}]*"passed"\s*:\s*(\d+)/i.exec(combined)
+        || /"summary"\s*:\s*\{[^}]*"passed"\s*:\s*(\d+)[^}]*"tests"\s*:\s*(\d+)/i.exec(combined);
+      if (!m) return null;
+      const isTestsFirst = /"summary"\s*:\s*\{[^}]*"tests"\s*:\s*\d+[^}]*"passed"/.test(m[0]);
+      return {
+        passedChecks: Number.parseInt(isTestsFirst ? m[2] : m[1], 10) || 0,
+        totalChecks: Number.parseInt(isTestsFirst ? m[1] : m[2], 10) || null,
+        failureStage: status === "PASS" ? "passed" : "ctrf_partial",
+      };
+    },
+  },
+  {
+    id: "tap_partial",
+    parse({ combined, status }) {
+      const passM = /^#\s*pass\s+(\d+)/im.exec(combined);
+      const testsM = /^#\s*tests\s+(\d+)/im.exec(combined);
+      if (!passM || !testsM) return null;
+      return {
+        passedChecks: Number.parseInt(passM[1], 10) || 0,
+        totalChecks: Number.parseInt(testsM[1], 10) || null,
+        failureStage: status === "PASS" ? "passed" : "tap_partial",
+      };
+    },
+  },
+  {
+    id: "cargo_partial",
+    parse({ combined, status }) {
+      const m = /test result:\s*(?:ok|FAILED)\.\s*(\d+)\s+passed;\s*(\d+)\s+failed/i.exec(combined);
+      if (!m) return null;
+      const passedChecks = Number.parseInt(m[1], 10) || 0;
+      const failedChecks = Number.parseInt(m[2], 10) || 0;
+      return {
+        passedChecks,
+        totalChecks: (passedChecks + failedChecks) || null,
+        failureStage: status === "PASS" ? "passed" : "cargo_partial",
+      };
+    },
+  },
+  {
+    id: "pytest_partial",
+    parse({ combined, status }) {
+      const passM = /\b(\d+)\s+passed\b/i.exec(combined);
+      const failM = /\b(\d+)\s+(?:failed|errors?)\b/i.exec(combined);
+      if (!passM && !(failM && /=+\s*.*\bin\s+\d+(?:\.\d+)?s\b/i.test(combined))) return null;
+      const passedChecks = passM ? (Number.parseInt(passM[1], 10) || 0) : 0;
+      const failedChecks = failM ? (Number.parseInt(failM[1], 10) || 0) : 0;
+      return {
+        passedChecks,
+        totalChecks: (passedChecks + failedChecks) || null,
+        failureStage: status === "PASS" ? "passed" : "pytest_partial",
+      };
+    },
+  },
+  {
+    id: "junit_partial",
+    parse({ combined, status }) {
+      const m = /<testsuite\b[^>]*\btests="(\d+)"[^>]*\bfailures="(\d+)"/i.exec(combined);
+      if (!m) return null;
+      const t = Number.parseInt(m[1], 10) || 0;
+      const f = Number.parseInt(m[2], 10) || 0;
+      return {
+        passedChecks: Math.max(0, t - f),
+        totalChecks: t || null,
+        failureStage: status === "PASS" ? "passed" : "junit_partial",
+      };
+    },
+  },
+  {
+    id: "generic_pass",
+    parse({ status }) {
+      if (status !== "PASS") return null;
+      return { passedChecks: 10, totalChecks: 10, failureStage: "passed" };
+    },
+  },
+  {
+    id: "syntax_or_import",
+    parse({ combined }) {
+      if (!/SyntaxError|IndentationError|TabError|importing solution\.py raised|missing solution\.py/i.test(combined)) return null;
+      return { passedChecks: 0, totalChecks: null, failureStage: "syntax_or_import" };
+    },
+  },
+  {
+    id: "runtime_or_assertion",
+    parse({ combined, checks, revision, status }) {
+      if (status !== "FAIL") return null;
+      const samplePassCount = Array.isArray(revision?.sampleChecks)
+        ? revision.sampleChecks.filter(c => c?.status === "PASS").length
+        : 0;
+      return {
+        passedChecks: samplePassCount > 0 ? 1 : 0,
+        totalChecks: null,
+        failureStage: /TimeLimitExceeded|timed out/i.test(combined + String(checks?.error ?? "")) ? "private_tle" : "runtime_or_assertion",
+      };
+    },
+  },
+]);
+
 export function computeTerminalRsiReward(revision, checkConfig = null) {
   const checks = revision?.checks;
   const status = String(checks?.status ?? "UNKNOWN").toUpperCase();
   const s = status === "PASS" ? 1 : 0;
-  const stdout = String(checks?.stdout ?? "");
-  const stderr = String(checks?.stderr ?? "");
-  const combined = `${stdout}\n${stderr}`;
-  let passedChecks = 0;
-  let totalChecks = null;
-  let failureStage = status === "PASS" ? "passed" : "unknown";
+  const combined = `${String(checks?.stdout ?? "")}\n${String(checks?.stderr ?? "")}`;
+  const ctx = { revision, checks, checkConfig, status, combined };
 
-  const passMatch = /\bPASS\s+(\d+)\s*\/\s*(\d+)/i.exec(combined);
-  const pubFailMatch = /\bFAIL\s+on\s+PUBLIC\s+case\s+#(\d+)/i.exec(combined);
-  const privFailMatch = /\bFAIL\s+on\s+PRIVATE\s+case\s+#(\d+)/i.exec(combined);
-  const ctrfMatch = /"summary"\s*:\s*\{[^}]*"tests"\s*:\s*(\d+)[^}]*"passed"\s*:\s*(\d+)/i.exec(combined)
-    || /"summary"\s*:\s*\{[^}]*"passed"\s*:\s*(\d+)[^}]*"tests"\s*:\s*(\d+)/i.exec(combined);
-  const nodeTapPassMatch = /^#\s*pass\s+(\d+)/im.exec(combined);
-  const nodeTapTestsMatch = /^#\s*tests\s+(\d+)/im.exec(combined);
-  const cargoMatch = /test result:\s*(?:ok|FAILED)\.\s*(\d+)\s+passed;\s*(\d+)\s+failed/i.exec(combined);
-  const pytestPassMatch = /\b(\d+)\s+passed\b/i.exec(combined);
-  const pytestFailMatch = /\b(\d+)\s+(?:failed|errors?)\b/i.exec(combined);
-  const junitMatch = /<testsuite\b[^>]*\btests="(\d+)"[^>]*\bfailures="(\d+)"/i.exec(combined);
-
-  if (passMatch) {
-    passedChecks = Number.parseInt(passMatch[1], 10) || 0;
-    totalChecks = Number.parseInt(passMatch[2], 10) || null;
-  } else if (privFailMatch) {
-    const privIdx = Number.parseInt(privFailMatch[1], 10) || 0;
-    const samplePassed = Array.isArray(revision?.sampleChecks) && revision.sampleChecks.some(c => c?.status === "PASS") ? 3 : 2;
-    passedChecks = samplePassed + privIdx;
-    failureStage = /TimeLimitExceeded|Cumulative runtime/i.test(combined) ? "private_tle" : "private_counterexample";
-  } else if (pubFailMatch) {
-    passedChecks = Number.parseInt(pubFailMatch[1], 10) || 0;
-    failureStage = /TimeLimitExceeded/i.test(combined) ? "public_tle" : "public_sample";
-  } else if (Array.isArray(checks?.criteria) && checks.criteria.length > 0) {
-    totalChecks = checks.criteria.length;
-    passedChecks = checks.criteria.filter(c => c?.status === "PASS").length;
-    failureStage = status === "PASS" ? "passed" : "criteria_partial";
-  } else if (ctrfMatch) {
-    const isTestsFirst = /"summary"\s*:\s*\{[^}]*"tests"\s*:\s*\d+[^}]*"passed"/.test(ctrfMatch[0]);
-    totalChecks = Number.parseInt(isTestsFirst ? ctrfMatch[1] : ctrfMatch[2], 10) || null;
-    passedChecks = Number.parseInt(isTestsFirst ? ctrfMatch[2] : ctrfMatch[1], 10) || 0;
-    failureStage = status === "PASS" ? "passed" : "ctrf_partial";
-  } else if (nodeTapPassMatch && nodeTapTestsMatch) {
-    passedChecks = Number.parseInt(nodeTapPassMatch[1], 10) || 0;
-    totalChecks = Number.parseInt(nodeTapTestsMatch[1], 10) || null;
-    failureStage = status === "PASS" ? "passed" : "tap_partial";
-  } else if (cargoMatch) {
-    passedChecks = Number.parseInt(cargoMatch[1], 10) || 0;
-    const failedChecks = Number.parseInt(cargoMatch[2], 10) || 0;
-    totalChecks = (passedChecks + failedChecks) || null;
-    failureStage = status === "PASS" ? "passed" : "cargo_partial";
-  } else if (pytestPassMatch || (pytestFailMatch && /=+\s*.*\bin\s+\d+(?:\.\d+)?s\b/i.test(combined))) {
-    passedChecks = pytestPassMatch ? (Number.parseInt(pytestPassMatch[1], 10) || 0) : 0;
-    const failedChecks = pytestFailMatch ? (Number.parseInt(pytestFailMatch[1], 10) || 0) : 0;
-    totalChecks = (passedChecks + failedChecks) || null;
-    failureStage = status === "PASS" ? "passed" : "pytest_partial";
-  } else if (junitMatch) {
-    const t = Number.parseInt(junitMatch[1], 10) || 0;
-    const f = Number.parseInt(junitMatch[2], 10) || 0;
-    totalChecks = t || null;
-    passedChecks = Math.max(0, t - f);
-    failureStage = status === "PASS" ? "passed" : "junit_partial";
-  } else if (status === "PASS") {
-    passedChecks = 10;
-    totalChecks = 10;
-  } else if (/SyntaxError|IndentationError|TabError|importing solution\.py raised|missing solution\.py/i.test(combined)) {
-    passedChecks = 0;
-    failureStage = "syntax_or_import";
-  } else if (status === "FAIL") {
-    const samplePassCount = Array.isArray(revision?.sampleChecks)
-      ? revision.sampleChecks.filter(c => c?.status === "PASS").length
-      : 0;
-    passedChecks = samplePassCount > 0 ? 1 : 0;
-    failureStage = /TimeLimitExceeded|timed out/i.test(combined + String(checks?.error ?? "")) ? "private_tle" : "runtime_or_assertion";
+  let parsed = null;
+  for (const rule of TEST_OUTPUT_PARSERS) {
+    parsed = rule.parse(ctx);
+    if (parsed) break;
   }
+  const { passedChecks = 0, totalChecks = null, failureStage = status === "PASS" ? "passed" : "unknown" } = parsed ?? {};
 
   const divisor = Number.isSafeInteger(totalChecks) && totalChecks > 0
     ? totalChecks
@@ -5191,21 +5285,16 @@ export function computeUnifiedTreeObjective(tree, report = null, { lambdaBatch =
   };
 }
 
+const TASK_DOMAIN_RULES = Object.freeze([
+  { domain: "graphs_trees", pattern: /\b(?:tree|graph|vertex|vertices|edge|connected|shortest path|bipartite|cycle|dag|topological|flow|matching)\b/ },
+  { domain: "strings_automata", pattern: /\b(?:substring|palindrome|prefix|suffix|lexicographically|regex|wildcard|string\s+s|character)\b/ },
+  { domain: "data_structures_queries", pattern: /\b(?:query|queries|update|range|subarray|fenwick|segment|inversion)\b/ },
+  { domain: "math_combinatorics", pattern: /\b(?:prime|gcd|lcm|divisor|modulo\s+998244353|998244353|10\^9\s*\+\s*7|binomial|permutation|combination|xor)\b/ },
+]);
+
 export function classifyTaskDomain(taskText) {
   const low = String(taskText ?? "").toLowerCase();
-  if (/\b(?:tree|graph|vertex|vertices|edge|connected|shortest path|bipartite|cycle|dag|topological|flow|matching)\b/.test(low)) {
-    return "graphs_trees";
-  }
-  if (/\b(?:substring|palindrome|prefix|suffix|lexicographically|regex|wildcard|string\s+s|character)\b/.test(low)) {
-    return "strings_automata";
-  }
-  if (/\b(?:query|queries|update|range|subarray|fenwick|segment|inversion)\b/.test(low)) {
-    return "data_structures_queries";
-  }
-  if (/\b(?:prime|gcd|lcm|divisor|modulo\s+998244353|998244353|10\^9\s*\+\s*7|binomial|permutation|combination|xor)\b/.test(low)) {
-    return "math_combinatorics";
-  }
-  return "dp_constructive";
+  return TASK_DOMAIN_RULES.find(rule => rule.pattern.test(low))?.domain ?? "dp_constructive";
 }
 
 export function screenRunbookLeakage(taskText, plan) {
@@ -6390,20 +6479,27 @@ export async function runPostWorkerSampleGate({
   }
 }
 
+export function classifySprTrialOutcome(checkStatus, parentSpr, deltaSpr) {
+  switch (true) {
+    case checkStatus === "PASS":
+      return "SOLVED_CHECKS";
+    case parentSpr === null:
+      return "INITIAL_ATTEMPT";
+    case deltaSpr > 0:
+      return "IMPROVED_PARTIAL";
+    case deltaSpr < 0:
+      return "REGRESSED_PARTIAL";
+    default:
+      return "STAGNATED_PARTIAL";
+  }
+}
+
 export function evaluateRevisionSprReward(revision, branch, expansion, parentRevisionId, checkConfig) {
   const baseSpr = computeTerminalRsiReward(revision, checkConfig);
   const prevRev = expansion > 1 ? branch.revisions.find(r => r.id === parentRevisionId) : null;
   const parentSpr = typeof prevRev?.sprReward?.spr === "number" ? prevRev.sprReward.spr : null;
   const deltaSpr = parentSpr !== null ? Number((baseSpr.spr - parentSpr).toFixed(4)) : null;
-  const trialOutcome = revision.checks?.status === "PASS"
-    ? "SOLVED_CHECKS"
-    : parentSpr === null
-      ? "INITIAL_ATTEMPT"
-      : deltaSpr > 0
-        ? "IMPROVED_PARTIAL"
-        : deltaSpr < 0
-          ? "REGRESSED_PARTIAL"
-          : "STAGNATED_PARTIAL";
+  const trialOutcome = classifySprTrialOutcome(revision.checks?.status, parentSpr, deltaSpr);
   return {
     ...baseSpr,
     parentRevisionId: prevRev?.id ?? null,
@@ -6737,14 +6833,19 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     && revision.verdict.revisionId === id && revision.verdict.artifactSha256 === revision.artifactSha256
     && revision.verifierRecord.decision === revision.verdict.decision
     && revision.verifierAttempts.length > 0 && revision.verifierAttempts.every(attempt => attempt.label.includes(label));
-  if (revision.checks.status === "FAIL" || revision.verdict.decision === "REJECT") {
-    revision.status = revision.acceptanceStatus = "REJECTED";
-  } else if (revision.checks.status === "PASS" && revision.verdict.decision === "ACCEPT" && evidenceIdentityMatches) {
-    revision.status = revision.acceptanceStatus = "ACCEPTED";
-  } else if (revision.checks.status === "NOT_RUN") {
-    revision.status = revision.acceptanceStatus = "REVIEW_ONLY";
-  } else {
-    revision.status = revision.acceptanceStatus = "UNKNOWN";
+  switch (true) {
+    case revision.checks.status === "FAIL" || revision.verdict.decision === "REJECT":
+      revision.status = revision.acceptanceStatus = "REJECTED";
+      break;
+    case revision.checks.status === "PASS" && revision.verdict.decision === "ACCEPT" && evidenceIdentityMatches:
+      revision.status = revision.acceptanceStatus = "ACCEPTED";
+      break;
+    case revision.checks.status === "NOT_RUN":
+      revision.status = revision.acceptanceStatus = "REVIEW_ONLY";
+      break;
+    default:
+      revision.status = revision.acceptanceStatus = "UNKNOWN";
+      break;
   }
   const checkText = [revision.checks.error, revision.checks.stderr, revision.checks.stdout]
     .filter(value => typeof value === "string" && value.trim()).join("\n");
