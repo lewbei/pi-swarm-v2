@@ -15,7 +15,23 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 
-// --- Inlined runtime modules (branch-config, empty-output-recovery, process-runner, file-tool-boundary, nim-http-limiter) ---
+// ============================================================================
+// PI SWARM RUNTIME — TABLE OF CONTENTS (Search "[SECTION N]" to jump)
+//   [SECTION 1] Branch Config, Empty-Output Recovery, Process Runner & File Sandbox
+//   [SECTION 2] NVIDIA NIM HTTP Rate Limiter, Cross-Process Window & Lock Lease
+//   [SECTION 3] Comparative Candidate Selection & Source Citation Validator
+//   [SECTION 4] Exploration Actions, Adaptive Branch Count & Replay Engine (Dream-RSI)
+//   [SECTION 5] Durable Recorder & Scoped 3-Tier Memory Ledger
+//   [SECTION 6] Pi SDK Session Lifecycle & Telemetry
+//   [SECTION 7] Docker Check Sandbox & Unified RSI Equations (Terminal-RSI + Dream-RSI)
+//   [SECTION 8] Experience Library (Harness2), Planner, Worker & Verifier Loop
+//   [SECTION 9] Policy Improvement & Multi-Tree Coordinator
+//   [SECTION 10] Scoreboard & CLI Entry Point
+// ============================================================================
+
+// ============================================================================
+// [SECTION 1] Branch Config, Empty-Output Recovery, Process Runner & File Sandbox
+// ============================================================================
 
 const ALL_BRANCH_IDS = Object.freeze(["A", "B", "C", "D"]);
 
@@ -977,6 +993,10 @@ const MAX_429_RETRIES = 20;
 const MAX_INFLIGHT = 1_000;
 const MAX_RATE = 10_000;
 const MAX_BACKOFF_MS = 24 * 60 * 60 * 1_000;
+// ============================================================================
+// [SECTION 2] NVIDIA NIM HTTP Rate Limiter, Cross-Process Window & Lock Lease
+// ============================================================================
+
 const NIM_HOST = "integrate.api.nvidia.com";
 const BROKER_METHODS = new Set(["acquire", "start", "markInvoked", "cancelBeforeInvoke", "observe", "release", "snapshot", "reconcile"]);
 const SAFE_TRANSPORT_ERROR_CODES = new Set(["ABORT_ERR", "EACCES", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET",
@@ -2587,6 +2607,10 @@ function guidanceSection(guidance = []) {
 }
 
 const LEGACY_SELECTION_RULE = "first terminal PASS + ACCEPT branch in planner assignment order";
+// ============================================================================
+// [SECTION 3] Comparative Candidate Selection & Source Citation Validator
+// ============================================================================
+
 const COMPARATIVE_SELECTION_RULE = "compare terminal PASS + ACCEPT candidates on task fit, robustness, efficiency and clarity; allow ties";
 const CANDIDATE_SELECTION_RULE = COMPARATIVE_SELECTION_RULE + "; preserve verified candidates when comparison is undecided";
 const isComparativeSelection = rule => [COMPARATIVE_SELECTION_RULE, CANDIDATE_SELECTION_RULE].includes(rule);
@@ -2911,6 +2935,10 @@ async function compareQualifiedCandidates(tree, report, log, candidates) {
   await log.event(tree.id, { type: "tree_comparison_completed", treeId: tree.id, selection: tree.selection });
   return selected ? candidates.find(item => item.revision.uid === selected.revisionUid) : null;
 }
+
+// ============================================================================
+// [SECTION 4] Exploration Actions, Adaptive Branch Count & Replay Engine (Dream-RSI)
+// ============================================================================
 
 function explorationPolicy(limits, revision = 0, guidance = []) {
   const definition = { branchCount: BRANCH_COUNT, concurrentBranches: BRANCH_COUNT,
@@ -3907,6 +3935,10 @@ async function recordCompletedTreeWorld(report, tree, log) {
   await log.save();
 }
 
+// ============================================================================
+// [SECTION 5] Durable Recorder & Scoped 3-Tier Memory Ledger
+// ============================================================================
+
 function recorder(out, report) {
   let queue = Promise.resolve();
   const enqueue = (action) => {
@@ -4422,6 +4454,10 @@ export function createWorkerMemoryRecallTool({ report, tree, branch, revision, l
   };
 }
 
+// ============================================================================
+// [SECTION 6] Pi SDK Session Lifecycle & Telemetry
+// ============================================================================
+
 function summarizePiTelemetry(telemetry) {
   const fields = ["input", "output", "cacheRead", "cacheWrite", "reasoning"];
   // Pi initializes zero usage before a response; those values do not prove measurement.
@@ -4831,6 +4867,10 @@ async function askPi(prompt, cwd, tools, label, log, attempts = [], customTools,
     }
   }
 }
+
+// ============================================================================
+// [SECTION 7] Docker Check Sandbox & Unified RSI Equations (Terminal-RSI + Dream-RSI)
+// ============================================================================
 
 async function fingerprint(root) {
   const hash = createHash("sha256");
@@ -5926,6 +5966,10 @@ export async function retrievePlannerMemory(report, targetTree, query, options =
   return projection;
 }
 
+// ============================================================================
+// [SECTION 8] Experience Library (Harness2), Planner, Worker & Verifier Loop
+// ============================================================================
+
 export async function retrieveDomainExperience(taskText, libraryRoot = process.env.PI_SWARM_EXPERIENCE_LIBRARY) {
   const rootDir = libraryRoot || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "benchmarks/livecodebench-hard/library");
   const domain = classifyTaskDomain(taskText);
@@ -6914,6 +6958,10 @@ async function selectTreeChampion(tree, report, log) {
   return tree.champion || null;
 }
 
+// ============================================================================
+// [SECTION 9] Policy Improvement & Multi-Tree Coordinator
+// ============================================================================
+
 function plannerObjectiveConfig(value) {
   exactActionKeys(value, ["schemaVersion", "id", "lambda"]);
   if (value.schemaVersion !== 1 || value.id !== "dream-rsi-v2-equation-1"
@@ -7634,6 +7682,10 @@ async function runCoordinator(task, baseline, report, log, limits, policyImprove
   report.coordinator.stopReason ||= "maximum_trees_reached";
   return null;
 }
+
+// ============================================================================
+// [SECTION 10] Scoreboard & CLI Entry Point
+// ============================================================================
 
 function positiveIntegerSetting(name, fallback, minimum = 1) {
   const raw = process.env[name];

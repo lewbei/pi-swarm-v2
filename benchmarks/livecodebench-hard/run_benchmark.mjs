@@ -15,11 +15,25 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../..");
 const TASKS_ROOT = path.join(HERE, "tasks");
-const RUNS_ROOT = path.join(HERE, "runs");
 const MANIFEST_PATH = path.join(HERE, "manifest.json");
-const SCOREBOARD_JSON = path.join(RUNS_ROOT, "scoreboard.json");
-const SCOREBOARD_MD = path.join(HERE, "SCOREBOARD.md");
-const PAUSE_FLAG_PATH = path.join(RUNS_ROOT, ".pause-after-current");
+let SESSION_FOLDER = "runs";
+let RUNS_ROOT = path.join(HERE, SESSION_FOLDER);
+let SCOREBOARD_JSON = path.join(RUNS_ROOT, "scoreboard.json");
+let SCOREBOARD_MD = path.join(HERE, "SCOREBOARD.md");
+let PAUSE_FLAG_PATH = path.join(RUNS_ROOT, ".pause-after-current");
+
+function configureSessionFolder(folderName = "runs") {
+  const clean = String(folderName || "runs").trim();
+  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(clean) || clean === "tasks" || clean === "library" || clean.startsWith(".")) {
+    throw new Error(`Invalid benchmark session folder name: ${clean}`);
+  }
+  SESSION_FOLDER = clean;
+  RUNS_ROOT = path.join(HERE, SESSION_FOLDER);
+  fs.mkdirSync(RUNS_ROOT, { recursive: true });
+  SCOREBOARD_JSON = path.join(RUNS_ROOT, "scoreboard.json");
+  SCOREBOARD_MD = SESSION_FOLDER === "runs" ? path.join(HERE, "SCOREBOARD.md") : path.join(RUNS_ROOT, "SCOREBOARD.md");
+  PAUSE_FLAG_PATH = path.join(RUNS_ROOT, ".pause-after-current");
+}
 
 function loadManifest() {
   if (!fs.existsSync(MANIFEST_PATH)) return [];
@@ -35,13 +49,15 @@ function parseArgs(argv) {
   let end = 79;
   let limit = Infinity;
   let retryInterrupted = false;
+  let sessionFolder = process.env.PI_SWARM_BENCHMARK_SESSION || "runs";
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--start" && argv[i + 1]) start = Number.parseInt(argv[++i], 10);
     else if (argv[i] === "--end" && argv[i + 1]) end = Number.parseInt(argv[++i], 10);
     else if (argv[i] === "--limit" && argv[i + 1]) limit = Number.parseInt(argv[++i], 10);
+    else if ((argv[i] === "--session" || argv[i] === "--runs-dir") && argv[i + 1]) sessionFolder = argv[++i];
     else if (argv[i] === "--retry-interrupted") retryInterrupted = true;
   }
-  return { start, end, limit, retryInterrupted };
+  return { start, end, limit, retryInterrupted, sessionFolder };
 }
 
 function validateGuidanceFile() {
@@ -365,7 +381,8 @@ function runSingleTask(idx, manifestMap) {
 
 async function main() {
   validateGuidanceFile();
-  const { start, end, limit, retryInterrupted } = parseArgs(process.argv.slice(2));
+  const { start, end, limit, retryInterrupted, sessionFolder } = parseArgs(process.argv.slice(2));
+  configureSessionFolder(sessionFolder);
   const manifest = loadManifest();
   const manifestMap = new Map(manifest.map((m) => [m.index, m]));
   let executedCount = 0;

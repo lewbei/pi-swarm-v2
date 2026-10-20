@@ -68,6 +68,15 @@
               <span id="session-count" class="count-pill">Loading</span>
             </div>
             <div id="benchmark-controls" class="benchmark-controls" aria-label="Benchmark runner controls">
+              <div class="benchmark-folder-row">
+                <label class="session-folder-label" for="session-folder-select">Session Folder</label>
+                <div class="session-folder-picker">
+                  <select id="session-folder-select" class="filter-select session-folder-select" aria-label="Select benchmark session folder">
+                    <option value="runs">runs (default)</option>
+                  </select>
+                  <button id="btn-new-session-folder" class="quiet-button new-folder-btn" type="button" title="Create or switch to a new isolated benchmark session folder">+ New</button>
+                </div>
+              </div>
               <div class="benchmark-status-row">
                 <span id="benchmark-state-pill" class="status-badge status-unknown">Idle</span>
                 <span id="benchmark-status-text" class="benchmark-status-text" aria-live="polite">Benchmark idle</span>
@@ -79,8 +88,15 @@
               </div>
             </div>
             <search class="session-search-box" aria-label="Filter saved sessions">
-              <label class="session-search-label" for="session-search">Find a saved run <span class="shortcut-hint" aria-hidden="true">/</span></label>
-              <input id="session-search" class="session-search" type="search" placeholder="Task, T2, status, run ID" autocomplete="off">
+              <div class="session-search-header">
+                <label class="session-search-label" for="session-search">Tasks in session <span class="shortcut-hint" aria-hidden="true">/</span></label>
+                <select id="session-sort-select" class="filter-select session-sort-select" aria-label="Sort or group tasks">
+                  <option value="grouped">Group by Status</option>
+                  <option value="task-order">Task # (LCB/0 → 79)</option>
+                  <option value="latest">Latest Activity</option>
+                </select>
+              </div>
+              <input id="session-search" class="session-search" type="search" placeholder="Task (e.g. LCB/59), T2, status, run ID" autocomplete="off">
               <div id="session-filter-pills" class="session-filter-pills" role="group" aria-label="Quick session status filters">
                 <button type="button" class="session-filter-pill is-active" data-session-filter="all" aria-pressed="true">All</button>
                 <button type="button" class="session-filter-pill" data-session-filter="solved" aria-pressed="false">✓ Solved</button>

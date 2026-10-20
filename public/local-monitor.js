@@ -158,12 +158,47 @@ function sessionTreeIds(session) {
 }
 
 let currentSessionQuickFilter = "all";
+let currentSessionFolder = "runs";
+let currentSessionSort = "grouped";
+let customSessionFolders = new Set(["runs"]);
+
+function parseSessionTaskInfo(session) {
+  const raw = String(session?.taskTitle ?? "").trim();
+  const codeMatch = raw.match(/\b(LCB\/\d+|HumanEval\/\d+)\b/i);
+  const code = codeMatch ? codeMatch[1].toUpperCase() : null;
+  const numMatch = code ? code.match(/\/(\d+)$/) : null;
+  const taskNumber = numMatch ? Number.parseInt(numMatch[1], 10) : null;
+  const parenMatch = raw.match(/\(([^)]+)\)/);
+  let problemName = raw;
+  let platformId = null;
+  if (parenMatch) {
+    const inside = parenMatch[1].trim();
+    const parts = inside.split(/\s*[—–-]\s*/);
+    if (parts.length >= 2) {
+      platformId = parts[0].trim();
+      problemName = parts.slice(1).join(" - ").trim();
+    } else {
+      problemName = inside;
+    }
+  } else if (code) {
+    problemName = raw.replace(/^.*?\b(?:LCB\/\d+|HumanEval\/\d+)\s*:?\s*/i, "").trim() || code;
+  }
+  const primaryTitle = code
+    ? `${code}${problemName && problemName !== code ? ` · ${problemName}` : ""}`
+    : (raw || (session?.runId ? `Run · ${session.runId.slice(0, 12)}` : "Run ID not recorded"));
+  return { code, taskNumber, problemName, platformId, primaryTitle };
+}
+
+function isSessionSolved(session) {
+  const st = String(session?.status ?? "").toUpperCase();
+  return st === "VERIFIED_CANDIDATE" || st === "VERIFIED_CANDIDATES" || st === "VERIFIED_CHAMPION"
+    || (Number.isSafeInteger(session?.verifiedCandidateCount) && session.verifiedCandidateCount > 0);
+}
 
 function matchesSessionQuickFilter(session, filterMode) {
   if (!filterMode || filterMode === "all") return true;
   const st = String(session?.status ?? "").toUpperCase();
-  const isSolved = st === "VERIFIED_CANDIDATE" || st === "VERIFIED_CANDIDATES" || st === "VERIFIED_CHAMPION"
-    || (Number.isSafeInteger(session?.verifiedCandidateCount) && session.verifiedCandidateCount > 0);
+  const isSolved = isSessionSolved(session);
   if (filterMode === "solved") return isSolved;
   if (filterMode === "running") return st === "RUNNING";
   if (filterMode === "failed") return !isSolved && st !== "RUNNING";
@@ -174,12 +209,67 @@ function matchesSessionQuickFilter(session, filterMode) {
   return true;
 }
 
+function createSessionCardNode(session) {
+  const item = element("div");
+  item.setAttribute("role", "listitem");
+  const button = element("button", "session-entry");
+  button.type = "button";
+  button.setAttribute("aria-pressed", String(session.sessionKey === currentSessionKey));
+  const titleLine = element("span", "session-title-line");
+  const taskInfo = parseSessionTaskInfo(session);
+  titleLine.append(element("span", "session-title", taskInfo.primaryTitle));
+  const treeIds = sessionTreeIds(session);
+  const isMultiTree = treeIds.length > 1 || (Number.isSafeInteger(session.treeCount) && session.treeCount > 1);
+  const badgesWrap = element("span", "session-badges-wrap");
+  if (isMultiTree) {
+    badgesWrap.append(element("span", "session-tree-badge is-multi-tree", treeIds.join(" → ")));
+  }
+  badgesWrap.append(element("span", `session-status ${statusClass(session.status) || "unknown"}`, prettyStatus(session.status)));
+  titleLine.append(badgesWrap);
+  button.append(titleLine);
+
+  const subParts = [];
+  if (taskInfo.platformId) subParts.push(taskInfo.platformId);
+  if (session.championId) subParts.push(`★ ${session.championId}`);
+  if (Number.isSafeInteger(session.verifiedCandidateCount) && session.verifiedCandidateCount > 0) {
+    subParts.push(`${session.verifiedCandidateCount} verified`);
+  }
+  if (session.runId) subParts.push(`#${session.runId.slice(0, 8)}`);
+  if (subParts.length > 0) {
+    button.append(element("span", "session-provider", subParts.join(" · ")));
+  }
+  button.append(element("span", "session-meta", session.startedAt ? formatTime(session.startedAt, true) : "Start time not recorded"));
+  button.addEventListener("click", () => void selectSession(session.sessionKey));
+  item.append(button);
+  return item;
+}
+
 function renderSessions() {
   const list = $("sessions");
   const savedScrollTop = list.scrollTop;
   const status = $("sessions-status");
   const query = $("session-search").value.trim().toLocaleLowerCase();
-  const sessions = sessionIndex.sessions ?? [];
+  const allSessions = sessionIndex.sessions ?? [];
+
+  // Populate folder dropdown with any discovered session folders
+  for (const s of allSessions) {
+    if (s.sessionFolder) customSessionFolders.add(s.sessionFolder);
+  }
+  const folderSelect = $("session-folder-select");
+  if (folderSelect && typeof folderSelect.replaceChildren === "function") {
+    const folders = [...customSessionFolders];
+    folderSelect.replaceChildren();
+    for (const f of folders) {
+      const countInFolder = allSessions.filter(s => (s.sessionFolder || "runs") === f).length;
+      const solvedInFolder = allSessions.filter(s => (s.sessionFolder || "runs") === f && isSessionSolved(s)).length;
+      const opt = element("option", "", `${f} (${solvedInFolder}/${countInFolder} solved)`);
+      opt.value = f;
+      if (f === currentSessionFolder) opt.selected = true;
+      folderSelect.append(opt);
+    }
+  }
+
+  const sessions = allSessions.filter(s => !s.sessionFolder || s.sessionFolder === currentSessionFolder || allSessions.every(x => !x.sessionFolder));
   const visible = sessions.filter(session => {
     if (!matchesSessionQuickFilter(session, currentSessionQuickFilter)) return false;
     if (!query) return true;
@@ -193,64 +283,74 @@ function renderSessions() {
       session.model, session.startedAt, session.latestTreeId, session.championId, treeSearchTokens,
     ].some(value => String(value ?? "").toLocaleLowerCase().includes(query));
   });
+
+  const sortByTaskNumber = (a, b) => {
+    const na = parseSessionTaskInfo(a).taskNumber;
+    const nb = parseSessionTaskInfo(b).taskNumber;
+    if (na !== null && nb !== null && na !== nb) return na - nb;
+    if (na !== null && nb === null) return -1;
+    if (na === null && nb !== null) return 1;
+    return String(b.startedAt ?? "").localeCompare(String(a.startedAt ?? ""));
+  };
+  if (currentSessionSort === "task-order") {
+    visible.sort(sortByTaskNumber);
+  }
+
   list.replaceChildren();
   $("session-count").textContent = (query || currentSessionQuickFilter !== "all")
     ? `${visible.length} / ${sessions.length}`
-    : `${sessions.length} saved`;
+    : `${sessions.length} in ${currentSessionFolder}`;
 
   status.className = "sessions-status";
   if (sessionIndex.state === "loading") status.textContent = "Loading persisted sessions…";
   else if (sessionIndex.state === "unavailable" || sessionIndex.state === "missing") {
     status.textContent = "The local session index could not be read.";
     status.classList.add("is-error");
-  } else if (sessionIndex.state === "empty") status.textContent = "No persisted runs were found.";
-  else if (sessionIndex.state === "partial") status.textContent = sessionIndex.truncated
+  } else if (sessionIndex.state === "empty" || !sessions.length) {
+    status.textContent = `Session folder "${currentSessionFolder}" has 0 runs. Click ▶ Resume Benchmark to start running in "${currentSessionFolder}".`;
+  } else if (sessionIndex.state === "partial") status.textContent = sessionIndex.truncated
     ? "Showing a bounded session index; some records may be omitted."
     : "Some saved run records could not be read.";
   else {
-    const verifiedRuns = sessions.filter(s => String(s.status ?? "").toUpperCase() === "VERIFIED_CANDIDATE"
-      || (Number.isSafeInteger(s.verifiedCandidateCount) && s.verifiedCandidateCount > 0)).length;
+    const verifiedRuns = sessions.filter(isSessionSolved).length;
     const interruptedRuns = sessions.filter(s => String(s.status ?? "").toUpperCase() === "INTERRUPTED").length;
     const t2Runs = sessions.filter(s => sessionTreeIds(s).length > 1
       || (Number.isSafeInteger(s.treeCount) && s.treeCount > 1)).length;
-    status.textContent = `${sessions.length} persisted run${sessions.length === 1 ? "" : "s"}${verifiedRuns > 0 ? ` · ${verifiedRuns}/${sessions.length} verified` : ""}${interruptedRuns > 0 ? ` · ${interruptedRuns} interrupted` : ""}${t2Runs > 0 ? ` · ${t2Runs} reached T2` : ""}`;
+    status.textContent = `Folder "${currentSessionFolder}": ${sessions.length} task${sessions.length === 1 ? "" : "s"}${verifiedRuns > 0 ? ` · ${verifiedRuns}/${sessions.length} solved` : ""}${interruptedRuns > 0 ? ` · ${interruptedRuns} interrupted` : ""}${t2Runs > 0 ? ` · ${t2Runs} multi-tree` : ""}`;
   }
 
   if (!visible.length && sessionIndex.state !== "loading") {
-    list.append(element("p", "no-data", sessions.length ? "No saved runs match this search." : "No sessions to display."));
+    list.append(element("p", "no-data", sessions.length ? "No saved runs match this filter." : `No tasks run yet in folder "${currentSessionFolder}".`));
     list.scrollTop = savedScrollTop;
     return;
   }
-  for (const session of visible) {
-    const item = element("div");
-    item.setAttribute("role", "listitem");
-    const button = element("button", "session-entry");
-    button.type = "button";
-    button.setAttribute("aria-pressed", String(session.sessionKey === currentSessionKey));
-    const titleLine = element("span", "session-title-line");
-    const title = session.runId ? `Run · ${session.runId.slice(0, 12)}` : "Run ID not recorded";
-    titleLine.append(element("span", "session-title", title));
-    const treeIds = sessionTreeIds(session);
-    const isMultiTree = treeIds.length > 1 || (Number.isSafeInteger(session.treeCount) && session.treeCount > 1);
-    const badgesWrap = element("span", "session-badges-wrap");
-    if (isMultiTree) {
-      badgesWrap.append(element("span", "session-tree-badge is-multi-tree", treeIds.join(" → ")));
+
+  const useGroupedSections = currentSessionSort === "grouped" && currentSessionQuickFilter === "all" && !query && visible.length > 4;
+  if (useGroupedSections) {
+    const runningGroup = visible.filter(s => String(s.status ?? "").toUpperCase() === "RUNNING").sort(sortByTaskNumber);
+    const solvedGroup = visible.filter(s => String(s.status ?? "").toUpperCase() !== "RUNNING" && isSessionSolved(s)).sort(sortByTaskNumber);
+    const otherGroup = visible.filter(s => String(s.status ?? "").toUpperCase() !== "RUNNING" && !isSessionSolved(s)).sort(sortByTaskNumber);
+    const groups = [
+      { key: "running", label: `⚡ Active / Running (${runningGroup.length})`, items: runningGroup, open: true },
+      { key: "solved", label: `✓ Verified Solved (${solvedGroup.length})`, items: solvedGroup, open: true },
+      { key: "unsolved", label: `✕ Unsolved / Interrupted (${otherGroup.length})`, items: otherGroup, open: runningGroup.length === 0 && solvedGroup.length === 0 },
+    ].filter(g => g.items.length > 0);
+    for (const grp of groups) {
+      const det = element("details", "session-group-section");
+      det.open = grp.open || grp.items.some(s => s.sessionKey === currentSessionKey);
+      const sum = element("summary", "session-group-summary", grp.label);
+      det.append(sum);
+      const box = element("div", "session-group-items");
+      for (const session of grp.items) {
+        box.append(createSessionCardNode(session));
+      }
+      det.append(box);
+      list.append(det);
     }
-    badgesWrap.append(element("span", `session-status ${statusClass(session.status) || "unknown"}`, prettyStatus(session.status)));
-    titleLine.append(badgesWrap);
-    button.append(titleLine);
-    if (session.taskTitle) button.append(element("span", "session-provider", session.taskTitle));
-    button.append(element("span", "session-meta", session.startedAt ? formatTime(session.startedAt, true) : "Start time not recorded"));
-    const provider = [session.provider, session.model].filter(Boolean).join(" · ");
-    if (provider) button.append(element("span", "session-provider", provider));
-    const verifiedBadge = Number.isSafeInteger(session.verifiedCandidateCount) && session.verifiedCandidateCount > 0
-      ? ` · ${session.verifiedCandidateCount} verified` : "";
-    const treeSummary = isMultiTree ? ` · Trees ${treeIds.join(" → ")}` : "";
-    const champNote = session.championId ? ` · ★ ${session.championId}` : "";
-    button.append(element("span", "session-provider", `${session.eventsAvailable ? "Saved event log" : "Run summary only"}${verifiedBadge}${treeSummary}${champNote}`));
-    button.addEventListener("click", () => void selectSession(session.sessionKey));
-    item.append(button);
-    list.append(item);
+  } else {
+    for (const session of visible) {
+      list.append(createSessionCardNode(session));
+    }
   }
   list.scrollTop = savedScrollTop;
 }
@@ -2733,10 +2833,16 @@ async function refreshBenchmarkStatus() {
   const pauseBtn = $("btn-pause-benchmark");
   if (!pill || !text || !resumeBtn || !retryBtn) return;
   try {
-    const response = await fetch("/api/benchmark/status", { cache: "no-store", headers: { accept: "application/json" } });
+    const response = await fetch(`/api/benchmark/status?sessionFolder=${encodeURIComponent(currentSessionFolder)}`, { cache: "no-store", headers: { accept: "application/json" } });
     if (!response.ok) return;
     const status = await response.json();
     if (!status || typeof status !== "object") return;
+    if (Array.isArray(status.sessionFolders)) {
+      for (const f of status.sessionFolders) {
+        if (f) customSessionFolders.add(f);
+      }
+      renderSessions();
+    }
     if (status.running) {
       pill.textContent = status.pauseRequested ? "PAUSING" : "RUNNING";
       pill.className = `status-badge ${status.pauseRequested ? "status-interrupted" : "status-running"}`;
@@ -2776,7 +2882,7 @@ async function triggerBenchmarkPauseToggle() {
     const response = await fetch("/api/benchmark/pause", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ sessionFolder: currentSessionFolder }),
     });
     if (response.ok) {
       const data = await response.json();
@@ -2805,7 +2911,7 @@ async function triggerBenchmarkResume(retryInterrupted = false) {
     const response = await fetch("/api/benchmark/resume", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ retryInterrupted: Boolean(retryInterrupted) }),
+      body: JSON.stringify({ retryInterrupted: Boolean(retryInterrupted), sessionFolder: currentSessionFolder }),
     });
     if (response.ok) {
       const toast = $("toast");
@@ -2863,6 +2969,28 @@ $("refresh").addEventListener("click", () => void refreshAll(true));
 $("btn-resume-benchmark")?.addEventListener("click", () => void triggerBenchmarkResume(false));
 $("btn-retry-interrupted")?.addEventListener("click", () => void triggerBenchmarkResume(true));
 $("btn-pause-benchmark")?.addEventListener("click", () => void triggerBenchmarkPauseToggle());
+$("session-folder-select")?.addEventListener("change", () => {
+  const nextFolder = $("session-folder-select")?.value || "runs";
+  currentSessionFolder = nextFolder;
+  renderSessions();
+  void refreshBenchmarkStatus();
+});
+$("btn-new-session-folder")?.addEventListener("click", () => {
+  const suggested = `runs-${new Date().toISOString().slice(0, 10)}`;
+  const raw = typeof prompt === "function"
+    ? prompt("Enter a new isolated benchmark session folder name (under benchmarks/livecodebench-hard/):", suggested)
+    : null;
+  const clean = String(raw ?? "").trim();
+  if (!clean || !/^[A-Za-z0-9_.-]{1,64}$/.test(clean) || clean === "tasks" || clean === "library") return;
+  customSessionFolders.add(clean);
+  currentSessionFolder = clean;
+  renderSessions();
+  void refreshBenchmarkStatus();
+});
+$("session-sort-select")?.addEventListener("change", () => {
+  currentSessionSort = $("session-sort-select")?.value || "grouped";
+  renderSessions();
+});
 $("btn-copy-run-id")?.addEventListener("click", async () => {
   const idToCopy = currentSnapshot?.run?.runId || currentSessionKey || "";
   if (!idToCopy) return;

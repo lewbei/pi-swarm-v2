@@ -1611,7 +1611,7 @@ async function hasSavedEvents(directory) {
 }
 
 const sessionSummaryCache = new Map();
-const SKIP_RUN_SUBDIRS = new Set(["trees", "checks", "champion", "verified", "workspace", "node_modules", ".git"]);
+const SKIP_RUN_SUBDIRS = new Set(["trees", "checks", "champion", "verified", "workspace", "node_modules", ".git", "tasks", "library", "harnesses", "__pycache__"]);
 
 async function discoverSessions(config = {}) {
   const sessionsRoot = resolveSessionsRoot(config);
@@ -1641,7 +1641,7 @@ async function discoverSessions(config = {}) {
     if (hasRunJson) candidates.add(directory);
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith("archived-interrupted-")) continue;
-      if (hasRunJson && SKIP_RUN_SUBDIRS.has(entry.name)) continue;
+      if (SKIP_RUN_SUBDIRS.has(entry.name)) continue;
       if (candidates.size >= MAX_SESSION_RECORDS) {
         scanTruncated = true;
         return;
@@ -1719,8 +1719,17 @@ async function discoverSessions(config = {}) {
         rawStatus = "INTERRUPTED";
       }
     }
+    const orderPath = path.relative(sessionsRoot, directory);
+    const relFromBenchmark = directory.startsWith(BENCHMARK_DIR + path.sep)
+      ? path.relative(BENCHMARK_DIR, directory)
+      : null;
+    const orderSegs = orderPath.split(path.sep).filter(Boolean);
+    const rawSessionFolder = relFromBenchmark
+      ? (relFromBenchmark.split(path.sep)[0] || "runs")
+      : (orderSegs.length >= 3 ? orderSegs[0] : "runs");
     const summary = {
       sessionKey,
+      sessionFolder: sanitizeForDisplay(rawSessionFolder),
       runId: sanitizeForDisplay(parsedSummary.rawRunId),
       taskTitle: parsedSummary.taskTitle,
       status: sanitizeForDisplay(rawStatus),
@@ -1735,7 +1744,7 @@ async function discoverSessions(config = {}) {
       championId: parsedSummary.championId,
       eventsAvailable: await hasSavedEvents(directory),
     };
-    const candidate = { ...summary, directory, active, orderPath: path.relative(sessionsRoot, directory) };
+    const candidate = { ...summary, directory, active, orderPath };
     const previous = byKey.get(sessionKey);
     if (!previous || (active && !previous.active)
       || (active === previous.active && candidate.orderPath.localeCompare(previous.orderPath) < 0)) {
@@ -1830,9 +1839,10 @@ const STATIC_FILES = new Map([
   ["/local-monitor-export.mjs", { file: "local-monitor-export.mjs", type: "text/javascript; charset=utf-8" }],
 ]);
 
-const BENCHMARK_RUNNER = path.join(REPO_ROOT, "benchmarks/livecodebench-hard/run_benchmark.mjs");
-const BENCHMARK_SCOREBOARD = path.join(REPO_ROOT, "benchmarks/livecodebench-hard/runs/scoreboard.json");
-const BENCHMARK_PAUSE_FLAG = path.join(REPO_ROOT, "benchmarks/livecodebench-hard/runs/.pause-after-current");
+const BENCHMARK_DIR = path.join(REPO_ROOT, "benchmarks/livecodebench-hard");
+const BENCHMARK_RUNNER = path.join(BENCHMARK_DIR, "run_benchmark.mjs");
+const BENCHMARK_SCOREBOARD = path.join(BENCHMARK_DIR, "runs/scoreboard.json");
+const BENCHMARK_PAUSE_FLAG = path.join(BENCHMARK_DIR, "runs/.pause-after-current");
 
 function readRequestJsonBody(request, maxBytes = 4096) {
   return new Promise((resolve, reject) => {
@@ -1869,36 +1879,78 @@ export function createLocalMonitorServer(rawConfig) {
   };
   let sessionIndex = null;
   let benchmarkChild = null;
+  let activeBenchmarkFolder = "runs";
   const tickets = ticketFunctions();
-  const pauseFlagPath = path.join(resolveSessionsRoot(config), ".pause-after-current");
+  const baseSessionsRoot = resolveSessionsRoot(config);
+  const isInsideBenchmarkDir = baseSessionsRoot === BENCHMARK_DIR || baseSessionsRoot.startsWith(BENCHMARK_DIR + path.sep);
 
-  async function getBenchmarkStatus() {
+  function resolvePauseFlagPath(folderName = activeBenchmarkFolder) {
+    if (!isInsideBenchmarkDir) return path.join(baseSessionsRoot, ".pause-after-current");
+    const safe = (typeof folderName === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(folderName) && !SKIP_RUN_SUBDIRS.has(folderName))
+      ? folderName
+      : "runs";
+    return path.join(BENCHMARK_DIR, safe, ".pause-after-current");
+  }
+
+  function resolveScoreboardPath(folderName = activeBenchmarkFolder) {
+    if (!isInsideBenchmarkDir) return BENCHMARK_SCOREBOARD;
+    const safe = (typeof folderName === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(folderName) && !SKIP_RUN_SUBDIRS.has(folderName))
+      ? folderName
+      : "runs";
+    return path.join(BENCHMARK_DIR, safe, "scoreboard.json");
+  }
+
+  async function discoverSessionFolders(entries = []) {
+    const folders = new Set(["runs"]);
+    for (const entry of entries) {
+      if (entry?.sessionFolder) folders.add(entry.sessionFolder);
+    }
+    if (isInsideBenchmarkDir) {
+      try {
+        const dirItems = await readdir(BENCHMARK_DIR, { withFileTypes: true });
+        for (const item of dirItems) {
+          if (item.isDirectory() && !item.name.startsWith(".") && !SKIP_RUN_SUBDIRS.has(item.name)) {
+            folders.add(item.name);
+          }
+        }
+      } catch {}
+    }
+    return [...folders].sort((a, b) => (a === "runs" ? -1 : b === "runs" ? 1 : a.localeCompare(b)));
+  }
+
+  async function getBenchmarkStatus(requestedFolder = null) {
+    const targetFolder = (typeof requestedFolder === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(requestedFolder) && !SKIP_RUN_SUBDIRS.has(requestedFolder))
+      ? requestedFolder
+      : activeBenchmarkFolder;
     let available = false;
     try {
       available = (await lstat(BENCHMARK_RUNNER)).isFile();
     } catch {
       available = false;
     }
-    const sbState = await readOptionalJson(BENCHMARK_SCOREBOARD);
-    const sb = sbState.state === "available" && sbState.value && typeof sbState.value === "object" ? sbState.value : null;
     sessionIndex = await discoverSessions(config);
-    const childRunning = Boolean(benchmarkChild && benchmarkChild.exitCode === null && !benchmarkChild.killed);
-    const runningSession = sessionIndex.entries.find(s => String(s.status ?? "").toUpperCase() === "RUNNING") ?? null;
+    const sessionFolders = await discoverSessionFolders(sessionIndex.entries);
+    const folderEntries = sessionIndex.entries.filter(s => !s.sessionFolder || s.sessionFolder === targetFolder);
+    const sbState = await readOptionalJson(resolveScoreboardPath(targetFolder));
+    const sb = sbState.state === "available" && sbState.value && typeof sbState.value === "object" ? sbState.value : null;
+    const childRunning = Boolean(benchmarkChild && benchmarkChild.exitCode === null && !benchmarkChild.killed && activeBenchmarkFolder === targetFolder);
+    const runningSession = folderEntries.find(s => String(s.status ?? "").toUpperCase() === "RUNNING") ?? null;
     const running = childRunning || Boolean(runningSession);
-    const interruptedSessions = sessionIndex.entries.filter(s => String(s.status ?? "").toUpperCase() === "INTERRUPTED").length;
+    const interruptedSessions = folderEntries.filter(s => String(s.status ?? "").toUpperCase() === "INTERRUPTED").length;
     const sbInterrupted = Array.isArray(sb?.results)
       ? sb.results.filter(r => String(r?.status ?? "").toUpperCase() === "INTERRUPTED" || (r?.totalRevisions ?? 0) === 0).length
       : 0;
     const interruptedCount = Math.max(interruptedSessions, sbInterrupted, Number.isSafeInteger(sb?.infraOrInterruptedTasks) ? sb.infraOrInterruptedTasks : 0);
     const totalTasks = Number.isSafeInteger(sb?.totalTasks) ? sb.totalTasks : 80;
-    const completedTasks = Number.isSafeInteger(sb?.completedTasks) ? sb.completedTasks : sessionIndex.entries.length;
+    const completedTasks = Number.isSafeInteger(sb?.completedTasks) ? sb.completedTasks : folderEntries.length;
     const solvedTasks = Number.isSafeInteger(sb?.solvedTasks)
       ? sb.solvedTasks
-      : sessionIndex.entries.filter(s => (s.verifiedCandidateCount ?? 0) > 0).length;
+      : folderEntries.filter(s => (s.verifiedCandidateCount ?? 0) > 0).length;
     const remainingTasks = Math.max(0, totalTasks - completedTasks);
+    const flagPath = resolvePauseFlagPath(targetFolder);
     let pauseRequested = false;
     try {
-      pauseRequested = (await lstat(pauseFlagPath)).isFile();
+      pauseRequested = (await lstat(flagPath)).isFile();
     } catch {
       pauseRequested = false;
     }
@@ -1906,6 +1958,8 @@ export function createLocalMonitorServer(rawConfig) {
       available,
       running,
       pauseRequested,
+      sessionFolder: targetFolder,
+      sessionFolders,
       pid: childRunning ? (benchmarkChild.pid ?? null) : null,
       activeTask: sanitizeForDisplay(runningSession?.taskTitle ?? sb?.activeTask ?? null),
       totalTasks,
@@ -1936,15 +1990,17 @@ export function createLocalMonitorServer(rawConfig) {
     if (pathname === "/api/benchmark/pause" && request.method === "POST") {
       try {
         const body = await readRequestJsonBody(request);
-        const curStatus = await getBenchmarkStatus();
+        const reqFolder = typeof body?.sessionFolder === "string" ? body.sessionFolder : activeBenchmarkFolder;
+        const curStatus = await getBenchmarkStatus(reqFolder);
+        const flagPath = resolvePauseFlagPath(curStatus.sessionFolder);
         const shouldPause = typeof body?.pause === "boolean" ? body.pause : !curStatus.pauseRequested;
         if (shouldPause) {
-          await mkdir(path.dirname(pauseFlagPath), { recursive: true });
-          await writeFile(pauseFlagPath, new Date().toISOString() + "\n", "utf8");
+          await mkdir(path.dirname(flagPath), { recursive: true });
+          await writeFile(flagPath, new Date().toISOString() + "\n", "utf8");
         } else {
-          await unlink(pauseFlagPath).catch(() => {});
+          await unlink(flagPath).catch(() => {});
         }
-        const nextStatus = await getBenchmarkStatus();
+        const nextStatus = await getBenchmarkStatus(curStatus.sessionFolder);
         return sendJson(response, 200, { pauseRequested: shouldPause, status: nextStatus }, "POST");
       } catch {
         return sendJson(response, 400, { error: "Could not update benchmark pause state." }, "POST");
@@ -1953,14 +2009,21 @@ export function createLocalMonitorServer(rawConfig) {
     if (pathname === "/api/benchmark/resume" && request.method === "POST") {
       try {
         const body = await readRequestJsonBody(request);
-        const status = await getBenchmarkStatus();
+        const reqFolder = (typeof body?.sessionFolder === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(body.sessionFolder) && !SKIP_RUN_SUBDIRS.has(body.sessionFolder))
+          ? body.sessionFolder
+          : activeBenchmarkFolder;
+        activeBenchmarkFolder = reqFolder;
+        if (isInsideBenchmarkDir) {
+          await mkdir(path.join(BENCHMARK_DIR, reqFolder), { recursive: true });
+        }
+        const status = await getBenchmarkStatus(reqFolder);
         if (!status.available) return sendJson(response, 404, { error: "Benchmark runner not found." }, "POST");
         if (status.running) return sendJson(response, 409, { error: "Benchmark is already running.", status }, "POST");
-        await unlink(pauseFlagPath).catch(() => {});
+        await unlink(resolvePauseFlagPath(reqFolder)).catch(() => {});
         const retryInterrupted = Boolean(body?.retryInterrupted);
         const startIdx = Number.isSafeInteger(body?.start) && body.start >= 0 && body.start <= 79 ? body.start : 0;
         const endIdx = Number.isSafeInteger(body?.end) && body.end >= startIdx && body.end <= 79 ? body.end : 79;
-        const args = [BENCHMARK_RUNNER, "--start", String(startIdx), "--end", String(endIdx)];
+        const args = [BENCHMARK_RUNNER, "--session", reqFolder, "--start", String(startIdx), "--end", String(endIdx)];
         if (retryInterrupted) args.push("--retry-interrupted");
         benchmarkChild = spawn(process.execPath, args, {
           cwd: REPO_ROOT,
@@ -1993,7 +2056,8 @@ export function createLocalMonitorServer(rawConfig) {
     }
     if (pathname === "/api/benchmark/status") {
       try {
-        return sendJson(response, 200, await getBenchmarkStatus());
+        const queryFolder = new URL(request.url ?? "/", "http://127.0.0.1").searchParams.get("sessionFolder");
+        return sendJson(response, 200, await getBenchmarkStatus(queryFolder));
       } catch {
         return sendJson(response, 500, { error: "Could not read benchmark status." });
       }
