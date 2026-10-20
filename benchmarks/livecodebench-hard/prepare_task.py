@@ -158,7 +158,7 @@ def compare_stdout(actual_str: str, expected_str: str, inp_str: str = "", questi
         return True
     try:
         if question_id == "abc397_d":
-            if e_tokens == ["-1"]:
+            if e_tokens == ["-1"] or (len(e_tokens) == 2 and int(e_tokens[1]) <= 0):
                 return a_tokens == ["-1"]
             if len(a_tokens) != 2:
                 return False
