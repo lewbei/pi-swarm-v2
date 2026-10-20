@@ -6112,7 +6112,8 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
           const sprObj = terminal.sprReward || computeTerminalRsiReward(terminal, report.check);
           if (!bestSprBranch || sprObj.spr > bestSprBranch.spr) {
             let codeExcerpt = null;
-            if (useHarness2Rsi && sprObj.spr >= 0.50 && terminal.workspace) {
+            const passedPublicSamples = sprObj.spr >= 0.15 || String(sprObj.failureStage || "").startsWith("private_");
+            if (useHarness2Rsi && passedPublicSamples && terminal.workspace) {
               try {
                 const rawSol = await readFile(path.join(terminal.workspace, "solution.py"), "utf8");
                 if (rawSol.trim()) codeExcerpt = redact(rawSol.trim()).slice(0, 2_400);
@@ -6347,7 +6348,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       `All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} independently solve the complete TASK using this same shared solution plan. The original TASK is authoritative; explain any necessary deviation from the plan and do not change task semantics.`,
       `Use the available file and memory tools only. The coordinator will run checks and a separate verifier afterward. Do not claim execution that did not occur. You MUST call the write tool to write ${deliverablesTarget} to disk (never paste \`\`\`python code blocks into your assistant text response without calling write, as text responses do not modify files). Write each target file cleanly in a single pass rather than repeatedly rewriting drafts, and finish your response promptly once the files are written.`,
       ...(hasSamples ? [
-        `You may call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check.samples.maxCallsPerRevision} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py before finishing.`,
+        `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check.samples.maxCallsPerRevision} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Keep solution.py concise executable code only—never write long # comment essays inside solution.py.`,
       ] : []),
       "You may use memory_recall with a query to consult your own completed history or notes you just saved. These are unverified reference data; the current task and assignment take priority.",
       "You may use memory_forget with a memoryId to retire your own earlier summary. Controller diagnoses and verified facts are protected; creation history is retained.",
@@ -6366,6 +6367,58 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       revision.workerSummary = await askPi(workerPrompt, branchPath, workerTools, label + " worker", log, revision.workerAttempts,
         workerCustomTools, workerInvocationContext);
       revision.workerStatus = "SUCCEEDED";
+      if (!process.env.PI_SWARM_SDK_MODULE && hasSamples) {
+        revision.sampleChecks ||= [];
+        if (revision.sampleChecks.length === 0) {
+          const sampleCheckConfig = {
+            ...report.check,
+            criteria: undefined,
+            samples: undefined,
+            command: report.check.samples.command,
+            timeoutMs: report.check.samples.timeoutMs,
+          };
+          const autoSampleRes = await checkBranch(branchPath, sampleCheckConfig, log, `${label} sample #1 (auto)`);
+          const sampleSprObj = computeTerminalRsiReward({ checks: autoSampleRes }, report.check);
+          const autoReceipt = {
+            callNumber: 1,
+            autoTriggered: true,
+            status: autoSampleRes.status,
+            exitCode: autoSampleRes.exitCode,
+            artifactSha256: autoSampleRes.artifactSha256,
+            durationMs: autoSampleRes.durationMs,
+            sampleSpr: sampleSprObj.spr,
+            passedChecks: sampleSprObj.passedChecks,
+            failureStage: sampleSprObj.failureStage,
+            previousSampleSpr: null,
+            deltaSpr: null,
+            trialDirection: "INITIAL",
+            stdout: (autoSampleRes.stdout || "").slice(0, 1_000),
+            stderr: (autoSampleRes.stderr || "").slice(0, 1_000),
+            error: autoSampleRes.error || null,
+          };
+          revision.sampleChecks.push(autoReceipt);
+          await log.event(label, { type: "sample_check", ...autoReceipt });
+          await log.save();
+        }
+        const lastSample = revision.sampleChecks.at(-1);
+        if (lastSample?.status === "FAIL" && revision.sampleChecks.length < report.check.samples.maxCallsPerRevision) {
+          const sampleErrText = [lastSample.stderr, lastSample.stdout, lastSample.error].filter(Boolean).join("\n").trim().slice(0, 1_200);
+          liveProgress(label, "public sample check failed; running 1 in-revision worker sample-repair turn");
+          const sampleRepairPrompt = [
+            workerPrompt,
+            "",
+            "PUBLIC SAMPLE CHECK FAILED ON YOUR CURRENT solution.py:",
+            sampleErrText || "Public sample check failed (exitCode " + lastSample.exitCode + ").",
+            "Fix solution.py now using the write tool (keep solution.py concise executable code without long # comment blocks), call run_samples({}) to verify that public samples PASS, and ensure answer.txt is present.",
+          ].join("\n");
+          try {
+            revision.workerSummary = await askPi(sampleRepairPrompt, branchPath, workerTools, label + " worker sample-repair", log, revision.workerAttempts,
+              workerCustomTools, workerInvocationContext);
+          } catch {
+            // Keep existing workspace artifact if the optional sample-repair turn hits a provider error.
+          }
+        }
+      }
     } catch (error) {
       const currentAfterFail = await fingerprint(branchPath).catch(() => null);
       if (useHarness2Rsi && currentAfterFail === parent.artifactSha256) {
