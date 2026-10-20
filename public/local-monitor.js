@@ -162,18 +162,23 @@ let currentSessionFolder = "runs";
 let userPinnedFolder = false;
 let currentSessionSort = "grouped";
 let customSessionFolders = new Set(["runs"]);
+const sessionGroupOpenState = new Map([
+  ["running", true],
+  ["solved", true],
+  ["unsolved", false],
+]);
 
 function parseSessionTaskInfo(session) {
   const raw = String(session?.taskTitle ?? "").trim();
-  const codeMatch = raw.match(/\b(LCB\/\d+|HumanEval\/\d+)\b/i);
-  const code = codeMatch ? codeMatch[1].toUpperCase() : null;
+  const codeAndParenMatch = raw.match(/\b(LCB\/\d+|HumanEval\/\d+)\s*(?:\(([^)]+)\))?/i);
+  const code = codeAndParenMatch ? codeAndParenMatch[1].toUpperCase() : null;
   const numMatch = code ? code.match(/\/(\d+)$/) : null;
   const taskNumber = numMatch ? Number.parseInt(numMatch[1], 10) : null;
-  const parenMatch = raw.match(/\(([^)]+)\)/);
+  const afterCodeParen = codeAndParenMatch?.[2] ?? null;
   let problemName = raw;
   let platformId = null;
-  if (parenMatch) {
-    const inside = parenMatch[1].trim();
+  if (afterCodeParen) {
+    const inside = afterCodeParen.trim();
     const parts = inside.split(/\s*[—–-]\s*/);
     if (parts.length >= 2) {
       platformId = parts[0].trim();
@@ -345,7 +350,11 @@ function renderSessions() {
     ].filter(g => g.items.length > 0);
     for (const grp of groups) {
       const det = element("details", "session-group-section");
-      det.open = grp.open || grp.items.some(s => s.sessionKey === currentSessionKey);
+      const savedOpen = sessionGroupOpenState.get(grp.key);
+      det.open = typeof savedOpen === "boolean" ? savedOpen : grp.open;
+      det.addEventListener("toggle", () => {
+        sessionGroupOpenState.set(grp.key, det.open);
+      });
       const sum = element("summary", "session-group-summary", grp.label);
       det.append(sum);
       const box = element("div", "session-group-items");
