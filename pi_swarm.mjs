@@ -3077,14 +3077,6 @@ export function determineAdaptiveBranchCount(report, tree, previousTrees = [], p
   if (!tree || (tree.index ?? 1) <= 1) {
     return { branchCount: BRANCH_COUNT, branchIds: [...BRANCH_IDS], reason: "fixed_initial_tree_t1" };
   }
-  if (Number.isSafeInteger(plan?.recommendedBranches) && plan.recommendedBranches >= 1 && plan.recommendedBranches <= BRANCH_COUNT) {
-    const count = plan.recommendedBranches;
-    return {
-      branchCount: count,
-      branchIds: BRANCH_IDS.slice(0, count),
-      reason: `planner_recommended_${count}_branches`,
-    };
-  }
   let maxSpr = 0;
   const distinctFailures = new Set();
   for (const prev of previousTrees) {
@@ -3100,6 +3092,17 @@ export function determineAdaptiveBranchCount(report, tree, previousTrees = [], p
     }
   }
   const failCount = distinctFailures.size;
+  if (Number.isSafeInteger(plan?.recommendedBranches) && plan.recommendedBranches >= 1 && plan.recommendedBranches <= BRANCH_COUNT) {
+    const isSurgicalConverged = maxSpr >= 0.65 && failCount === 1;
+    const count = isSurgicalConverged ? Math.min(plan.recommendedBranches, 2) : plan.recommendedBranches;
+    return {
+      branchCount: count,
+      branchIds: BRANCH_IDS.slice(0, count),
+      reason: isSurgicalConverged && count < plan.recommendedBranches
+        ? `surgical_cap_${count}_branches_from_planner_${plan.recommendedBranches}`
+        : `planner_recommended_${count}_branches`,
+    };
+  }
   let count = BRANCH_COUNT;
   let reason = "full_exploration_4_branches";
   if (maxSpr >= 0.65 || failCount === 1) {
@@ -5122,8 +5125,10 @@ export function computeTerminalRsiReward(revision, checkConfig = null) {
     failureStage = /TimeLimitExceeded|timed out/i.test(combined + String(checks?.error ?? "")) ? "private_tle" : "runtime_or_assertion";
   }
 
-  const divisor = Number.isSafeInteger(totalChecks) && totalChecks > 0 ? totalChecks : 10;
-  const fdr = Number(Math.max(passedChecks / divisor, 0).toFixed(4));
+  const divisor = Number.isSafeInteger(totalChecks) && totalChecks > 0
+    ? totalChecks
+    : Math.max(10, passedChecks + (s === 0 && passedChecks > 0 ? 1 : 0));
+  const fdr = Number(Math.min(1, Math.max(passedChecks / divisor, 0)).toFixed(4));
   const spr = Number((s + (passedChecks / (passedChecks + divisor))).toFixed(4));
   return { s, passedChecks, totalChecks, divisor, fdr, spr, failureStage };
 }

@@ -1028,6 +1028,9 @@ function projectBranches(run) {
       memoryReceipt,
       inheritedMemory,
       memoryPromotions,
+      unifiedObjective: tree.unifiedObjective ? sanitizeForDisplay(tree.unifiedObjective) : null,
+      replanDiagnostics: tree.replanDiagnostics ? sanitizeForDisplay(tree.replanDiagnostics) : null,
+      adaptiveBranchReceipt: tree.adaptiveBranchReceipt ? sanitizeForDisplay(tree.adaptiveBranchReceipt) : null,
       comparisonResponses,
       selection,
       branches: (Array.isArray(tree.branches) ? tree.branches : []).map(branch => {
@@ -1169,13 +1172,29 @@ function projectBranches(run) {
               s: sFlag,
               passedChecks: pCount,
               divisor: dVal,
+              fdr: revision.sprReward?.fdr ?? Number(Math.min(1, Math.max(pCount / Math.max(1, dVal), 0)).toFixed(4)),
               spr: sprVal,
+              failureStage: sanitizeForDisplay(revision.sprReward?.failureStage ?? (sFlag ? "passed" : "unknown")),
+              parentRevisionId: sanitizeForDisplay(revision.sprReward?.parentRevisionId ?? null),
+              parentSpr: typeof revision.sprReward?.parentSpr === "number" ? revision.sprReward.parentSpr : null,
+              deltaSpr: typeof revision.sprReward?.deltaSpr === "number" ? revision.sprReward.deltaSpr : null,
+              trialOutcome: sanitizeForDisplay(revision.sprReward?.trialOutcome ?? null),
             };
+            const sampleChecks = Array.isArray(revision.sampleChecks)
+              ? revision.sampleChecks.map(sc => ({
+                  callNumber: sc.callNumber ?? null,
+                  status: sanitizeForDisplay(sc.status ?? null),
+                  sampleSpr: typeof sc.sampleSpr === "number" ? sc.sampleSpr : null,
+                  deltaSpr: typeof sc.deltaSpr === "number" ? sc.deltaSpr : null,
+                  trialDirection: sanitizeForDisplay(sc.trialDirection ?? null),
+                }))
+              : [];
 
             return {
               revisionId,
               revisionUid,
               sprReward,
+              sampleChecks,
               parentRevisionId: sanitizeForDisplay(revision.parentRevisionId ?? null),
               parentRevisionUid: sanitizeForDisplay(revision.parentRevisionUid ?? null),
               parentArtifactSha256: sanitizeForDisplay(revision.parentArtifactSha256 ?? null),
