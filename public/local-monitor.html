@@ -10,6 +10,7 @@
     <script type="module" src="/local-monitor.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#workspace-panel">Skip to inspection workspace</a>
     <div class="monitor-shell">
       <header class="topbar">
         <div class="brand-lockup">
@@ -27,7 +28,11 @@
       <main>
         <section class="run-overview" aria-labelledby="run-title">
           <div class="run-identity">
-            <div class="crumb"><span class="crumb-dot" aria-hidden="true"></span><span id="source-label">Loading local records</span></div>
+            <div class="crumb">
+              <span class="crumb-dot" aria-hidden="true"></span>
+              <span id="source-label">Loading local records</span>
+              <button id="btn-copy-run-id" class="quiet-button copy-id-btn" type="button" title="Copy current run ID to clipboard" aria-label="Copy current run ID">Copy ID</button>
+            </div>
             <div class="run-title-line"><h2 id="run-title">Pi Swarm run</h2><span id="run-status" class="status-badge status-unknown">Loading</span></div>
             <p id="run-subtitle" class="muted">Read-only event and journal view</p>
             <p id="run-time" class="timestamp">Start time unavailable</p>
@@ -65,7 +70,7 @@
             <div id="benchmark-controls" class="benchmark-controls" aria-label="Benchmark runner controls">
               <div class="benchmark-status-row">
                 <span id="benchmark-state-pill" class="status-badge status-unknown">Idle</span>
-                <span id="benchmark-status-text" class="benchmark-status-text">Benchmark idle</span>
+                <span id="benchmark-status-text" class="benchmark-status-text" aria-live="polite">Benchmark idle</span>
               </div>
               <div class="benchmark-actions-row">
                 <button id="btn-resume-benchmark" class="quiet-button benchmark-resume-btn" type="button">▶ Resume Benchmark</button>
@@ -73,8 +78,17 @@
                 <button id="btn-pause-benchmark" class="quiet-button benchmark-pause-btn" type="button" title="Finish current task cleanly and pause before next task" disabled>⏸ Pause After Task</button>
               </div>
             </div>
-            <label class="session-search-label" for="session-search">Find a saved run</label>
-            <input id="session-search" class="session-search" type="search" placeholder="Task, T2, status, run ID" autocomplete="off">
+            <search class="session-search-box" aria-label="Filter saved sessions">
+              <label class="session-search-label" for="session-search">Find a saved run <span class="shortcut-hint" aria-hidden="true">/</span></label>
+              <input id="session-search" class="session-search" type="search" placeholder="Task, T2, status, run ID" autocomplete="off">
+              <div id="session-filter-pills" class="session-filter-pills" role="group" aria-label="Quick session status filters">
+                <button type="button" class="session-filter-pill is-active" data-session-filter="all" aria-pressed="true">All</button>
+                <button type="button" class="session-filter-pill" data-session-filter="solved" aria-pressed="false">✓ Solved</button>
+                <button type="button" class="session-filter-pill" data-session-filter="running" aria-pressed="false">⚡ Running</button>
+                <button type="button" class="session-filter-pill" data-session-filter="failed" aria-pressed="false">✕ Failed</button>
+                <button type="button" class="session-filter-pill" data-session-filter="t2" aria-pressed="false">🌳 T2+</button>
+              </div>
+            </search>
             <p id="sessions-status" class="sessions-status" role="status">Loading persisted sessions…</p>
             <div id="sessions" class="session-list" role="list" aria-label="Persisted sessions"></div>
             <details class="run-context" open>
@@ -98,7 +112,7 @@
             </details>
           </aside>
 
-          <section class="workspace-panel" aria-label="Run inspection views">
+          <section id="workspace-panel" class="workspace-panel" aria-label="Run inspection views">
             <div class="workspace-tabs" role="tablist" aria-label="Run inspection view">
               <button id="timeline-tab" class="workspace-tab nav-tab" data-tab="timeline" type="button" role="tab" aria-selected="true" aria-controls="timeline-view">Timeline</button>
               <button id="tab-branches" class="workspace-tab nav-tab" data-tab="branches" type="button" role="tab" aria-selected="false" aria-controls="view-branches">4-Branch Comparison</button>
@@ -161,10 +175,10 @@
                   <div id="event-ledger-list" class="event-ledger-list" role="list" tabindex="0" aria-label="Chronological saved events"></div>
                 </section>
 
-                <section class="panel detail-panel" aria-labelledby="detail-panel-title" aria-live="polite">
+                <section class="panel detail-panel" aria-labelledby="detail-panel-title">
                   <div class="panel-heading detail-heading">
                     <div><p class="eyebrow">SELECTED RECORD</p><h3 id="detail-panel-title">Event details</h3></div>
-                    <span id="detail-position" class="count-pill">No selection</span>
+                    <span id="detail-position" class="count-pill" aria-live="polite">No selection</span>
                   </div>
                   <div id="inspector-tabs" class="inspector-tabs" role="tablist" aria-label="Selected event details"></div>
                   <div id="selected-event" class="selected-event" tabindex="0">
@@ -200,15 +214,15 @@
                 <div id="conversation-tree" class="conversation-tree" role="tree" aria-label="Saved branch and agent attempts"></div>
                 <div id="conversation-tree-empty" class="empty-state" hidden>No branch or agent attempts are recorded for this run.</div>
               </section>
-              <section class="panel conversation-history-panel" aria-labelledby="conversation-history-title" aria-live="polite">
+              <section class="panel conversation-history-panel" aria-labelledby="conversation-history-title">
                 <div class="panel-heading detail-heading">
                   <div><p class="eyebrow">LIVE &amp; RECORDED MESSAGES</p><h3 id="conversation-history-title">Conversation</h3></div>
                   <div class="timeline-controls">
                     <label class="timeline-toggle live-follow-toggle" title="Automatically follow the latest active agent and auto-scroll new messages"><input id="follow-live-toggle" type="checkbox" checked>Follow live</label>
-                    <span id="conversation-position" class="count-pill">No selection</span>
+                    <span id="conversation-position" class="count-pill" aria-live="polite">No selection</span>
                   </div>
                 </div>
-                <div class="conversation-filter-bar" id="conversation-filter-bar" aria-label="Conversation filters">
+                <search class="conversation-filter-bar" id="conversation-filter-bar" aria-label="Conversation filters">
                   <input id="conversation-search" class="conversation-search" type="search" placeholder="Search conversations…" autocomplete="off">
                   <select id="filter-role" class="filter-select" aria-label="Filter by role">
                     <option value="">All Roles</option>
@@ -223,7 +237,7 @@
                     <option value="3">Branch 3 (C)</option>
                     <option value="4">Branch 4 (D)</option>
                   </select>
-                </div>
+                </search>
                 <div id="conversation-history" class="conversation-history">
                   <p class="empty-state">Select a branch and agent attempt to inspect its saved conversation.</p>
                 </div>

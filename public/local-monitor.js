@@ -157,6 +157,23 @@ function sessionTreeIds(session) {
   return ["T1"];
 }
 
+let currentSessionQuickFilter = "all";
+
+function matchesSessionQuickFilter(session, filterMode) {
+  if (!filterMode || filterMode === "all") return true;
+  const st = String(session?.status ?? "").toUpperCase();
+  const isSolved = st === "VERIFIED_CANDIDATE" || st === "VERIFIED_CANDIDATES" || st === "VERIFIED_CHAMPION"
+    || (Number.isSafeInteger(session?.verifiedCandidateCount) && session.verifiedCandidateCount > 0);
+  if (filterMode === "solved") return isSolved;
+  if (filterMode === "running") return st === "RUNNING";
+  if (filterMode === "failed") return !isSolved && st !== "RUNNING";
+  if (filterMode === "t2") {
+    const treeIds = sessionTreeIds(session);
+    return treeIds.length > 1 || (Number.isSafeInteger(session?.treeCount) && session.treeCount > 1);
+  }
+  return true;
+}
+
 function renderSessions() {
   const list = $("sessions");
   const savedScrollTop = list.scrollTop;
@@ -164,6 +181,8 @@ function renderSessions() {
   const query = $("session-search").value.trim().toLocaleLowerCase();
   const sessions = sessionIndex.sessions ?? [];
   const visible = sessions.filter(session => {
+    if (!matchesSessionQuickFilter(session, currentSessionQuickFilter)) return false;
+    if (!query) return true;
     const treeIds = sessionTreeIds(session);
     const isMultiTree = treeIds.length > 1 || (Number.isSafeInteger(session.treeCount) && session.treeCount > 1);
     const treeSearchTokens = isMultiTree
@@ -175,7 +194,9 @@ function renderSessions() {
     ].some(value => String(value ?? "").toLocaleLowerCase().includes(query));
   });
   list.replaceChildren();
-  $("session-count").textContent = query ? `${visible.length} / ${sessions.length}` : `${sessions.length} saved`;
+  $("session-count").textContent = (query || currentSessionQuickFilter !== "all")
+    ? `${visible.length} / ${sessions.length}`
+    : `${sessions.length} saved`;
 
   status.className = "sessions-status";
   if (sessionIndex.state === "loading") status.textContent = "Loading persisted sessions…";
@@ -2836,6 +2857,50 @@ $("refresh").addEventListener("click", () => void refreshAll(true));
 $("btn-resume-benchmark")?.addEventListener("click", () => void triggerBenchmarkResume(false));
 $("btn-retry-interrupted")?.addEventListener("click", () => void triggerBenchmarkResume(true));
 $("btn-pause-benchmark")?.addEventListener("click", () => void triggerBenchmarkPauseToggle());
+$("btn-copy-run-id")?.addEventListener("click", async () => {
+  const idToCopy = currentSnapshot?.run?.runId || currentSessionKey || "";
+  if (!idToCopy) return;
+  try {
+    await navigator.clipboard?.writeText(idToCopy);
+    const toast = $("toast");
+    if (toast) {
+      toast.textContent = `Copied run ID: ${idToCopy}`;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
+    }
+  } catch {}
+});
+$("session-filter-pills")?.addEventListener("click", (event) => {
+  const pill = event.target?.closest?.("[data-session-filter]");
+  if (!pill) return;
+  const nextFilter = pill.getAttribute("data-session-filter") || "all";
+  currentSessionQuickFilter = nextFilter;
+  const container = $("session-filter-pills");
+  if (container && typeof container.querySelectorAll === "function") {
+    for (const btn of container.querySelectorAll("[data-session-filter]")) {
+      const active = btn.getAttribute("data-session-filter") === nextFilter;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
+  }
+  renderSessions();
+});
+if (typeof document.addEventListener === "function") {
+  document.addEventListener("keydown", (event) => {
+    const tag = String(event.target?.tagName ?? "").toUpperCase();
+    const inInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || event.target?.isContentEditable;
+    if (!inInput && event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      const targetSearch = currentView === "conversations" ? ($("conversation-search") ?? $("session-search")) : $("session-search");
+      targetSearch?.focus?.();
+    } else if (event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (event.key === "1") { event.preventDefault(); activateView("timeline"); }
+      else if (event.key === "2") { event.preventDefault(); activateView("branches"); }
+      else if (event.key === "3") { event.preventDefault(); activateView("conversations"); }
+    }
+  });
+}
 $("timeline-search").addEventListener("input", () => {
   const view = sessionView();
   if (view) view.timelineSearch = $("timeline-search").value;
