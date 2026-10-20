@@ -1,16 +1,16 @@
 # Official LiveCodeBench v6 (Hard) Benchmark Scoreboard (`pi-swarm-v2`)
 
-- **Updated At**: `2026-10-20T02:52:17.643Z`
+- **Updated At**: `2026-10-20T03:09:53.607Z`
 - **Model**: `google/diffusiongemma-26b-a4b-it` (4 parallel shared-plan branches `A`–`D`)
-- **Active Task**: `LCB_58`
-- **Completed Tasks**: `79 / 80` (`75` worker-attempted, `4` pre-worker infra/interrupted)
-- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `43 / 79` (`43 / 75` on worker-attempted tasks)
+- **Active Task**: `LCB_59`
+- **Completed Tasks**: `79 / 80` (`76` worker-attempted, `3` pre-worker infra/interrupted)
+- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `44 / 79` (`44 / 76` on worker-attempted tasks)
 - **Trees Executed**: `150` (`9` multi-tree `T1 -> T2 / T3` rescues)
-- **Verified Branch Executions (Terminal Tree)**: `102 / 306` (`102 / 564` across all trees)
-- **Revision & Private Memory Recovery**: `79` solved on `R1`, `23 / 357` failed-`R1` branches recovered on `R2` via private episode memory (`8` tasks rescued solely by `R2`)
-- **Memory Governance**: `102` branch memories promoted to `verifiedMemory`, `444` unverified branches blocked (`SKIPPED`), `901` cross-tree diagnostic entries
-- **Total Official Test Cases Verified**: `1,749`
-- **Total Runtime**: `85,831.9s`
+- **Verified Branch Executions (Terminal Tree)**: `105 / 306` (`105 / 564` across all trees)
+- **Revision & Private Memory Recovery**: `82` solved on `R1`, `23 / 358` failed-`R1` branches recovered on `R2` via private episode memory (`8` tasks rescued solely by `R2`)
+- **Memory Governance**: `105` branch memories promoted to `verifiedMemory`, `445` unverified branches blocked (`SKIPPED`), `906` cross-tree diagnostic entries
+- **Total Official Test Cases Verified**: `1,792`
+- **Total Runtime**: `86,586.7s`
 
 | Task | Problem (`platform:id`) | Title | Cases (Pub + Priv) | Trees | Solved Branches | R1 / R2 Solved | Champion | Time (s) | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -72,7 +72,7 @@
 | `LCB/55` | `atcoder:abc389_f` | Rated Range | 3 + 40 (43) | `T1->T2` | 0 / 4 | 0 R1 / 0 R2 | - | 377.9s | `FAILED` |
 | `LCB/56` | `atcoder:abc391_f` | K | 3 + 40 (43) | `T1` | 2 / 4 | 2 R1 / 0 R2 | tied | 750.1s | `VERIFIED_CANDIDATES` |
 | `LCB/57` | `leetcode:3697` | minimum-increments-for-target-multiples-in-an-array | 3 + 40 (43) | `T1` | 1 / 4 | 0 R1 / 1 R2 | A2 | 1126.1s | `VERIFIED_CANDIDATE` |
-| `LCB/59` | `leetcode:3784` | longest-common-prefix-of-k-strings-after-removal | 2 + 40 (42) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 300.6s | `FAILED` |
+| `LCB/58` | `leetcode:3696` | count-substrings-divisible-by-last-digit | 3 + 40 (43) | `T1` | 3 / 4 | 3 R1 / 0 R2 | tied | 1055.4s | `VERIFIED_CANDIDATES` |
 | `LCB/60` | `atcoder:arc195_d` | Swap and Erase | 1 + 1 (2) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 300.8s | `FAILED` |
 | `LCB/61` | `atcoder:arc196_d` | Roadway | 2 + 40 (42) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 600.6s | `FAILED` |
 | `LCB/62` | `atcoder:abc395_f` | Smooth Occlusion | 4 + 40 (44) | `T1` | 2 / 4 | 1 R1 / 1 R2 | D1 | 617.6s | `VERIFIED_CANDIDATE` |
