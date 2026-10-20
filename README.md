@@ -41,7 +41,8 @@ node pi_swarm.mjs --verify-offline
 ```
 
 Key Monitor Features:
-- **4-Branch Comparison & Verdict Diff**: Canonical side-by-side comparison across branches 1–4, gold champion attribution ribbon (`🏆 CHAMPION`), checks summary badges, and LCS line-by-line diffs.
+- **4-Branch Comparison & Verdict Diff**: Canonical side-by-side comparison across branches 1–4, gold champion attribution ribbon (`🏆 CHAMPION`), checks summary badges, `R_SPR` reward badges, deduplicated blockers, and LCS line-by-line diffs.
+- **Live Rate & Benchmark Control Plane**: Real-time `API / minute` rate card (`#metric-rpm`, 40 RPM NVIDIA NIM ceiling), `▶ Resume Benchmark`, `↻ Retry Interrupted`, and graceful `⏸ Pause After Task` controls, plus `/api/health` and PC local-timezone timestamps.
 - **Interactive Replay Timeline Scrubber**: Step-by-step playback (Play/Pause/Step/Jump), direct seek slider (`#replay-slider`), and dynamic workspace state reconstruction at any step.
 - **Live Conversations & Auto-Follow**: Real-time keyword search, role and branch filtering, auto-follow streaming toggle, and chat-bubble view.
 - **Standalone Offline Exports**: One-click export to self-contained static HTML (works over local `file://` with 0 external network requests) and structured session JSON.
@@ -277,3 +278,21 @@ The selected guidance reaches the next tree's planner. Its four workers receive 
 ## Verifier repair diagnosis
 
 For failed checks, the verifier now requests a concise existing `BLOCKER` naming the failed requirement, supported source condition and minimal repair target. It must state an undetermined cause when the evidence does not establish one. Source-derived examples are labeled as reasoning rather than executed checks. The same branch's next worker receives this feedback through the existing protected parent diagnosis; acceptance still requires fresh exact PASS + ACCEPT. This instruction improves the requested diagnosis format; it does not guarantee that the model finds the cause or repairs the task. [Scope and checks](reports/2026-10-06-verifier-diagnosis/CONTRACT.md).
+
+## Terminal-RSI × Harness² Production Architecture
+
+For live multi-tree benchmarks (including the 80-task Official LiveCodeBench v6 Hard suite in `benchmarks/livecodebench-hard/`), `pi_swarm.mjs` integrates:
+
+1. **Success-Prioritized Reward (`computeTerminalRsiReward`, $R_{\text{SPR}} = S + \frac{P}{P + D'_f}$)**:
+   - Strictly separates unverified partial test progress ($R_{\text{SPR}} < 1.0$) from verified completion ($R_{\text{SPR}} \ge 1.0$).
+   - Parses LiveCodeBench (`PASS X/Y`, `PUBLIC`/`PRIVATE` case index), `criteria` manifests, CTRF JSON, `pytest`, Node.js TAP (`node --test`), `cargo test`, and JUnit XML reports out of the box.
+2. **Uniform Shared Plan with Post-`T1` Adaptive Branch Count (`determineAdaptiveBranchCount`)**:
+   - `T1` always executes all **4 branches (`A, B, C, D`)** on the exact same shared planner plan, prompt, and tools.
+   - In `T2` and `T3`, the planner can output `"recommendedBranches": 1..4` (with an automatic system fallback based on $R_{\text{SPR}}$ and failure convergence) to dynamically adjust the number of parallel branches (`1` to `4`) while every spawned branch in that tree still executes that tree's single shared plan.
+3. **`INV` vs. `DOM` Failure Splitting & Verified Experience Library (`benchmarks/livecodebench-hard/library/`)**:
+   - `planTree()` separates prior tree failures into `invExecutionFailures` (syntax/runtime crashes) and `domAlgorithmicFailures` (counterexamples and `TimeLimitExceeded`).
+   - Verified `R1 -> R2` and cross-tree (`T1 -> T2/T3`) rescues are screened by `screenRunbookLeakage()` and persisted into domain-indexed `INDEX.md` / `EXPERIENCE.md` files for future planner retrieval.
+4. **40 RPM NVIDIA NIM Rate Pacing & Cross-Process Sliding Window (`PI_SWARM_NIM_WINDOW_PATH`)**:
+   - Live `nvidia-diffusiongemma` runs default to `40 RPM` (`1500ms` min spacing, 12 bounded 429 retries) and persist their rolling 60-second request timestamps across sequential benchmark tasks so back-to-back runs never burst past the provider rate limit.
+5. **Configurable Workspace Deliverables**:
+   - `check.json` supports an optional `"deliverables": ["path/to/file.py", ...]` array (defaulting to `["solution.py", "answer.txt"]`) injected into worker instructions.

@@ -1,21 +1,21 @@
 # Official LiveCodeBench v6 (Hard) Benchmark Scoreboard (`pi-swarm-v2`)
 
-- **Updated At**: `2026-10-19T15:06:47.008Z`
+- **Updated At**: `2026-10-20T01:27:03.494Z`
 - **Model**: `google/diffusiongemma-26b-a4b-it` (4 parallel shared-plan branches `A`–`D`)
-- **Active Task**: `idle`
-- **Completed Tasks**: `80 / 80` (`66` worker-attempted, `14` pre-worker infra/interrupted)
-- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `36 / 80` (`36 / 66` on worker-attempted tasks)
-- **Trees Executed**: `147` (`9` multi-tree `T1 -> T2 / T3` rescues)
-- **Verified Branch Executions (Terminal Tree)**: `85 / 312` (`85 / 556` across all trees)
-- **Revision & Private Memory Recovery**: `65` solved on `R1`, `20 / 325` failed-`R1` branches recovered on `R2` via private episode memory (`6` tasks rescued solely by `R2`)
-- **Memory Governance**: `85` branch memories promoted to `verifiedMemory`, `413` unverified branches blocked (`SKIPPED`), `821` cross-tree diagnostic entries
-- **Total Official Test Cases Verified**: `1,451`
-- **Total Runtime**: `80,252.9s`
+- **Active Task**: `LCB_22`
+- **Completed Tasks**: `79 / 80` (`70` worker-attempted, `9` pre-worker infra/interrupted)
+- **Solved Tasks (`VERIFIED_CANDIDATE*`)**: `39 / 79` (`39 / 70` on worker-attempted tasks)
+- **Trees Executed**: `148` (`9` multi-tree `T1 -> T2 / T3` rescues)
+- **Verified Branch Executions (Terminal Tree)**: `92 / 306` (`92 / 556` across all trees)
+- **Revision & Private Memory Recovery**: `71` solved on `R1`, `21 / 338` failed-`R1` branches recovered on `R2` via private episode memory (`6` tasks rescued solely by `R2`)
+- **Memory Governance**: `92` branch memories promoted to `verifiedMemory`, `426` unverified branches blocked (`SKIPPED`), `854` cross-tree diagnostic entries
+- **Total Official Test Cases Verified**: `1,579`
+- **Total Runtime**: `81,677.8s`
 
 | Task | Problem (`platform:id`) | Title | Cases (Pub + Priv) | Trees | Solved Branches | R1 / R2 Solved | Champion | Time (s) | Status |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | `LCB/0` | `leetcode:3801` | count-beautiful-numbers | 2 + 40 (42) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1563.2s | `NO_VERIFIED_CHAMPION` |
-| `LCB/1` | `atcoder:abc397_d` | Cubes | 3 + 40 (43) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 15.7s | `FAILED` |
+| `LCB/1` | `atcoder:abc397_d` | Cubes | 3 + 40 (43) | `T1->T3` | 0 / 2 | 0 R1 / 0 R2 | - | 731.2s | `NO_VERIFIED_CHAMPION` |
 | `LCB/2` | `atcoder:abc390_g` | Permutation Concatenation | 3 + 40 (43) | `T1->T2` | 0 / 4 | 0 R1 / 0 R2 | - | 812.8s | `FAILED` |
 | `LCB/3` | `atcoder:abc400_e` | Ringo's Favorite Numbers 3 | 1 + 4 (5) | `T1` | 2 / 4 | 2 R1 / 0 R2 | D1 | 374.8s | `VERIFIED_CANDIDATE` |
 | `LCB/4` | `leetcode:3739` | manhattan-distances-of-all-arrangements-of-pieces | 2 + 40 (42) | `T1` | 3 / 4 | 3 R1 / 0 R2 | B1 | 338.4s | `VERIFIED_CANDIDATE` |
@@ -23,20 +23,19 @@
 | `LCB/6` | `atcoder:arc191_c` | A^n | 1 + 1 (2) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 973.8s | `NO_VERIFIED_CHAMPION` |
 | `LCB/7` | `atcoder:arc192_e` | Snuke's Kyoto Trip | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1273.1s | `FAILED` |
 | `LCB/8` | `atcoder:arc193_b` | Broken Wheel | 2 + 40 (42) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1999.1s | `NO_VERIFIED_CHAMPION` |
-| `LCB/9` | `atcoder:arc194_b` | Minimum Cost Sort | 3 + 40 (43) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 98.6s | `FAILED` |
+| `LCB/9` | `atcoder:arc194_b` | Minimum Cost Sort | 3 + 40 (43) | `T1` | 2 / 4 | 1 R1 / 1 R2 | B1 | 463.1s | `VERIFIED_CANDIDATE` |
 | `LCB/10` | `leetcode:3777` | maximum-product-of-subsequences-with-an-alternating-sum-equal-to-k | 3 + 40 (43) | `T1->T2` | 0 / 4 | 0 R1 / 0 R2 | - | 697.2s | `FAILED` |
 | `LCB/11` | `atcoder:abc396_g` | Flip Row or Col | 3 + 33 (36) | `T1` | 4 / 4 | 4 R1 / 0 R2 | A1 | 175.5s | `VERIFIED_CANDIDATE` |
 | `LCB/12` | `atcoder:abc391_g` | Many LCS | 3 + 40 (43) | `T1` | 2 / 4 | 0 R1 / 2 R2 | D2 | 322s | `VERIFIED_CANDIDATE` |
 | `LCB/13` | `atcoder:abc397_g` | Maximize Distance | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1724.2s | `NO_VERIFIED_CHAMPION` |
 | `LCB/14` | `atcoder:arc196_c` | Strongly Connected | 3 + 40 (43) | `T1->T3` | 0 / 4 | 0 R1 / 0 R2 | - | 1389.3s | `NO_VERIFIED_CHAMPION` |
 | `LCB/15` | `atcoder:arc194_d` | Reverse Brackets | 2 + 40 (42) | `T1->T3` | 3 / 4 | 2 R1 / 1 R2 | T3/A1 | 943.6s | `VERIFIED_CANDIDATE` |
-| `LCB/16` | `atcoder:arc194_e` | Swap 0^X and 1^Y | 2 + 40 (42) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 58.5s | `FAILED` |
+| `LCB/16` | `atcoder:arc194_e` | Swap 0^X and 1^Y | 2 + 40 (42) | `T1` | 3 / 4 | 3 R1 / 0 R2 | D1 | 431s | `VERIFIED_CANDIDATE` |
 | `LCB/17` | `atcoder:abc393_d` | Swap to Gather | 3 + 40 (43) | `T1` | 3 / 4 | 3 R1 / 0 R2 | C1 | 347.2s | `VERIFIED_CANDIDATE` |
 | `LCB/18` | `atcoder:abc394_f` | Alkane | 3 + 40 (43) | `T1->T2` | 1 / 4 | 1 R1 / 0 R2 | T2/C1 | 1104.7s | `VERIFIED_CANDIDATE` |
-| `LCB/19` | `leetcode:3770` | lexicographically-smallest-generated-string | 3 + 40 (43) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 9.7s | `FAILED` |
+| `LCB/19` | `leetcode:3770` | lexicographically-smallest-generated-string | 3 + 40 (43) | `T1` | 2 / 4 | 2 R1 / 0 R2 | C1 | 283.1s | `VERIFIED_CANDIDATE` |
 | `LCB/20` | `leetcode:3765` | minimum-cost-to-divide-array-into-subarrays | 2 + 40 (42) | `T1` | 1 / 4 | 0 R1 / 1 R2 | C2 | 333.3s | `VERIFIED_CANDIDATE` |
 | `LCB/21` | `atcoder:abc399_f` | Range Power Sum | 3 + 40 (43) | `T1` | 2 / 4 | 2 R1 / 0 R2 | tied | 1293.4s | `VERIFIED_CANDIDATES` |
-| `LCB/22` | `atcoder:abc389_g` | Odd Even Graph | 3 + 40 (43) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 301s | `FAILED` |
 | `LCB/23` | `atcoder:abc397_f` | Variety Split Hard | 2 + 40 (42) | `T1` | 0 / 4 | 0 R1 / 0 R2 | - | 301s | `FAILED` |
 | `LCB/24` | `atcoder:abc398_f` | ABCBA | 3 + 40 (43) | `T1` | 4 / 4 | 4 R1 / 0 R2 | A1 | 127.9s | `VERIFIED_CANDIDATE` |
 | `LCB/25` | `atcoder:abc388_f` | Dangerous Sugoroku | 3 + 40 (43) | `T1->T3` | 1 / 4 | 1 R1 / 0 R2 | T3/D1 | 1807.1s | `VERIFIED_CANDIDATE` |
