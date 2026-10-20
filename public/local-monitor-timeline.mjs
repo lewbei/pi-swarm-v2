@@ -11,7 +11,7 @@ const TIMELINE_LANES = Object.freeze([
   Object.freeze({ key: "model", label: "Model" }),
   Object.freeze({ key: "tools", label: "Tools" }),
 ]);
-const INPUT_EVENT_TYPES = new Set(["input", "user_input", "system_prompt", "prompt", "prompt_submitted", "task_input", "request"]);
+const INPUT_EVENT_TYPES = new Set(["input", "user_input", "system_prompt", "prompt", "prompt_submitted", "task_input", "request", "revision_start", "branch_start"]);
 
 function validTime(value) {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -104,7 +104,7 @@ export function rememberTimelineScroll(view, timeline) {
   view.timelineScrollLeft = timeline.scrollLeft;
 }
 
-export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth = 980, maxWidth = 12000 } = {}) {
+export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth = 980, maxWidth = 12000, includeSpanBounds = true } = {}) {
   const decorated = (Array.isArray(events) ? events : []).map((event, sourceIndex) => {
     const lane = timelineLane(event);
     return { event, sourceIndex, key: recordKey(event, sourceIndex), lane, atMs: validTime(event?.at) };
@@ -186,7 +186,9 @@ export function buildTimelineModel(events, { zoom = 1, fitWidth = null, minWidth
   pending.sort((a, b) => a.sourceIndex - b.sourceIndex);
 
   const rangeValues = timed.map(item => item.atMs);
-  for (const span of spans) rangeValues.push(span.startMs, span.endMs);
+  if (includeSpanBounds || rangeValues.length === 0) {
+    for (const span of spans) rangeValues.push(span.startMs, span.endMs);
+  }
   const minMs = rangeValues.length ? Math.min(...rangeValues) : null;
   const maxMs = rangeValues.length ? Math.max(...rangeValues) : null;
   const spanMs = minMs === null || maxMs === null ? 0 : maxMs - minMs;

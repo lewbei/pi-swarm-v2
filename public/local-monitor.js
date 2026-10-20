@@ -17,7 +17,7 @@ const initialViewParam = new URL(location.href).searchParams.get("view");
 let currentView = initialViewParam === "conversations" ? "conversations" : initialViewParam === "branches" ? "branches" : "timeline";
 let selectedConversationKey = new URL(location.href).searchParams.get("conversation");
 let timelineZoom = 1;
-let timelineFit = false;
+let timelineFit = true;
 let timelineFitWidth = 980;
 let currentTimelineModel = null;
 let currentConversationEntries = [];
@@ -2259,10 +2259,16 @@ function renderTimeline(snapshot) {
   currentEvent(snapshot, visible);
   const timeline = $("timeline");
   if (timelineFit && timeline.clientWidth > 0) {
-    const labelWidth = Number.parseFloat(getComputedStyle($("timeline-canvas")).getPropertyValue("--lane-label-width")) || 50;
+    const labelWidth = typeof getComputedStyle === "function"
+      ? (Number.parseFloat(getComputedStyle($("timeline-canvas")).getPropertyValue("--lane-label-width")) || 50)
+      : 50;
     timelineFitWidth = Math.max(48, timeline.clientWidth - labelWidth - 2);
   }
-  currentTimelineModel = buildTimelineModel(visible, { zoom: timelineZoom, fitWidth: timelineFit ? timelineFitWidth : null });
+  currentTimelineModel = buildTimelineModel(visible, {
+    zoom: timelineZoom,
+    fitWidth: timelineFit ? timelineFitWidth : null,
+    includeSpanBounds: Boolean(view?.durationEnabled),
+  });
   const savedScrollTop = view?.timelineInitialized ? view.timelineScrollTop : 0;
   const savedScrollLeft = view?.timelineInitialized ? view.timelineScrollLeft : 0;
   const durationToggle = $("duration-toggle");
