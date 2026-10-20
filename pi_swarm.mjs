@@ -6170,6 +6170,14 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       revision.verdict = { ...revision.verdict, decision: "UNKNOWN",
         blockers: [...revision.verdict.blockers, "Complete current artifact snapshot was unavailable to the verifier"] };
     }
+    if (useHarness2RsiPostCheck && revision.checks?.status === "FAIL" && revision.verdict.decision === "ACCEPT") {
+      const checkWitness = extractFailureWitness(revision.checks) || "Check execution failed; ACCEPT is invalid when CHECK EVIDENCE is FAIL.";
+      revision.verdict = {
+        ...revision.verdict,
+        decision: "REJECT",
+        blockers: revision.verdict.blockers?.length ? revision.verdict.blockers : [checkWitness],
+      };
+    }
     revision.verifierStatus = revision.verdict.protocolFailure ? "FAILED" : "SUCCEEDED";
   } catch (error) {
     if (useHarness2RsiPostCheck && revision.checks?.status === "FAIL" && revision.workerStatus === "SUCCEEDED") {
