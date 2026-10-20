@@ -1820,6 +1820,20 @@ export function createNimHttpLimiter({ broker, fetchImpl = globalThis.fetch, set
           throw error;
         }
         const invokedAtMs = preDispatchNowMs;
+        const headerTimeoutMs = !process.env.PI_SWARM_SDK_MODULE
+          ? Math.max(0, Number.parseInt(process.env.PI_SWARM_NIM_HEADER_TIMEOUT_MS ?? "95000", 10) || 0)
+          : 0;
+        let headerTimedOut = false;
+        const headerTimer = headerTimeoutMs > 0
+          ? setTimeout(() => {
+              headerTimedOut = true;
+              const err = new Error(`NIM HTTP response headers timed out after ${headerTimeoutMs}ms`);
+              err.name = "AbortError";
+              err.code = "NIM_HEADER_TIMEOUT";
+              attemptSignal.abort(err);
+            }, headerTimeoutMs)
+          : null;
+        if (headerTimer?.unref) headerTimer.unref();
         let pendingResponse;
         nativeCallStarted = true;
         try { pendingResponse = fetchImpl(attemptInput, attemptInit); }
@@ -1846,13 +1860,22 @@ export function createNimHttpLimiter({ broker, fetchImpl = globalThis.fetch, set
           response = settled.response;
           responseReceived = response;
         } catch (error) {
+          if (headerTimer) clearTimeout(headerTimer);
           await broker.observe(permit.id, { status: null });
+          const canRetryHeaderTimeout = headerTimedOut && !signal?.aborted && retries < settings.max429Retries && mayReplay;
           await emit({ type: "nim_http_transport_error", attempt: retries + 1,
             errorType: error?.name === "AbortError" ? "AbortError" : "FetchError",
-            errorCode: safeTransportErrorCode(error) });
+            errorCode: headerTimedOut ? "NIM_HEADER_TIMEOUT" : safeTransportErrorCode(error),
+            ...(canRetryHeaderTimeout ? { willRetry: true } : {}) });
           await release();
+          if (canRetryHeaderTimeout) {
+            retries++;
+            retryOfHttpAttemptId = httpAttemptId;
+            continue;
+          }
           throw error;
         }
+        if (headerTimer) clearTimeout(headerTimer);
 
         const retryAfterMs = response.status === 429
           ? parseRetryAfter(response.headers.get("retry-after"), wallNowMs()) : null;
@@ -6298,18 +6321,27 @@ async function invokeAskPiWithTransientRetry({
   customTools,
   invokeCtx,
   canRetry,
+  maxRetries = 1,
   delayMs = 15_000,
   clearAttemptsOnRetry = false,
   retryMessage,
 }) {
-  try {
-    return await askPi(prompt, cwd, tools, label, log, attempts, customTools, invokeCtx);
-  } catch (err) {
-    if (!canRetry) throw err;
-    liveProgress(label, retryMessage);
-    await new Promise(resolve => setTimeout(resolve, delayMs));
-    if (clearAttemptsOnRetry) attempts.length = 0;
-    return await askPi(prompt, cwd, tools, retryLabel, log, attempts, customTools, invokeCtx);
+  let attemptIdx = 0;
+  for (;;) {
+    const currentLabel = attemptIdx === 0
+      ? label
+      : attemptIdx === 1
+        ? retryLabel
+        : `${retryLabel}-${attemptIdx}`;
+    try {
+      return await askPi(prompt, cwd, tools, currentLabel, log, attempts, customTools, invokeCtx);
+    } catch (err) {
+      if (!canRetry || attemptIdx >= maxRetries) throw err;
+      attemptIdx++;
+      liveProgress(label, retryMessage);
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+      if (clearAttemptsOnRetry) attempts.length = 0;
+    }
   }
 }
 
@@ -6786,9 +6818,10 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       attempts: revision.verifierAttempts,
       invokeCtx: verifierInvokeCtx,
       canRetry: useHarness2RsiPostCheck,
+      maxRetries: revision.checks.status === "PASS" ? 2 : 1,
       delayMs: 10_000,
       clearAttemptsOnRetry: false,
-      retryMessage: "verifier hit transient provider error; waiting 10s and retrying once",
+      retryMessage: "verifier hit transient provider error; waiting 10s and retrying",
     });
     const exactIdentity = { treeId: tree.id, branchId: branch.id, revisionId: id };
     revision.verdict = exactVerdictFrom(revision.verifier, exactIdentity, revision.artifactSha256);
