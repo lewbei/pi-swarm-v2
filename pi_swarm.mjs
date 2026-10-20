@@ -5975,34 +5975,38 @@ export async function retrievePlannerMemory(report, targetTree, query, options =
 // [SECTION 8] Experience Library (Harness2), Planner, Worker & Verifier Loop
 // ============================================================================
 
+export function filterSameTaskExperienceIndex(indexContent, taskText) {
+  const raw = String(indexContent ?? "").trim();
+  if (!raw) return null;
+  const lcbCodeMatch = String(taskText ?? "").match(/\b(LCB\/\d+)\b/);
+  if (!lcbCodeMatch) return raw;
+  const ownCode = lcbCodeMatch[1];
+  const lines = raw.split(/\r?\n/);
+  const kept = [];
+  let skipLessonLine = false;
+  for (const line of lines) {
+    if (line.startsWith("- **[")) {
+      skipLessonLine = line.includes(` ${ownCode} `) || line.includes(` ${ownCode}(`);
+      if (!skipLessonLine) kept.push(line);
+    } else if (skipLessonLine && line.startsWith("  **Lesson**:")) {
+      continue;
+    } else {
+      skipLessonLine = false;
+      kept.push(line);
+    }
+  }
+  const filtered = kept.join("\n").trim();
+  return filtered.includes("- **[") ? filtered : null;
+}
+
 export async function retrieveDomainExperience(taskText, libraryRoot = process.env.PI_SWARM_EXPERIENCE_LIBRARY) {
   const rootDir = libraryRoot || path.resolve(path.dirname(fileURLToPath(import.meta.url)), "benchmarks/livecodebench-hard/library");
   const domain = classifyTaskDomain(taskText);
   const indexPath = path.join(rootDir, domain, "INDEX.md");
   try {
     const content = await readFile(indexPath, "utf8");
-    if (!content.trim()) return null;
-    const lcbCodeMatch = String(taskText ?? "").match(/\b(LCB\/\d+)\b/);
-    let filtered = content.trim();
-    if (lcbCodeMatch) {
-      const ownCode = lcbCodeMatch[1];
-      const lines = filtered.split(/\r?\n/);
-      const kept = [];
-      let skipLessonLine = false;
-      for (const line of lines) {
-        if (line.startsWith("- **[")) {
-          skipLessonLine = line.includes(` ${ownCode} `) || line.includes(` ${ownCode}(`);
-          if (!skipLessonLine) kept.push(line);
-        } else if (skipLessonLine && line.startsWith("  **Lesson**:")) {
-          continue;
-        } else {
-          skipLessonLine = false;
-          kept.push(line);
-        }
-      }
-      filtered = kept.join("\n").trim();
-      if (!filtered.includes("- **[")) return null;
-    }
+    const filtered = filterSameTaskExperienceIndex(content, taskText);
+    if (!filtered) return null;
     return { domain, indexExcerpt: redact(filtered).slice(0, 1_500) };
   } catch {
     return null;
@@ -6087,9 +6091,7 @@ export async function recordVerifiedExperience({ report, task, champion, library
   return { domain, slug, entryDir };
 }
 
-async function planTree(task, baseline, report, log, tree, previousTrees) {
-  const label = tree.id + " planner";
-  const useHarness2Rsi = !process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1";
+export async function summarizePriorTreesForPlanner(previousTrees, report, useHarness2Rsi) {
   const priorOutcomes = [], priorOutcomeOmitted = [], priorTreePlans = [];
   let overallBestPriorBranch = null;
   let totalInvFailures = 0;
@@ -6179,6 +6181,27 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
       });
     }
   }
+  return {
+    priorOutcomes,
+    priorOutcomeOmitted,
+    priorTreePlans,
+    overallBestPriorBranch,
+    totalInvFailures,
+    totalDomFailures,
+  };
+}
+
+async function planTree(task, baseline, report, log, tree, previousTrees) {
+  const label = tree.id + " planner";
+  const useHarness2Rsi = !process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1";
+  const {
+    priorOutcomes,
+    priorOutcomeOmitted,
+    priorTreePlans,
+    overallBestPriorBranch,
+    totalInvFailures,
+    totalDomFailures,
+  } = await summarizePriorTreesForPlanner(previousTrees, report, useHarness2Rsi);
   const domainExperience = useHarness2Rsi ? await retrieveDomainExperience(task) : null;
   if (useHarness2Rsi && previousTrees.length > 0) {
     const maxPriorSpr = overallBestPriorBranch?.spr ?? 0;
@@ -6280,6 +6303,116 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
   return tree.plan;
 }
 
+export function recoverWorkerAfterCompletedWrite(revision, currentArtifactSha256, parentArtifactSha256, label) {
+  if (revision.workerStatus === "FAILED"
+    && currentArtifactSha256
+    && currentArtifactSha256 !== parentArtifactSha256
+    && revision.workerAttempts.some((attempt) => Array.isArray(attempt.toolExecutions)
+      && attempt.toolExecutions.some((tool) => (tool.endToolName === "write" || tool.endToolName === "edit") && tool.outcome === "COMPLETED"))) {
+    revision.workerStatus = "SUCCEEDED";
+    revision.workerSummary ||= "Completed file edits prior to final turn provider error; verified by check execution.";
+    revision.error = null;
+    for (const attempt of revision.workerAttempts) {
+      if (Array.isArray(attempt.toolExecutions)
+        && attempt.toolExecutions.some((tool) => (tool.endToolName === "write" || tool.endToolName === "edit") && tool.outcome === "COMPLETED")) {
+        attempt.status = "SUCCEEDED";
+      }
+    }
+    liveProgress(label, "worker recovered after post-write empty/provider error with modified artifact");
+    return true;
+  }
+  return false;
+}
+
+export async function runPostWorkerSampleGate({
+  report,
+  revision,
+  branchPath,
+  label,
+  log,
+  workerPrompt,
+  workerTools,
+  workerCustomTools,
+  workerInvocationContext,
+}) {
+  if (process.env.PI_SWARM_SDK_MODULE || !report.check?.samples || revision.workerStatus !== "SUCCEEDED") {
+    return;
+  }
+  revision.sampleChecks ||= [];
+  if (revision.sampleChecks.length === 0) {
+    const sampleCheckConfig = {
+      ...report.check,
+      criteria: undefined,
+      samples: undefined,
+      command: report.check.samples.command,
+      timeoutMs: report.check.samples.timeoutMs,
+    };
+    const autoSampleRes = await checkBranch(branchPath, sampleCheckConfig, log, `${label} sample #1 (auto)`);
+    const sampleSprObj = computeTerminalRsiReward({ checks: autoSampleRes }, report.check);
+    const autoReceipt = {
+      callNumber: 1,
+      autoTriggered: true,
+      status: autoSampleRes.status,
+      exitCode: autoSampleRes.exitCode,
+      artifactSha256: autoSampleRes.artifactSha256,
+      durationMs: autoSampleRes.durationMs,
+      sampleSpr: sampleSprObj.spr,
+      passedChecks: sampleSprObj.passedChecks,
+      failureStage: sampleSprObj.failureStage,
+      previousSampleSpr: null,
+      deltaSpr: null,
+      trialDirection: "INITIAL",
+      stdout: (autoSampleRes.stdout || "").slice(0, 1_000),
+      stderr: (autoSampleRes.stderr || "").slice(0, 1_000),
+      error: autoSampleRes.error || null,
+    };
+    revision.sampleChecks.push(autoReceipt);
+    await log.event(label, { type: "sample_check", ...autoReceipt });
+    await log.save();
+  }
+  const lastSample = revision.sampleChecks.at(-1);
+  if (lastSample?.status === "FAIL" && revision.sampleChecks.length < report.check.samples.maxCallsPerRevision) {
+    const sampleErrText = [lastSample.stderr, lastSample.stdout, lastSample.error].filter(Boolean).join("\n").trim().slice(0, 1_200);
+    liveProgress(label, "public sample check failed; running 1 in-revision worker sample-repair turn");
+    const sampleRepairPrompt = [
+      workerPrompt,
+      "",
+      "PUBLIC SAMPLE CHECK FAILED ON YOUR CURRENT solution.py:",
+      sampleErrText || "Public sample check failed (exitCode " + lastSample.exitCode + ").",
+      "Fix solution.py now using the write tool (keep solution.py concise executable code without long # comment blocks), call run_samples({}) to verify that public samples PASS, and ensure answer.txt is present.",
+    ].join("\n");
+    try {
+      revision.workerSummary = await askPi(sampleRepairPrompt, branchPath, workerTools, label + " worker sample-repair", log, revision.workerAttempts,
+        workerCustomTools, workerInvocationContext);
+    } catch {
+      // Keep existing workspace artifact if the optional sample-repair turn hits a provider error.
+    }
+  }
+}
+
+export function evaluateRevisionSprReward(revision, branch, expansion, parentRevisionId, checkConfig) {
+  const baseSpr = computeTerminalRsiReward(revision, checkConfig);
+  const prevRev = expansion > 1 ? branch.revisions.find(r => r.id === parentRevisionId) : null;
+  const parentSpr = typeof prevRev?.sprReward?.spr === "number" ? prevRev.sprReward.spr : null;
+  const deltaSpr = parentSpr !== null ? Number((baseSpr.spr - parentSpr).toFixed(4)) : null;
+  const trialOutcome = revision.checks?.status === "PASS"
+    ? "SOLVED_CHECKS"
+    : parentSpr === null
+      ? "INITIAL_ATTEMPT"
+      : deltaSpr > 0
+        ? "IMPROVED_PARTIAL"
+        : deltaSpr < 0
+          ? "REGRESSED_PARTIAL"
+          : "STAGNATED_PARTIAL";
+  return {
+    ...baseSpr,
+    parentRevisionId: prevRev?.id ?? null,
+    parentSpr,
+    deltaSpr,
+    trialOutcome,
+  };
+}
+
 async function runRevision({ tree, branch, expansion, parent, baseline, task, plan, report, log, explorationActionId }) {
   assertRunActive("revision expansion");
   const id = branch.id + expansion;
@@ -6367,58 +6500,6 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       revision.workerSummary = await askPi(workerPrompt, branchPath, workerTools, label + " worker", log, revision.workerAttempts,
         workerCustomTools, workerInvocationContext);
       revision.workerStatus = "SUCCEEDED";
-      if (!process.env.PI_SWARM_SDK_MODULE && hasSamples) {
-        revision.sampleChecks ||= [];
-        if (revision.sampleChecks.length === 0) {
-          const sampleCheckConfig = {
-            ...report.check,
-            criteria: undefined,
-            samples: undefined,
-            command: report.check.samples.command,
-            timeoutMs: report.check.samples.timeoutMs,
-          };
-          const autoSampleRes = await checkBranch(branchPath, sampleCheckConfig, log, `${label} sample #1 (auto)`);
-          const sampleSprObj = computeTerminalRsiReward({ checks: autoSampleRes }, report.check);
-          const autoReceipt = {
-            callNumber: 1,
-            autoTriggered: true,
-            status: autoSampleRes.status,
-            exitCode: autoSampleRes.exitCode,
-            artifactSha256: autoSampleRes.artifactSha256,
-            durationMs: autoSampleRes.durationMs,
-            sampleSpr: sampleSprObj.spr,
-            passedChecks: sampleSprObj.passedChecks,
-            failureStage: sampleSprObj.failureStage,
-            previousSampleSpr: null,
-            deltaSpr: null,
-            trialDirection: "INITIAL",
-            stdout: (autoSampleRes.stdout || "").slice(0, 1_000),
-            stderr: (autoSampleRes.stderr || "").slice(0, 1_000),
-            error: autoSampleRes.error || null,
-          };
-          revision.sampleChecks.push(autoReceipt);
-          await log.event(label, { type: "sample_check", ...autoReceipt });
-          await log.save();
-        }
-        const lastSample = revision.sampleChecks.at(-1);
-        if (lastSample?.status === "FAIL" && revision.sampleChecks.length < report.check.samples.maxCallsPerRevision) {
-          const sampleErrText = [lastSample.stderr, lastSample.stdout, lastSample.error].filter(Boolean).join("\n").trim().slice(0, 1_200);
-          liveProgress(label, "public sample check failed; running 1 in-revision worker sample-repair turn");
-          const sampleRepairPrompt = [
-            workerPrompt,
-            "",
-            "PUBLIC SAMPLE CHECK FAILED ON YOUR CURRENT solution.py:",
-            sampleErrText || "Public sample check failed (exitCode " + lastSample.exitCode + ").",
-            "Fix solution.py now using the write tool (keep solution.py concise executable code without long # comment blocks), call run_samples({}) to verify that public samples PASS, and ensure answer.txt is present.",
-          ].join("\n");
-          try {
-            revision.workerSummary = await askPi(sampleRepairPrompt, branchPath, workerTools, label + " worker sample-repair", log, revision.workerAttempts,
-              workerCustomTools, workerInvocationContext);
-          } catch {
-            // Keep existing workspace artifact if the optional sample-repair turn hits a provider error.
-          }
-        }
-      }
     } catch (error) {
       const currentAfterFail = await fingerprint(branchPath).catch(() => null);
       if (useHarness2Rsi && currentAfterFail === parent.artifactSha256) {
@@ -6438,6 +6519,19 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
         liveProgress(label, "worker failed; checking readable artifact for diagnostics");
       }
     }
+    const preGateHash = await fingerprint(branchPath).catch(() => null);
+    recoverWorkerAfterCompletedWrite(revision, preGateHash, parent.artifactSha256, label);
+    await runPostWorkerSampleGate({
+      report,
+      revision,
+      branchPath,
+      label,
+      log,
+      workerPrompt,
+      workerTools,
+      workerCustomTools,
+      workerInvocationContext,
+    });
   } else {
     revision.workerStatus = "FAILED";
   }
@@ -6447,6 +6541,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
   } catch (error) {
     revision.error = [revision.error, "artifact: " + error.message].filter(Boolean).join("; ");
   }
+  recoverWorkerAfterCompletedWrite(revision, revision.artifactSha256, parent.artifactSha256, label);
   revision.checks = await checkBranch(branchPath, report.check, log, label + " check");
   if (!revision.checks.artifactSha256) revision.checks.artifactSha256 = revision.artifactSha256;
   revision.checks.identity = { treeId: tree.id, branchId: branch.id, revisionId: id };
@@ -6457,26 +6552,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
   }
   const useHarness2RsiPostCheck = !process.env.PI_SWARM_SDK_MODULE || process.env.PI_SWARM_HARNESS2_RSI === "1";
   if (useHarness2RsiPostCheck) {
-    const baseSpr = computeTerminalRsiReward(revision, report.check);
-    const prevRev = expansion > 1 ? branch.revisions.find(r => r.id === parentRevisionId) : null;
-    const parentSpr = typeof prevRev?.sprReward?.spr === "number" ? prevRev.sprReward.spr : null;
-    const deltaSpr = parentSpr !== null ? Number((baseSpr.spr - parentSpr).toFixed(4)) : null;
-    const trialOutcome = revision.checks.status === "PASS"
-      ? "SOLVED_CHECKS"
-      : parentSpr === null
-        ? "INITIAL_ATTEMPT"
-        : deltaSpr > 0
-          ? "IMPROVED_PARTIAL"
-          : deltaSpr < 0
-            ? "REGRESSED_PARTIAL"
-            : "STAGNATED_PARTIAL";
-    revision.sprReward = {
-      ...baseSpr,
-      parentRevisionId: prevRev?.id ?? null,
-      parentSpr,
-      deltaSpr,
-      trialOutcome,
-    };
+    revision.sprReward = evaluateRevisionSprReward(revision, branch, expansion, parentRevisionId, report.check);
     await log.event(label, {
       type: "spr_reward_evaluated",
       treeId: tree.id,
@@ -6484,22 +6560,6 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       revisionId: id,
       ...revision.sprReward,
     });
-  }
-  if (revision.workerStatus === "FAILED"
-    && revision.artifactSha256
-    && revision.artifactSha256 !== parent.artifactSha256
-    && revision.workerAttempts.some((attempt) => Array.isArray(attempt.toolExecutions)
-      && attempt.toolExecutions.some((tool) => (tool.endToolName === "write" || tool.endToolName === "edit") && tool.outcome === "COMPLETED"))) {
-    revision.workerStatus = "SUCCEEDED";
-    revision.workerSummary ||= "Completed file edits prior to final turn provider error; verified by check execution.";
-    revision.error = null;
-    for (const attempt of revision.workerAttempts) {
-      if (Array.isArray(attempt.toolExecutions)
-        && attempt.toolExecutions.some((tool) => (tool.endToolName === "write" || tool.endToolName === "edit") && tool.outcome === "COMPLETED")) {
-        attempt.status = "SUCCEEDED";
-      }
-    }
-    liveProgress(label, "worker recovered after post-write empty/provider error with modified artifact");
   }
 
   let diff = null;

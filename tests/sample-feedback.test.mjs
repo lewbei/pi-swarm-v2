@@ -208,9 +208,69 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     const retrieved = await retrieveDomainExperience(taskText, tmpLib);
     assert.equal(retrieved.domain, "graphs_trees");
     assert.match(retrieved.indexExcerpt, /Use 0-1 BFS deque/);
+
+    // Verify self-task LCB/N exclusion guard in retrieveDomainExperience
+    const lcb5Task = "# Official LiveCodeBench v6 (Hard) Task: LCB/5 (`leetcode:3783`)\nFind shortest path across vertices and edges.";
+    await recordVerifiedExperience({
+      libraryRoot: tmpLib,
+      task: lcb5Task,
+      champion: { treeId: "T2", branchId: "A", revisionId: "A1" },
+      report: {
+        runId: "test-lcb5-rescue",
+        trees: [
+          {
+            id: "T1",
+            status: "COMPLETED_NO_CHAMPION",
+            plan: { summary: "DFS", assignments: [{ strategy: "DFS", instruction: "DFS" }] },
+            branches: [{ id: "A", revisions: [{ id: "A1", checks: { status: "FAIL", stderr: "FAIL on PUBLIC case #0" } }] }],
+          },
+          {
+            id: "T2",
+            status: "VERIFIED_CHAMPION",
+            plan: { summary: "LCB5 Specific DP", assignments: [{ strategy: "Use alternating parity DP", instruction: "DP" }] },
+            branches: [{ id: "A", revisions: [{ id: "A1", artifactSha256: "def1234567890", checks: { status: "PASS", stdout: "PASS 43/43\n" } }] }],
+          },
+        ],
+      },
+    });
+    const retrievedForLcb5 = await retrieveDomainExperience(lcb5Task, tmpLib);
+    assert.ok(!retrievedForLcb5.indexExcerpt.includes("LCB/5"), "Same-task LCB/5 entry must be filtered out when solving LCB/5");
+    const retrievedForLcb12 = await retrieveDomainExperience("# Official LiveCodeBench v6 (Hard) Task: LCB/12\nFind shortest path across vertices and edges.", tmpLib);
+    assert.ok(retrievedForLcb12.indexExcerpt.includes("LCB/5"), "Other tasks (LCB/12) still receive cross-task domain experience from LCB/5");
   } finally {
     await rm(tmpLib, { recursive: true, force: true });
   }
+
+  // Test extracted modular helpers: recoverWorkerAfterCompletedWrite & evaluateRevisionSprReward
+  const { recoverWorkerAfterCompletedWrite, evaluateRevisionSprReward } = await import("../pi_swarm.mjs");
+  const mockRev = {
+    workerStatus: "FAILED",
+    workerSummary: null,
+    error: "worker: Provider returned empty response",
+    workerAttempts: [{ status: "FAILED", toolExecutions: [{ endToolName: "write", outcome: "COMPLETED" }] }],
+  };
+  assert.equal(recoverWorkerAfterCompletedWrite(mockRev, "sha-new", "sha-parent", "T1/A/A1"), true);
+  assert.equal(mockRev.workerStatus, "SUCCEEDED");
+  assert.equal(mockRev.error, null);
+  assert.equal(mockRev.workerAttempts[0].status, "SUCCEEDED");
+
+  const r1Spr = evaluateRevisionSprReward(
+    { checks: { status: "FAIL", stderr: "FAIL on PUBLIC case #0: COUNTEREXAMPLE" } },
+    { revisions: [] },
+    1,
+    "A0",
+  );
+  assert.equal(r1Spr.trialOutcome, "INITIAL_ATTEMPT");
+  assert.equal(r1Spr.parentSpr, null);
+
+  const r2Spr = evaluateRevisionSprReward(
+    { checks: { status: "FAIL", stderr: "FAIL on PRIVATE case #10: COUNTEREXAMPLE" } },
+    { revisions: [{ id: "A1", sprReward: r1Spr }] },
+    2,
+    "A1",
+  );
+  assert.equal(r2Spr.trialOutcome, "IMPROVED_PARTIAL");
+  assert.ok(r2Spr.deltaSpr > 0);
 
   // Adaptive branch count after T1 (T2 and T3)
   assert.equal(determineAdaptiveBranchCount({}, { id: "T1", index: 1 }, []).branchCount, 4);
