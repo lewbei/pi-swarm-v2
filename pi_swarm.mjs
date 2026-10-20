@@ -5574,7 +5574,10 @@ function progressState(revision) {
   return JSON.stringify({ checks: revision.checks.status, exitCode: revision.checks.status === "FAIL" ? revision.checks.exitCode : null,
     decision: revision.verdict.decision, workerFailed: revision.workerStatus === "FAILED",
     verifierFailed: revision.verifierStatus === "FAILED",
-    ...(revision.checks.criteria ? { criteria: criterionProgress(revision) } : {}) });
+    ...(revision.checks.criteria ? { criteria: criterionProgress(revision) } : {}),
+    ...(!revision.checks.criteria && revision.sprReward && !process.env.PI_SWARM_SDK_MODULE
+      ? { passedChecks: revision.sprReward.passedChecks, failureStage: revision.sprReward.failureStage }
+      : {}) });
 }
 
 function criterionProgress(revision) {
@@ -5872,14 +5875,16 @@ export async function recordVerifiedExperience({ report, task, champion, library
 
   const priorFailures = [];
   if (isR2Rescue && winBranch.revisions[0]?.checks?.status === "FAIL") {
-    const r1Fail = (winBranch.revisions[0].checks.stderr || winBranch.revisions[0].checks.stdout || "").trim().slice(0, 260);
+    const r1Fail = [winBranch.revisions[0].checks.stderr, winBranch.revisions[0].checks.stdout, winBranch.revisions[0].checks.error]
+      .filter(v => typeof v === "string" && v.trim()).join("\n").trim().slice(0, 260);
     if (r1Fail) priorFailures.push(`R1 (${winBranch.revisions[0].id}): ${r1Fail}`);
   }
   if (isMultiTreeRescue && trees[0]) {
     for (const b of trees[0].branches ?? []) {
       const term = b.revisions?.at(-1);
       if (term?.checks?.status === "FAIL") {
-        const t1Fail = (term.checks.stderr || term.checks.stdout || "").trim().slice(0, 260);
+        const t1Fail = [term.checks.stderr, term.checks.stdout, term.checks.error]
+          .filter(v => typeof v === "string" && v.trim()).join("\n").trim().slice(0, 260);
         if (t1Fail && !priorFailures.includes(t1Fail)) priorFailures.push(`T1/${term.id}: ${t1Fail}`);
       }
     }
@@ -5965,7 +5970,12 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
           }
         }
         if (terminal?.checks?.status === "FAIL") {
-          const failText = redact((terminal.checks.stdout || terminal.checks.stderr || terminal.checks.error || "").trim()).slice(0, 400);
+          const failText = redact(
+            [terminal.checks.stderr, terminal.checks.stdout, terminal.checks.error]
+              .filter(v => typeof v === "string" && v.trim())
+              .join("\n")
+              .trim()
+          ).slice(0, 400);
           if (failText && !distinctCheckFailures.includes(failText)) distinctCheckFailures.push(failText);
           if (failText) {
             if (/SyntaxError|IndentationError|TabError|RecursionError|MemoryError|IndexError|KeyError|TypeError|UnboundLocalError|NameError|missing solution\.py|solution\.py is empty|exitCode=137/i.test(failText)) {
