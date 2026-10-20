@@ -1919,17 +1919,18 @@ export function createLocalMonitorServer(rawConfig) {
   }
 
   async function getBenchmarkStatus(requestedFolder = null) {
+    sessionIndex = await discoverSessions(config);
+    const sessionFolders = await discoverSessionFolders(sessionIndex.entries);
+    const anyRunningSession = sessionIndex.entries.find(s => String(s.status ?? "").toUpperCase() === "RUNNING") ?? null;
     const targetFolder = (typeof requestedFolder === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(requestedFolder) && !SKIP_RUN_SUBDIRS.has(requestedFolder))
       ? requestedFolder
-      : activeBenchmarkFolder;
+      : (anyRunningSession?.sessionFolder || activeBenchmarkFolder);
     let available = false;
     try {
       available = (await lstat(BENCHMARK_RUNNER)).isFile();
     } catch {
       available = false;
     }
-    sessionIndex = await discoverSessions(config);
-    const sessionFolders = await discoverSessionFolders(sessionIndex.entries);
     const folderEntries = sessionIndex.entries.filter(s => !s.sessionFolder || s.sessionFolder === targetFolder);
     const sbState = await readOptionalJson(resolveScoreboardPath(targetFolder));
     const sb = sbState.state === "available" && sbState.value && typeof sbState.value === "object" ? sbState.value : null;

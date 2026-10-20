@@ -159,6 +159,7 @@ function sessionTreeIds(session) {
 
 let currentSessionQuickFilter = "all";
 let currentSessionFolder = "runs";
+let userPinnedFolder = false;
 let currentSessionSort = "grouped";
 let customSessionFolders = new Set(["runs"]);
 
@@ -254,6 +255,13 @@ function renderSessions() {
   // Populate folder dropdown with any discovered session folders
   for (const s of allSessions) {
     if (s.sessionFolder) customSessionFolders.add(s.sessionFolder);
+  }
+  if (!userPinnedFolder) {
+    const activeEntry = allSessions.find(s => s.sessionKey === sessionIndex.activeSessionKey)
+      ?? allSessions.find(s => String(s.status ?? "").toUpperCase() === "RUNNING");
+    if (activeEntry?.sessionFolder) {
+      currentSessionFolder = activeEntry.sessionFolder;
+    }
   }
   const folderSelect = $("session-folder-select");
   if (folderSelect && typeof folderSelect.replaceChildren === "function") {
@@ -2971,8 +2979,14 @@ $("btn-retry-interrupted")?.addEventListener("click", () => void triggerBenchmar
 $("btn-pause-benchmark")?.addEventListener("click", () => void triggerBenchmarkPauseToggle());
 $("session-folder-select")?.addEventListener("change", () => {
   const nextFolder = $("session-folder-select")?.value || "runs";
+  userPinnedFolder = true;
   currentSessionFolder = nextFolder;
-  renderSessions();
+  const folderSessions = (sessionIndex.sessions ?? []).filter(s => (s.sessionFolder || "runs") === nextFolder);
+  if (folderSessions.length > 0 && !folderSessions.some(s => s.sessionKey === currentSessionKey)) {
+    void selectSession(folderSessions[0].sessionKey);
+  } else {
+    renderSessions();
+  }
   void refreshBenchmarkStatus();
 });
 $("btn-new-session-folder")?.addEventListener("click", () => {
@@ -2983,6 +2997,7 @@ $("btn-new-session-folder")?.addEventListener("click", () => {
   const clean = String(raw ?? "").trim();
   if (!clean || !/^[A-Za-z0-9_.-]{1,64}$/.test(clean) || clean === "tasks" || clean === "library") return;
   customSessionFolders.add(clean);
+  userPinnedFolder = true;
   currentSessionFolder = clean;
   renderSessions();
   void refreshBenchmarkStatus();
