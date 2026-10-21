@@ -3162,8 +3162,9 @@ export function determineAdaptiveBranchCount(report, tree, previousTrees = [], p
     }
   }
   const failCount = distinctFailures.size;
+  const isPlanMode = report?.config?.runMode === "plan";
   if (Number.isSafeInteger(plan?.recommendedBranches) && plan.recommendedBranches >= 1 && plan.recommendedBranches <= BRANCH_COUNT) {
-    const isSurgicalConverged = maxSpr >= 0.65 && failCount === 1;
+    const isSurgicalConverged = !isPlanMode && maxSpr >= 0.65 && failCount === 1;
     const count = isSurgicalConverged ? Math.min(plan.recommendedBranches, 2) : plan.recommendedBranches;
     return {
       branchCount: count,
@@ -3174,11 +3175,11 @@ export function determineAdaptiveBranchCount(report, tree, previousTrees = [], p
     };
   }
   switch (true) {
-    case maxSpr >= 0.65:
+    case !isPlanMode && maxSpr >= 0.65:
       return { branchCount: 1, branchIds: BRANCH_IDS.slice(0, 1), reason: `high_partial_spr_${maxSpr.toFixed(2)}_surgical_1_branch` };
     case failCount === 1:
       return { branchCount: 1, branchIds: BRANCH_IDS.slice(0, 1), reason: "single_converged_failure_1_branch" };
-    case maxSpr >= 0.20: {
+    case !isPlanMode && maxSpr >= 0.20: {
       const count = Math.min(2, BRANCH_COUNT);
       return { branchCount: count, branchIds: BRANCH_IDS.slice(0, count), reason: `moderate_partial_spr_${maxSpr.toFixed(2)}_2_branches` };
     }
