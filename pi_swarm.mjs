@@ -8832,6 +8832,7 @@ async function main() {
     && !process.env.PI_SWARM_SDK_MODULE && !process.env.PI_SWARM_POLICY_IMPROVEMENT) {
     process.env.PI_SWARM_NIM_REQUESTS_PER_MINUTE ||= "40";
     process.env.PI_SWARM_NIM_MIN_SPACING_MS ||= "1500";
+    process.env.PI_SWARM_NIM_MAX_INFLIGHT ||= "4";
     process.env.PI_SWARM_NIM_MAX_429_RETRIES ||= "12";
     process.env.PI_SWARM_NIM_BACKOFF_BASE_MS ||= "3000";
   }
