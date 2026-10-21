@@ -490,7 +490,11 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.ok(solvedTreeObj.objectiveScore > partialTreeObj.objectiveScore, "Verified tree strictly outscores unverified partial tree");
 
   // 3-Mode RSI CLI parser, Dynamic Dream-RSI Tree limits & Mode 1 (Planning RSI) default check verification
-  const { resolveRunMode, parseExecutionCliArgs, prepareDefaultPlanCheck, readLimits } = await import("../pi_swarm.mjs");
+  const { resolveRunMode, parseExecutionCliArgs, prepareDefaultPlanCheck, readLimits, classifyPlanArchetype } = await import("../pi_swarm.mjs");
+  assert.equal(classifyPlanArchetype("Build a winning PayPal AI Hackathon checkout pitch and MVP demo").archetype, "hackathon_product");
+  assert.equal(classifyPlanArchetype("Design a REST API and database microservice").archetype, "software_architecture");
+  assert.equal(classifyPlanArchetype("Plan an ablation study and evaluation metric for our paper").archetype, "research_experiment");
+  assert.equal(classifyPlanArchetype("Find shortest path from vertex 1 to N").archetype, "algorithmic_solver");
   const dynLimits = readLimits({ PI_SWARM_MAX_TREES: "auto", PI_SWARM_MAX_EXPANSIONS: "auto" });
   assert.equal(dynLimits.dynamicTree, true);
   assert.equal(dynLimits.maxTrees, 10);
