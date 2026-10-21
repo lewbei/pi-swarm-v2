@@ -488,4 +488,37 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.equal(solvedTreeObj.verifiedSuccess, 1);
   assert.equal(solvedTreeObj.bestQuality, 1.0);
   assert.ok(solvedTreeObj.objectiveScore > partialTreeObj.objectiveScore, "Verified tree strictly outscores unverified partial tree");
+
+  // 3-Mode RSI CLI parser & Mode 1 (Planning RSI) default check verification
+  const { resolveRunMode, parseExecutionCliArgs, prepareDefaultPlanCheck } = await import("../pi_swarm.mjs");
+  assert.equal(resolveRunMode(undefined), "execute");
+  assert.equal(resolveRunMode("plan"), "plan");
+  assert.equal(resolveRunMode("plan-then-execute"), "plan-then-execute");
+  assert.equal(resolveRunMode("auto"), "plan-then-execute");
+  assert.throws(() => resolveRunMode("invalid-mode"), /PI_SWARM_MODE must be plan, execute, or plan-then-execute/);
+
+  const parsedPlanCli = parseExecutionCliArgs(["--mode", "plan", "./ws", "./out", "Design", "distributed", "cache"]);
+  assert.equal(parsedPlanCli.mode, "plan");
+  assert.equal(parsedPlanCli.workspaceArg, "./ws");
+  assert.equal(parsedPlanCli.outArg, "./out");
+  assert.equal(parsedPlanCli.task, "Design distributed cache");
+
+  const parsedExecWithPlanCli = parseExecutionCliArgs(["--mode=execute", "--plan", "./champ/PLAN.md", "./ws", "./out", "Build cache"]);
+  assert.equal(parsedExecWithPlanCli.mode, "execute");
+  assert.equal(parsedExecWithPlanCli.suppliedPlanPath, "./champ/PLAN.md");
+
+  const tmpPlanCheckRoot = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-plan-check-"));
+  try {
+    const tmpSynth = path.join(tmpPlanCheckRoot, "synth");
+    const tmpOut = path.join(tmpPlanCheckRoot, "out");
+    const tmpWs = path.join(tmpPlanCheckRoot, "ws");
+    await mkdir(tmpSynth, { recursive: true });
+    await mkdir(tmpOut, { recursive: true });
+    await mkdir(tmpWs, { recursive: true });
+    const planCheck = await prepareDefaultPlanCheck(tmpSynth, tmpOut, tmpWs);
+    assert.deepEqual(planCheck.deliverables, ["PLAN.md", "PLAN.json"]);
+    assert.ok(planCheck.samples);
+  } finally {
+    await rm(tmpPlanCheckRoot, { recursive: true, force: true });
+  }
 });

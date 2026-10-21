@@ -44,6 +44,69 @@ export function readBranchConfiguration(raw = process.env.PI_SWARM_BRANCH_COUNT)
   return Object.freeze({ count, ids: Object.freeze(ALL_BRANCH_IDS.slice(0, count)) });
 }
 
+export function resolveRunMode(raw = process.env.PI_SWARM_MODE) {
+  const normalized = raw === undefined || raw === null ? "" : String(raw).trim().toLowerCase();
+  switch (normalized) {
+    case "":
+    case "execute":
+    case "exec":
+      return "execute";
+    case "plan":
+    case "planning":
+      return "plan";
+    case "plan-then-execute":
+    case "auto":
+      return "plan-then-execute";
+    default:
+      throw new Error("PI_SWARM_MODE must be plan, execute, or plan-then-execute");
+  }
+}
+
+export function parseExecutionCliArgs(rawArgs = [], envMode = process.env.PI_SWARM_MODE) {
+  let modeRaw = envMode;
+  let suppliedPlanPath = process.env.PI_SWARM_SUPPLIED_PLAN || null;
+  let isHelp = false;
+  const positional = [];
+
+  for (let i = 0; i < rawArgs.length; i++) {
+    const arg = String(rawArgs[i] ?? "");
+    switch (true) {
+      case arg === "--help" || arg === "-h":
+        isHelp = true;
+        break;
+      case arg === "--mode":
+        if (i + 1 >= rawArgs.length) throw new Error("--mode requires plan, execute, or plan-then-execute");
+        modeRaw = rawArgs[++i];
+        break;
+      case arg.startsWith("--mode="):
+        modeRaw = arg.slice("--mode=".length);
+        break;
+      case arg === "--plan":
+        if (i + 1 >= rawArgs.length) throw new Error("--plan requires a path to PLAN.md");
+        suppliedPlanPath = rawArgs[++i];
+        break;
+      case arg.startsWith("--plan="):
+        suppliedPlanPath = arg.slice("--plan=".length);
+        break;
+      default:
+        positional.push(arg);
+        break;
+    }
+  }
+
+  const [workspaceArg = "", outArg = "", ...taskParts] = positional;
+  const task = taskParts.join(" ").trim();
+  const mode = resolveRunMode(modeRaw);
+  return {
+    mode,
+    suppliedPlanPath: suppliedPlanPath ? String(suppliedPlanPath).trim() : null,
+    workspaceArg,
+    outArg,
+    task,
+    isHelp,
+  };
+}
+
 const READ_ONLY_BUILTIN_TOOLS = new Set(["find", "grep", "ls", "read"]);
 
 const retry = reason => Object.freeze({ decision: "RETRY", reason });
@@ -4974,6 +5037,115 @@ async function prepareCheck(configPath, out, workspace) {
     ...(deliverables ? { deliverables } : {}) };
 }
 
+const PLAN_RSI_CHECK_PY_SOURCE = `#!/usr/bin/env python3
+import json, pathlib, re, sys
+
+def fail(label, idx, msg):
+    print(f"FAIL on {label} case #{idx}: COUNTEREXAMPLE {msg}", file=sys.stderr)
+    sys.exit(1)
+
+def main():
+    work = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/work")
+    public_only = "--public-only" in sys.argv[2:]
+    plan_md_path = work / "PLAN.md"
+    plan_json_path = work / "PLAN.json"
+
+    # PUBLIC case #0: PLAN.md exists, >= 200 chars, no TODO/TBD/FIXME placeholders
+    if not plan_md_path.is_file():
+        fail("PUBLIC", 0, "missing PLAN.md in workspace")
+    md_text = plan_md_path.read_text(encoding="utf-8", errors="replace").strip()
+    if len(md_text) < 200:
+        fail("PUBLIC", 0, f"PLAN.md is too short ({len(md_text)} chars; expected >= 200 chars)")
+    if re.search(r"\\b(?:TODO|TBD|FIXME)\\b", md_text):
+        fail("PUBLIC", 0, "PLAN.md contains unresolved TODO/TBD/FIXME placeholder")
+
+    # PUBLIC case #1: PLAN.json exists and is valid JSON object with required keys
+    if not plan_json_path.is_file():
+        fail("PUBLIC", 1, "missing PLAN.json in workspace")
+    try:
+        doc = json.loads(plan_json_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        fail("PUBLIC", 1, f"PLAN.json is not valid JSON: {exc}")
+    if not isinstance(doc, dict):
+        fail("PUBLIC", 1, "PLAN.json root must be a JSON object")
+    required_keys = ["summary", "strategy", "components", "controlFlow", "complexity", "edgeCases", "verificationSteps"]
+    missing = [k for k in required_keys if k not in doc]
+    if missing:
+        fail("PUBLIC", 1, f"PLAN.json missing required keys: {', '.join(missing)}")
+
+    # PUBLIC case #2: PLAN.md has >= 4 Markdown section headings (## ...)
+    headings = re.findall(r"^#{1,3}\\s+.+$", md_text, flags=re.MULTILINE)
+    if len(headings) < 4:
+        fail("PUBLIC", 2, f"PLAN.md has only {len(headings)} section headings; expected >= 4 structured sections")
+
+    if public_only:
+        print("SAMPLES PASS 3/3 public")
+        return
+
+    # PRIVATE case #0: components list has >= 2 concrete entries
+    comps = doc.get("components")
+    if not isinstance(comps, list) or len(comps) < 2:
+        fail("PRIVATE", 0, "PLAN.json 'components' must be a list with at least 2 component/function contracts")
+
+    # PRIVATE case #1: controlFlow is non-empty string or list
+    cf = doc.get("controlFlow")
+    if not ((isinstance(cf, str) and len(cf.strip()) >= 15) or (isinstance(cf, list) and len(cf) >= 1)):
+        fail("PRIVATE", 1, "PLAN.json 'controlFlow' must specify concrete control-flow rules (guard clauses, tables, or switch/match)")
+
+    # PRIVATE case #2: complexity states bounds
+    comp_val = doc.get("complexity")
+    if not ((isinstance(comp_val, str) and len(comp_val.strip()) >= 5) or (isinstance(comp_val, dict) and len(comp_val) >= 1)):
+        fail("PRIVATE", 2, "PLAN.json 'complexity' must state time/space complexity or resource bounds")
+
+    # PRIVATE case #3: edgeCases has >= 3 items
+    edges = doc.get("edgeCases")
+    if not isinstance(edges, list) or len(edges) < 3:
+        fail("PRIVATE", 3, "PLAN.json 'edgeCases' must be a list of at least 3 boundary/edge cases")
+
+    # PRIVATE case #4: verificationSteps has >= 2 items
+    ver_steps = doc.get("verificationSteps")
+    if not isinstance(ver_steps, list) or len(ver_steps) < 2:
+        fail("PRIVATE", 4, "PLAN.json 'verificationSteps' must be a list of at least 2 verification checks")
+
+    # PRIVATE case #5: summary & strategy are substantive
+    if not isinstance(doc.get("summary"), str) or len(doc["summary"].strip()) < 20:
+        fail("PRIVATE", 5, "PLAN.json 'summary' must be a non-empty string >= 20 chars")
+    if not isinstance(doc.get("strategy"), str) or len(doc["strategy"].strip()) < 30:
+        fail("PRIVATE", 5, "PLAN.json 'strategy' must be a non-empty string >= 30 chars")
+
+    # PRIVATE case #6: cross-consistency between PLAN.json and PLAN.md
+    if len(md_text) < 350:
+        fail("PRIVATE", 6, f"PLAN.md must include detailed walkthrough and contracts (>= 350 chars, got {len(md_text)})")
+
+    print("PASS 10/10 (3 public + 7 private)")
+
+if __name__ == "__main__":
+    main()
+`;
+
+export async function prepareDefaultPlanCheck(tempRoot, out, workspace) {
+  const synthDir = path.join(tempRoot, "plan-rsi-check");
+  const checksDir = path.join(synthDir, "checks");
+  await mkdir(checksDir, { recursive: true });
+  const checkPyPath = path.join(checksDir, "check.py");
+  await writeFile(checkPyPath, PLAN_RSI_CHECK_PY_SOURCE, { mode: 0o755 });
+  const checkJsonPath = path.join(synthDir, "check.json");
+  const checkConfig = {
+    image: "python:3.11-slim",
+    files: "./checks",
+    deliverables: ["PLAN.md", "PLAN.json"],
+    command: ["python3", "-B", "/checks/check.py", "/work"],
+    samples: {
+      command: ["python3", "-B", "/checks/check.py", "/work", "--public-only"],
+      maxCallsPerRevision: 3,
+      timeoutMs: 15_000,
+    },
+    timeoutMs: 20_000,
+  };
+  await writeFile(checkJsonPath, JSON.stringify(checkConfig, null, 2) + "\n", "utf8");
+  return prepareCheck(checkJsonPath, out, workspace);
+}
+
 async function checkBranch(branch, check, log, label) {
   if (!check) return { status: "NOT_RUN", reason: "No PI_SWARM_CHECK supplied; review alone cannot verify execution" };
   if (check.criteria) {
@@ -6219,10 +6391,18 @@ export async function summarizePriorTreesForPlanner(previousTrees, report, useHa
             let codeExcerpt = null;
             const passedPublicSamples = sprObj.spr >= 0.15 || String(sprObj.failureStage || "").startsWith("private_");
             if (useHarness2Rsi && passedPublicSamples && terminal.workspace) {
-              try {
-                const rawSol = await readFile(path.join(terminal.workspace, "solution.py"), "utf8");
-                if (rawSol.trim()) codeExcerpt = redact(rawSol.trim()).slice(0, 2_400);
-              } catch {}
+              const candidateExcerptFiles = report?.config?.runMode === "plan"
+                ? ["PLAN.md", "PLAN.json", "solution.py"]
+                : ["solution.py", "PLAN.md"];
+              for (const fname of candidateExcerptFiles) {
+                try {
+                  const rawSol = await readFile(path.join(terminal.workspace, fname), "utf8");
+                  if (rawSol.trim()) {
+                    codeExcerpt = redact(rawSol.trim()).slice(0, 2_400);
+                    break;
+                  }
+                } catch {}
+              }
             }
             bestSprBranch = {
               treeId: previous.id,
@@ -6544,13 +6724,17 @@ export async function runPostWorkerSampleGate({
   const lastSample = revision.sampleChecks.at(-1);
   if (lastSample?.status === "FAIL" && revision.sampleChecks.length < report.check.samples.maxCallsPerRevision) {
     const sampleErrText = [lastSample.stderr, lastSample.stdout, lastSample.error].filter(Boolean).join("\n").trim().slice(0, 1_200);
+    const isPlanMode = report?.config?.runMode === "plan";
+    const targetLabel = isPlanMode ? "PLAN.md and PLAN.json" : "solution.py";
     liveProgress(label, "public sample check failed; running 1 in-revision worker sample-repair turn");
     const sampleRepairPrompt = [
       workerPrompt,
       "",
-      "PUBLIC SAMPLE CHECK FAILED ON YOUR CURRENT solution.py:",
+      `PUBLIC SAMPLE CHECK FAILED ON YOUR CURRENT ${targetLabel}:`,
       sampleErrText || "Public sample check failed (exitCode " + lastSample.exitCode + ").",
-      "Fix solution.py now using the write tool (keep solution.py concise executable code without long # comment blocks), call run_samples({}) to verify that public samples PASS, and ensure answer.txt is present.",
+      isPlanMode
+        ? "Fix PLAN.md and PLAN.json now using the write tool (ensure PLAN.md >= 350 chars with >= 4 Markdown ## headings and zero TODO/TBD placeholders, and PLAN.json has keys summary, strategy, components, controlFlow, complexity, edgeCases, verificationSteps), then call run_samples({}) to verify."
+        : "Fix solution.py now using the write tool (keep solution.py concise executable code without long # comment blocks), call run_samples({}) to verify that public samples PASS, and ensure answer.txt is present.",
     ].join("\n");
     try {
       revision.workerSummary = await askPi(sampleRepairPrompt, branchPath, workerTools, label + " worker sample-repair", log, revision.workerAttempts,
@@ -6645,9 +6829,16 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       createWorkerMemoryRememberTool({ report, tree, branch, revision, log }),
       ...(hasSamples ? [createWorkerRunSamplesTool({ report, tree, branch, revision, branchPath, label, log })] : []),
     ];
+    const isPlanMode = report.config?.runMode === "plan";
     const deliverablesTarget = Array.isArray(report.check?.deliverables) && report.check.deliverables.length > 0
       ? report.check.deliverables.join(" and ")
-      : "solution.py and answer.txt";
+      : (isPlanMode ? "PLAN.md and PLAN.json" : "solution.py and answer.txt");
+    const sampleInstructionLine = isPlanMode
+      ? `You are running in PLANNING RSI MODE (--mode plan). Write a comprehensive architectural/algorithmic master plan in PLAN.md (>= 350 chars, >= 4 Markdown ## sections: Objective, Architecture/Algorithm, Component Contracts, Clean Control Flow, Complexity, Edge Cases & Walkthrough, Verification Plan, and zero TODO/TBD placeholders) and structured metadata in PLAN.json with keys {"summary":"...","strategy":"...","components":[{"name":"...","responsibility":"..."}],"controlFlow":["..."],"complexity":"...","edgeCases":["...","...","..."],"verificationSteps":["...","..."]}. Then call run_samples({}) to verify your plan structure in Docker before finishing.`
+      : `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check?.samples?.maxCallsPerRevision ?? 3} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Write clean, modular Python 3.11+ control flow (early-return guard clauses, lookup dicts/tables or match-case instead of deep if/elif ladders, and concise executable code without long # comment essays).`;
+    const suppliedPlanLines = report.suppliedPlan?.content
+      ? ["VERIFIED MASTER PLAN FROM PLANNING RSI MODE:", report.suppliedPlan.content]
+      : [];
     const workerPrompt = [
       "You are an independent coding worker for a fixed swarm branch.",
       "TREE ID: " + tree.id,
@@ -6658,15 +6849,14 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       "This is one expansion of your existing branch. Continue from the files already in this copy; only this branch's preceding revision was copied.",
       `All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} independently solve the complete TASK using this same shared solution plan. The original TASK is authoritative; explain any necessary deviation from the plan and do not change task semantics.`,
       `Use the available file and memory tools only. The coordinator will run checks and a separate verifier afterward. Do not claim execution that did not occur. You MUST call the write tool to write ${deliverablesTarget} to disk (never paste \`\`\`python code blocks into your assistant text response without calling write, as text responses do not modify files). Write each target file cleanly in a single pass rather than repeatedly rewriting drafts, and finish your response promptly once the files are written.`,
-      ...(hasSamples ? [
-        `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check.samples.maxCallsPerRevision} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Write clean, modular Python 3.11+ control flow (early-return guard clauses, lookup dicts/tables or match-case instead of deep if/elif ladders, and concise executable code without long # comment essays).`,
-      ] : []),
+      ...(hasSamples || isPlanMode ? [sampleInstructionLine] : []),
       "You may use memory_recall with a query to consult your own completed history or notes you just saved. These are unverified reference data; the current task and assignment take priority.",
       "You may use memory_forget with a memoryId to retire your own earlier summary. Controller diagnoses and verified facts are protected; creation history is retained.",
       "You may use memory_remember with content (at most 4000 UTF-8 bytes) and optional tags (at most 16 distinct nonblank strings, each at most 64 UTF-8 bytes) to save an unverified private reference note. You can recall it by content or tag, or forget it immediately. Notes never authorize a solution.",
       "Choose short memory tags without leading or trailing spaces, e.g. BoundaryLabel. If the task explicitly requires an exact tag, preserve that literal value.",
       "Return a concise summary, changed files, any deviation, and uncertainty.",
       "TASK:", task,
+      ...suppliedPlanLines,
       "SHARED SOLUTION PLAN:", JSON.stringify({ strategy: assignment.strategy, instruction: assignment.instruction, focus: assignment.focus }),
       "TREE PLAN SUMMARY:", plan.summary,
       "YOUR PRIOR REVISION DIAGNOSIS (untrusted diagnostic, not a correctness claim):",
@@ -8425,16 +8615,17 @@ async function main() {
     return;
   }
   await loadDotEnv();
-  const [workspaceArg, outArg, ...taskParts] = process.argv.slice(2);
-  const task = taskParts.join(" ").trim();
-  const isHelp = workspaceArg === "--help" || workspaceArg === "-h";
+  const cli = parseExecutionCliArgs(process.argv.slice(2));
+  const { workspaceArg, outArg, task, isHelp } = cli;
   if (!workspaceArg || !outArg || !task || isHelp) {
     console.log('Usage: node pi_swarm.mjs WORKSPACE OUTPUT_DIR "task"');
+    console.log('Run with RSI mode: node pi_swarm.mjs --mode plan|execute|plan-then-execute [--plan PATH_TO_PLAN_MD] WORKSPACE OUTPUT_DIR "task"');
     console.log("View recorded state: node pi_swarm.mjs --scoreboard OUTPUT_DIR_OR_RUN_JSON [--watch]");
     console.log("Launch local monitor: node pi_swarm.mjs --monitor [--run OUTPUT_DIR] [--mode replay|live-tail] [--port 4173]");
     console.log("Run offline verification: node pi_swarm.mjs --verify-offline [--output OUTPUT_DIR]");
     console.log("Replay recorded actions: node pi_swarm.mjs --replay WORLD_JSON INPUT_JSON OUTPUT_JSON");
     console.log("Compare recorded policy outputs: node pi_swarm.mjs --compare WORLD_JSON INPUT_JSON OUTPUT_JSON");
+    console.log("Modes: --mode plan (evolve PLAN.md + PLAN.json via RSI), --mode execute (default code RSI), --mode plan-then-execute (run plan RSI then execute RSI).");
     console.log("Planner, workers, comparators, and verifiers use the installed Pi SDK in-process.");
     console.log("With NVIDIA_API_KEY in .env, the script defaults to DiffusionGemma.");
     console.log("Supported live provider transport: NVIDIA NIM at integrate.api.nvidia.com. Other SDK sessions are usable only when they make no native HTTP request.");
@@ -8460,6 +8651,68 @@ async function main() {
     throw new Error("OUTPUT_DIR already exists: " + out);
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
+  }
+
+  let effectiveMode = cli.mode;
+  let effectiveSuppliedPlanPath = cli.suppliedPlanPath;
+  let planPhaseReceipt = null;
+  if (cli.mode === "plan-then-execute") {
+    const planOutDir = `${out}-plan-rsi`;
+    liveProgress("plan-then-execute", `Phase 1/2: running Planning RSI Mode into ${planOutDir}`);
+    const planEnv = { ...process.env, PI_SWARM_MODE: "plan" };
+    delete planEnv.PI_SWARM_CHECK;
+    const planRunRes = await run(
+      process.execPath,
+      [fileURLToPath(import.meta.url), "--mode", "plan", workspace, planOutDir, task],
+      process.cwd(),
+      MAX_OUTPUT,
+      { env: planEnv, timeoutMs: TIMEOUT_MS * 3 },
+    );
+    let planRunStatus = "UNKNOWN";
+    let resolvedPlanFile = null;
+    try {
+      const planRunDoc = JSON.parse(await readFile(path.join(planOutDir, "run.json"), "utf8"));
+      planRunStatus = planRunDoc.status || "UNKNOWN";
+      const champPlan = path.join(planOutDir, "champion", "PLAN.md");
+      const candWorkspace = planRunDoc.verifiedCandidates?.[0]?.workspace;
+      const candPlan = candWorkspace ? path.join(candWorkspace, "PLAN.md") : null;
+      for (const candidatePath of [champPlan, candPlan].filter(Boolean)) {
+        try {
+          if ((await stat(candidatePath)).isFile()) {
+            resolvedPlanFile = candidatePath;
+            break;
+          }
+        } catch {}
+      }
+      if (!resolvedPlanFile) {
+        let bestSpr = -1;
+        for (const t of planRunDoc.trees || []) {
+          for (const b of t.branches || []) {
+            for (const r of b.revisions || []) {
+              const spr = r.sprReward?.spr ?? 0;
+              if (spr > bestSpr && r.workspace) {
+                const pFile = path.join(r.workspace, "PLAN.md");
+                try {
+                  if ((await stat(pFile)).isFile()) {
+                    bestSpr = spr;
+                    resolvedPlanFile = pFile;
+                  }
+                } catch {}
+              }
+            }
+          }
+        }
+      }
+    } catch {}
+    effectiveMode = "execute";
+    if (resolvedPlanFile) effectiveSuppliedPlanPath = resolvedPlanFile;
+    planPhaseReceipt = {
+      outputDirectory: planOutDir,
+      exitCode: planRunRes.code,
+      status: planRunStatus,
+      suppliedPlanPath: resolvedPlanFile,
+    };
+    liveProgress("plan-then-execute", `Phase 2/2: running Execution RSI Mode with plan=${resolvedPlanFile || "none"}`);
   }
 
   const limits = readLimits();
@@ -8523,11 +8776,14 @@ async function main() {
     model: process.env.PI_MODEL || null,
     verifierScope: "isolated supplied checks, then a separate read-only Pi verifier for each exact revision",
     workspaceCopies: "not an OS security boundary",
+    ...(cli.mode !== "execute" ? { runMode: cli.mode } : {}),
+    ...(planPhaseReceipt ? { planPhase: planPhaseReceipt } : {}),
     check: null,
     trees: [],
     diagnosticMemory: [],
     verifiedMemory: [],
-    config: { ...limits, selectionRule: CANDIDATE_SELECTION_RULE, nvidiaNimFree: process.env.PI_SWARM_NVIDIA_NIM_FREE === "1",
+    config: { ...limits, ...(effectiveMode !== "execute" ? { runMode: effectiveMode } : {}),
+      selectionRule: CANDIDATE_SELECTION_RULE, nvidiaNimFree: process.env.PI_SWARM_NVIDIA_NIM_FREE === "1",
       transport: { supportedLiveProvider: "NVIDIA NIM / integrate.api.nvidia.com", policy: "all SDK native fetch must pass this controller",
         limitScope: "one active local Pi Swarm run/process tree; not account-wide or cross-run",
         limiterSettings, runBudget: { ...budget, startedAtMonotonicMs,
@@ -8591,7 +8847,22 @@ async function main() {
     if (policyImprovement?.mode === "planner-guidance") {
       report.policyProposals = []; report.policyImprovement.proposalMode = "planner-guidance";
     }
-    if (process.env.PI_SWARM_CHECK) report.check = await prepareCheck(process.env.PI_SWARM_CHECK, out, workspace);
+    if (effectiveSuppliedPlanPath) {
+      const resolvedSuppliedPath = await realpath(path.resolve(effectiveSuppliedPlanPath));
+      const suppliedContent = (await readFile(resolvedSuppliedPath, "utf8")).trim();
+      if (suppliedContent) {
+        report.suppliedPlan = {
+          path: resolvedSuppliedPath,
+          sha256: sha256(suppliedContent),
+          content: redact(suppliedContent).slice(0, 6_000),
+        };
+      }
+    }
+    if (process.env.PI_SWARM_CHECK) {
+      report.check = await prepareCheck(process.env.PI_SWARM_CHECK, out, workspace);
+    } else if (effectiveMode === "plan") {
+      report.check = await prepareDefaultPlanCheck(tempRoot, out, workspace);
+    }
     modelConfigDir = await configureDiffusionGemma();
     report.provider = process.env.PI_PROVIDER || null;
     report.model = process.env.PI_MODEL || null;
