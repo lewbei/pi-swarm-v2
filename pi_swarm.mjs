@@ -6617,7 +6617,7 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     : "";
   const planArchetype = classifyPlanArchetype(task);
   const planModePlannerInstruction = report.config?.runMode === "plan"
-    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), the workers are producing a concise, structured master plan in a single file PLAN.md (not implementation code). In assignment.instruction, instruct workers to call write({"path":"PLAN.md","content":"..."}) with a CONCISE 20-to-35 line Markdown plan (400 to 1,200 chars total; NEVER write 'Wait/reconsider' self-talk inside content) containing 4 ## sections (${planArchetype.sectionsText}) and at least 4 bulleted '-' items, then call run_samples({}).`
+    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), the workers are producing a concise, structured master plan in a single file PLAN.md (not implementation code). In assignment.instruction, instruct workers to use the write tool to create PLAN.md as a CONCISE 20-to-35 line Markdown plan (400 to 1,200 chars total; NEVER write Wait/reconsider self-talk inside content) containing 4 ## sections (${planArchetype.sectionsText}) and at least 4 bulleted '-' items, then call run_samples.`
     : "";
   const initialPrompt =
     `Inspect the unchanged original baseline. Do not edit files. Create one shared solution plan for this tree. All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} will independently implement this same plan for the complete TASK. Each worker may revise its own branch over several expansions; the shared plan stays fixed during this tree. ` +
