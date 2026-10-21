@@ -497,8 +497,8 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.equal(classifyPlanArchetype("Find shortest path from vertex 1 to N").archetype, "algorithmic_solver");
   const dynLimits = readLimits({ PI_SWARM_MAX_TREES: "auto", PI_SWARM_MAX_EXPANSIONS: "auto" });
   assert.equal(dynLimits.dynamicTree, true);
-  assert.equal(dynLimits.maxTrees, 10);
-  assert.equal(dynLimits.maxExpansions, 6);
+  assert.equal(dynLimits.maxTrees, 6);
+  assert.equal(dynLimits.maxExpansions, 2);
   assert.equal(dynLimits.treesSource, "dynamic-dream-rsi");
   const parsedDynCli = parseExecutionCliArgs(["--mode", "plan", "--dynamic-tree", "./ws", "./out", "Plan task"]);
   assert.equal(parsedDynCli.dynamicTree, true);
@@ -568,8 +568,8 @@ test("Planning RSI mode (--mode plan --dynamic-tree) runs 10-point Docker plan c
     assert.equal(report.runMode, "plan");
     assert.equal(report.config.runMode, "plan");
     assert.equal(report.config.dynamicTree, true);
-    assert.equal(report.config.maxTrees, 10);
-    assert.equal(report.config.maxExpansions, 6);
+    assert.equal(report.config.maxTrees, 6);
+    assert.equal(report.config.maxExpansions, 2);
     assert.deepEqual(report.check.deliverables, ["PLAN.md"]);
 
     const a1 = report.trees[0].branches.find(b => b.id === "A").revisions[0];
