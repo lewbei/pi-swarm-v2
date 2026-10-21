@@ -5693,48 +5693,48 @@ function verdictFrom(text, identity = null, expectedArtifactSha256 = null) {
           ? line.split(/,\s*(?=(?:TREE|BRANCH|REVISION|ARTIFACT_SHA256):)/) : [line];
         let recognized = false;
         for (const piece of pieces) {
-          const identity = piece.match(useHarness2Rsi
-            ? /^(TREE|BRANCH|REVISION|ARTIFACT_SHA256)(?::\s*|\s+)(.*)$/
-            : /^(TREE|BRANCH|REVISION|ARTIFACT_SHA256):\s*(.*)$/);
-          if (identity) {
-            const key = identities[identity[1]];
-            if (value[key] !== null || !identity[2].trim()) throw new Error("Duplicate or empty review identity");
-            let identityValue = identity[2].trim();
-            if (key === "artifactSha256") identityValue = identityValue.match(/^([a-f0-9]{64})[.,;]?$/)?.[1] || identityValue;
-            value[key] = identityValue;
-            activeSection = null;
-            recognized = true;
-            continue;
-          }
-          const decisionMatch = piece.match(useHarness2Rsi ? /^DECISION(?::\s*|\s+)(.*)$/ : /^DECISION:\s*(.*)$/);
-          if (decisionMatch) {
-            if (value.decision !== null) throw new Error("Duplicate review decision");
-            const declared = decisionMatch[1].trim();
-            value.decision = declared === "PASS" ? "ACCEPT" : declared === "FAIL" ? "REJECT" : declared;
-            activeSection = null;
-            recognized = true;
-            continue;
-          }
-          const evidenceMatch = piece.match(useHarness2Rsi ? /^EVIDENCE(?::\s*|\s+)(.*)$/ : /^EVIDENCE:\s*(.*)$/);
-          if (evidenceMatch) {
-            const evidence = evidenceMatch[1].trim();
-            value.evidence.push(evidence);
-            activeSection = { key: "evidence", index: value.evidence.length - 1 };
-            recognized = true;
-            continue;
-          }
-          const blockerMatch = piece.match(useHarness2Rsi ? /^BLOCKER(?::\s*|\s+)(.*)$/ : /^BLOCKER:\s*(.*)$/);
-          if (blockerMatch) {
-            const blocker = blockerMatch[1].trim();
-            if (!/^(?:none|no blockers?)[.!]?$/i.test(blocker)) {
-              value.blockers.push(blocker);
-              activeSection = { key: "blockers", index: value.blockers.length - 1 };
-            } else {
-              explicitNoBlocker = true;
+          const lineMatch = piece.match(useHarness2Rsi
+            ? /^(TREE|BRANCH|REVISION|ARTIFACT_SHA256|DECISION|EVIDENCE|BLOCKER)(?::\s*|\s+)(.*)$/
+            : /^(TREE|BRANCH|REVISION|ARTIFACT_SHA256|DECISION|EVIDENCE|BLOCKER):\s*(.*)$/);
+          if (!lineMatch) continue;
+          const [, tag, rawPayload] = lineMatch;
+          const payload = rawPayload.trim();
+          recognized = true;
+          switch (tag) {
+            case "TREE":
+            case "BRANCH":
+            case "REVISION":
+            case "ARTIFACT_SHA256": {
+              const key = identities[tag];
+              if (value[key] !== null || !payload) throw new Error("Duplicate or empty review identity");
+              const identityValue = key === "artifactSha256"
+                ? (payload.match(/^([a-f0-9]{64})[.,;]?$/)?.[1] || payload)
+                : payload;
+              value[key] = identityValue;
               activeSection = null;
+              break;
             }
-            recognized = true;
-            continue;
+            case "DECISION": {
+              if (value.decision !== null) throw new Error("Duplicate review decision");
+              value.decision = DECISION_SYNONYM_MAP[payload] ?? payload;
+              activeSection = null;
+              break;
+            }
+            case "EVIDENCE": {
+              value.evidence.push(payload);
+              activeSection = { key: "evidence", index: value.evidence.length - 1 };
+              break;
+            }
+            case "BLOCKER": {
+              if (!/^(?:none|no blockers?)[.!]?$/i.test(payload)) {
+                value.blockers.push(payload);
+                activeSection = { key: "blockers", index: value.blockers.length - 1 };
+              } else {
+                explicitNoBlocker = true;
+                activeSection = null;
+              }
+              break;
+            }
           }
         }
         if (!recognized) {
@@ -6659,7 +6659,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       `All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} independently solve the complete TASK using this same shared solution plan. The original TASK is authoritative; explain any necessary deviation from the plan and do not change task semantics.`,
       `Use the available file and memory tools only. The coordinator will run checks and a separate verifier afterward. Do not claim execution that did not occur. You MUST call the write tool to write ${deliverablesTarget} to disk (never paste \`\`\`python code blocks into your assistant text response without calling write, as text responses do not modify files). Write each target file cleanly in a single pass rather than repeatedly rewriting drafts, and finish your response promptly once the files are written.`,
       ...(hasSamples ? [
-        `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check.samples.maxCallsPerRevision} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Keep solution.py concise executable code only—never write long # comment essays inside solution.py.`,
+        `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check.samples.maxCallsPerRevision} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Write clean, modular Python 3.11+ control flow (early-return guard clauses, lookup dicts/tables or match-case instead of deep if/elif ladders, and concise executable code without long # comment essays).`,
       ] : []),
       "You may use memory_recall with a query to consult your own completed history or notes you just saved. These are unverified reference data; the current task and assignment take priority.",
       "You may use memory_forget with a memoryId to retire your own earlier summary. Controller diagnoses and verified facts are protected; creation history is retained.",
