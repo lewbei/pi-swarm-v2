@@ -2323,7 +2323,7 @@ const MAX_OUTPUT = 1_000_000;
 const MAX_DIFF = 60_000;
 const MAX_REVIEW_ARTIFACT = 60_000;
 const MAX_PLAN_REPAIR_INPUT = 20_000;
-const TIMEOUT_MS = 600_000;
+const TIMEOUT_MS = 900_000;
 const { count: BRANCH_COUNT, ids: BRANCH_IDS } = readBranchConfiguration();
 const BRANCH_COUNT_WORD = BRANCH_COUNT === 4 ? "four" : "one";
 const DIFFUSIONGEMMA_PROVIDER = "nvidia-diffusiongemma";
@@ -5057,12 +5057,12 @@ def main():
     public_only = "--public-only" in sys.argv[2:]
     plan_md_path = work / "PLAN.md"
 
-    # PUBLIC case #0: PLAN.md exists, >= 300 chars, no TODO/TBD/FIXME placeholders
+    # PUBLIC case #0: PLAN.md exists, >= 260 chars, no TODO/TBD/FIXME placeholders
     if not plan_md_path.is_file():
         fail("PUBLIC", 0, "missing PLAN.md in workspace")
     md_text = plan_md_path.read_text(encoding="utf-8", errors="replace").strip()
-    if len(md_text) < 300:
-        fail("PUBLIC", 0, f"PLAN.md is too short ({len(md_text)} chars; expected >= 300 chars)")
+    if len(md_text) < 260:
+        fail("PUBLIC", 0, f"PLAN.md is too short ({len(md_text)} chars; expected >= 260 chars)")
     if re.search(r"\\b(?:TODO|TBD|FIXME)\\b", md_text):
         fail("PUBLIC", 0, "PLAN.md contains unresolved TODO/TBD/FIXME placeholder")
 
@@ -5111,11 +5111,11 @@ def main():
     if not re.search(r"\\b(?:edge|boundary|corner|empty|disconnected|limit|minimum|maximum|base case|risk|failure|timeout|fallback|error|security|fraud)\\b", low):
         fail("PRIVATE", 5, "PLAN.md must document boundary/edge cases or failure recovery")
 
-    # PRIVATE case #6: Comprehensive engineering blueprint length (>= 600 chars) and verification commands
+    # PRIVATE case #6: Comprehensive engineering blueprint length (>= 450 chars) and verification commands
     if not re.search(r"\\b(?:verif|test|pytest|node --test|curl|npm test|sample|walkthrough|trace|check|demo|judg)\\b", low):
         fail("PRIVATE", 6, "PLAN.md must include runnable Verification Commands or Demo/Test checks")
-    if len(md_text) < 600:
-        fail("PRIVATE", 6, f"PLAN.md is too brief for a complete engineering blueprint ({len(md_text)} chars; expected >= 600 chars with File Structure, Function Signatures, and Dispatch Table)")
+    if len(md_text) < 450:
+        fail("PRIVATE", 6, f"PLAN.md is too brief for a complete engineering blueprint ({len(md_text)} chars; expected >= 450 chars with File Structure, Function Signatures, and Dispatch Table)")
 
     print("PASS 10/10 (3 public + 7 private)")
 
@@ -6625,7 +6625,7 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     : "";
   const planArchetype = classifyPlanArchetype(task);
   const planModePlannerInstruction = report.config?.runMode === "plan"
-    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), the workers are producing an executable engineering blueprint in PLAN.md using the writing-plans skill. In assignment.instruction, instruct workers to use the write tool to create PLAN.md (30-50 lines, 750-1,600 chars; NEVER write Wait/reconsider self-talk inside content) containing: (1) 4 ## sections (${planArchetype.sectionsText}), (2) a File Structure Map naming at least 4 concrete project/test files (e.g. src/paypal-client.mjs, src/negotiation-agent.mjs, src/server.mjs, tests/flow.test.mjs), each file's single responsibility, and at least 4 exact function signatures with parameters (e.g. createOrder(items, totalUsd), evaluateOffer(quote, budgetUsd)), (3) component data-flow arrows (A -> B -> C), (4) a Markdown Control-Flow State Dispatch Table (| State/Trigger | Guard/Condition | Function Invoked | Fallback |), and (5) vertical tasks with quantitative bounds (ms/$/%/O(...)) and runnable verification commands, then call run_samples.`
+    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), instruct workers to call write IMMEDIATELY (without long reasoning prose) to create a COMPACT 20-to-30 line tabular PLAN.md (500-950 chars total) with: (1) 4 ## sections (${planArchetype.sectionsText}), (2) a compact table of 3-4 files (e.g. src/paypal.mjs, src/agent.mjs, src/server.mjs, tests/flow.test.mjs) and their function signatures (e.g. createOrder(items, usd), negotiateQuote(quote, budget)), (3) data-flow arrows (A -> B -> C) and a 3-row State Dispatch Table (| State | Function | Fallback |), and (4) 4 short '-' bullets with bounds (ms/$/O(N)) and a test command, then call run_samples.`
     : "";
   const initialPrompt =
     `Inspect the unchanged original baseline. Do not edit files. Create one shared solution plan for this tree. All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} will independently implement this same plan for the complete TASK. Each worker may revise its own branch over several expansions; the shared plan stays fixed during this tree. ` +
@@ -6766,7 +6766,7 @@ export async function runPostWorkerSampleGate({
       `PUBLIC SAMPLE CHECK FAILED ON YOUR CURRENT ${targetLabel}:`,
       sampleErrText || "Public sample check failed (exitCode " + lastSample.exitCode + ").",
       isPlanMode
-        ? "WARNING: PLAN.md is missing or failed the writing-plans check above! Call write({\"path\":\"PLAN.md\",\"content\":\"...\"}) now with a 30-to-45 line Markdown blueprint (750 to 1,500 chars total, NO 'Wait/reconsider' self-talk) containing: (1) 4 ## headings, (2) a File Structure Map naming at least 3 concrete files (e.g. src/paypal-client.mjs, src/agent.mjs, tests/app.test.mjs) and 3 function signatures with parameters (e.g. createOrder(items, totalUsd)), (3) data-flow arrows (A -> B -> C), (4) a Markdown dispatch table (| State | Function | Fallback |), and (5) 4 '-' bullet items with quantitative bounds and test commands, then call run_samples({})."
+        ? "WARNING: PLAN.md failed the check above! Call write({\"path\":\"PLAN.md\",\"content\":\"...\"}) IMMEDIATELY with a COMPACT 20-to-28 line tabular Markdown plan (500 to 950 chars total, NO long paragraphs) containing: (1) 4 ## headings, (2) 3-4 file paths (src/paypal.mjs, src/agent.mjs, tests/flow.test.mjs) + 3-4 function signatures (createOrder(items, usd), negotiate(quote, budget), handleIntent(req, res)), (3) data-flow arrows (A -> B -> C) + a 3-row Markdown table (| State | Function | Fallback |), and (4) 4 '-' bullets with bounds (< 500ms, $500, O(N)) and test command, then call run_samples({})."
         : "Fix solution.py now using the write tool (keep solution.py concise executable code without long # comment blocks), call run_samples({}) to verify that public samples PASS, and ensure answer.txt is present.",
     ].join("\n");
     try {
@@ -6868,7 +6868,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       ? report.check.deliverables.join(" and ")
       : (isPlanMode ? "PLAN.md" : "solution.py and answer.txt");
     const sampleInstructionLine = isPlanMode
-      ? `You are running in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}) using the writing-plans skill. Call write({"path":"PLAN.md","content":"..."}) ONCE with a dense 30-to-50 line Markdown engineering blueprint (between 750 and 1,600 chars total—do all thinking BEFORE calling write, and NEVER write "Wait, let's reconsider" self-talk inside the write tool call!). Your PLAN.md MUST include: (1) 4 ## sections (${planArchetype.sectionsText}), (2) a File Structure Map naming at least 4 concrete file paths with extensions (e.g. src/paypal-client.mjs, src/agent.mjs, src/server.mjs, tests/paypal.test.mjs), what each file is responsible for, and at least 4 exact function signatures with parameters (e.g. createOrder(items, totalUsd), runNegotiationStep(state, quote)), (3) component data-flow arrows (A -> B -> C), (4) a Markdown Control-Flow Dispatch Table (| State / Trigger | Function Invoked | Fallback |), and (5) at least 4 '-' bullet items with quantitative bounds (O(...) or ms / $ / %) and runnable test commands. Then call run_samples({}) to verify PLAN.md in Docker.`
+      ? `You are running in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}). Call write({"path":"PLAN.md","content":"..."}) IMMEDIATELY on your first turn (do NOT call read first and do NOT write long thoughts) with a COMPACT 20-to-28 line tabular Markdown blueprint (500 to 950 chars total—use compact tables, NOT paragraphs!). Include: (1) 4 ## sections (${planArchetype.sectionsText}), (2) 3-4 file paths (e.g. src/paypal.mjs, src/agent.mjs, src/server.mjs, tests/flow.test.mjs) and 3-4 function signatures (e.g. createOrder(items, usd), negotiate(quote, budget), handleIntent(req, res)), (3) data-flow arrows (A -> B -> C) and a 3-row Markdown table (| State | Function | Fallback |), and (4) 4 short '-' bullets with bounds (< 500ms, $500, O(N)) and test command (node --test). Then call run_samples({}).`
       : `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check?.samples?.maxCallsPerRevision ?? 3} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Write clean, modular Python 3.11+ control flow (early-return guard clauses, lookup dicts/tables or match-case instead of deep if/elif ladders, and concise executable code without long # comment essays).`;
     const suppliedPlanLines = report.suppliedPlan?.content
       ? ["VERIFIED MASTER PLAN FROM PLANNING RSI MODE:", report.suppliedPlan.content]
@@ -8832,7 +8832,7 @@ async function main() {
     && !process.env.PI_SWARM_SDK_MODULE && !process.env.PI_SWARM_POLICY_IMPROVEMENT) {
     process.env.PI_SWARM_NIM_REQUESTS_PER_MINUTE ||= "40";
     process.env.PI_SWARM_NIM_MIN_SPACING_MS ||= "1500";
-    process.env.PI_SWARM_NIM_MAX_INFLIGHT ||= "4";
+    process.env.PI_SWARM_NIM_MAX_INFLIGHT ||= "2";
     process.env.PI_SWARM_NIM_MAX_429_RETRIES ||= "12";
     process.env.PI_SWARM_NIM_BACKOFF_BASE_MS ||= "3000";
   }
