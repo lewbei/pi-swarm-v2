@@ -6027,7 +6027,10 @@ function progressState(revision) {
     verifierFailed: revision.verifierStatus === "FAILED",
     ...(revision.checks.criteria ? { criteria: criterionProgress(revision) } : {}),
     ...(!revision.checks.criteria && revision.sprReward && !process.env.PI_SWARM_SDK_MODULE
-      ? { passedChecks: revision.sprReward.passedChecks, failureStage: revision.sprReward.failureStage }
+      ? {
+          passedChecks: revision.sprReward.highWaterPassedChecks ?? revision.sprReward.passedChecks,
+          failureStage: revision.sprReward.highWaterStage ?? revision.sprReward.failureStage,
+        }
       : {}) });
 }
 
@@ -6824,12 +6827,22 @@ export function evaluateRevisionSprReward(revision, branch, expansion, parentRev
   const parentSpr = typeof prevRev?.sprReward?.spr === "number" ? prevRev.sprReward.spr : null;
   const deltaSpr = parentSpr !== null ? Number((baseSpr.spr - parentSpr).toFixed(4)) : null;
   const trialOutcome = classifySprTrialOutcome(revision.checks?.status, parentSpr, deltaSpr);
+  const prevHighWater = typeof prevRev?.sprReward?.highWaterPassedChecks === "number"
+    ? prevRev.sprReward.highWaterPassedChecks
+    : (typeof prevRev?.sprReward?.passedChecks === "number" ? prevRev.sprReward.passedChecks : null);
+  const improvedHighWater = prevHighWater === null || baseSpr.passedChecks > prevHighWater;
+  const highWaterPassedChecks = improvedHighWater ? baseSpr.passedChecks : prevHighWater;
+  const highWaterStage = improvedHighWater
+    ? baseSpr.failureStage
+    : (prevRev?.sprReward?.highWaterStage ?? prevRev?.sprReward?.failureStage ?? baseSpr.failureStage);
   return {
     ...baseSpr,
     parentRevisionId: prevRev?.id ?? null,
     parentSpr,
     deltaSpr,
     trialOutcome,
+    highWaterPassedChecks,
+    highWaterStage,
   };
 }
 
