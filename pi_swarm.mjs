@@ -1888,6 +1888,21 @@ export function createNimHttpLimiter({ broker, fetchImpl = globalThis.fetch, set
           throw error;
         }
         const invokedAtMs = preDispatchNowMs;
+        const defaultHeaderTimeoutMs = safeContext?.role === "worker" ? 140_000 : 75_000;
+        const headerTimeoutMs = !process.env.PI_SWARM_SDK_MODULE
+          ? Math.max(0, Number.parseInt(process.env.PI_SWARM_NIM_HEADER_TIMEOUT_MS ?? String(defaultHeaderTimeoutMs), 10) || 0)
+          : 0;
+        let headerTimedOut = false;
+        const headerTimer = headerTimeoutMs > 0
+          ? setTimeout(() => {
+              headerTimedOut = true;
+              const err = new Error(`NIM HTTP response headers timed out after ${headerTimeoutMs}ms`);
+              err.name = "AbortError";
+              err.code = "NIM_HEADER_TIMEOUT";
+              attemptSignal.abort(err);
+            }, headerTimeoutMs)
+          : null;
+        if (headerTimer?.unref) headerTimer.unref();
         let pendingResponse;
         nativeCallStarted = true;
         try { pendingResponse = fetchImpl(attemptInput, attemptInit); }
@@ -1914,13 +1929,22 @@ export function createNimHttpLimiter({ broker, fetchImpl = globalThis.fetch, set
           response = settled.response;
           responseReceived = response;
         } catch (error) {
+          if (headerTimer) clearTimeout(headerTimer);
           await broker.observe(permit.id, { status: null });
+          const canRetryHeaderTimeout = headerTimedOut && !signal?.aborted && retries < settings.max429Retries && mayReplay;
           await emit({ type: "nim_http_transport_error", attempt: retries + 1,
             errorType: error?.name === "AbortError" ? "AbortError" : "FetchError",
-            errorCode: safeTransportErrorCode(error) });
+            errorCode: headerTimedOut ? "NIM_HEADER_TIMEOUT" : safeTransportErrorCode(error),
+            ...(canRetryHeaderTimeout ? { willRetry: true } : {}) });
           await release();
+          if (canRetryHeaderTimeout) {
+            retries++;
+            retryOfHttpAttemptId = httpAttemptId;
+            continue;
+          }
           throw error;
         }
+        if (headerTimer) clearTimeout(headerTimer);
 
         const retryAfterMs = response.status === 429
           ? parseRetryAfter(response.headers.get("retry-after"), wallNowMs()) : null;
