@@ -489,8 +489,15 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.equal(solvedTreeObj.bestQuality, 1.0);
   assert.ok(solvedTreeObj.objectiveScore > partialTreeObj.objectiveScore, "Verified tree strictly outscores unverified partial tree");
 
-  // 3-Mode RSI CLI parser & Mode 1 (Planning RSI) default check verification
-  const { resolveRunMode, parseExecutionCliArgs, prepareDefaultPlanCheck } = await import("../pi_swarm.mjs");
+  // 3-Mode RSI CLI parser, Dynamic Dream-RSI Tree limits & Mode 1 (Planning RSI) default check verification
+  const { resolveRunMode, parseExecutionCliArgs, prepareDefaultPlanCheck, readLimits } = await import("../pi_swarm.mjs");
+  const dynLimits = readLimits({ PI_SWARM_MAX_TREES: "auto", PI_SWARM_MAX_EXPANSIONS: "auto" });
+  assert.equal(dynLimits.dynamicTree, true);
+  assert.equal(dynLimits.maxTrees, 10);
+  assert.equal(dynLimits.maxExpansions, 6);
+  assert.equal(dynLimits.treesSource, "dynamic-dream-rsi");
+  const parsedDynCli = parseExecutionCliArgs(["--mode", "plan", "--dynamic-tree", "./ws", "./out", "Plan task"]);
+  assert.equal(parsedDynCli.dynamicTree, true);
   assert.equal(resolveRunMode(undefined), "execute");
   assert.equal(resolveRunMode("plan"), "plan");
   assert.equal(resolveRunMode("plan-then-execute"), "plan-then-execute");

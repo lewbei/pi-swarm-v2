@@ -65,6 +65,7 @@ export function resolveRunMode(raw = process.env.PI_SWARM_MODE) {
 export function parseExecutionCliArgs(rawArgs = [], envMode = process.env.PI_SWARM_MODE) {
   let modeRaw = envMode;
   let suppliedPlanPath = process.env.PI_SWARM_SUPPLIED_PLAN || null;
+  let dynamicTree = process.env.PI_SWARM_DYNAMIC_TREE === "1";
   let isHelp = false;
   const positional = [];
 
@@ -73,6 +74,9 @@ export function parseExecutionCliArgs(rawArgs = [], envMode = process.env.PI_SWA
     switch (true) {
       case arg === "--help" || arg === "-h":
         isHelp = true;
+        break;
+      case arg === "--dynamic-tree" || arg === "--auto-tree":
+        dynamicTree = true;
         break;
       case arg === "--mode":
         if (i + 1 >= rawArgs.length) throw new Error("--mode requires plan, execute, or plan-then-execute");
@@ -99,6 +103,7 @@ export function parseExecutionCliArgs(rawArgs = [], envMode = process.env.PI_SWA
   const mode = resolveRunMode(modeRaw);
   return {
     mode,
+    dynamicTree,
     suppliedPlanPath: suppliedPlanPath ? String(suppliedPlanPath).trim() : null,
     workspaceArg,
     outArg,
@@ -7232,6 +7237,14 @@ async function runBranch({ tree, branch, baseline, task, plan, report, log, maxE
       terminalReason = "repeated_controller_observed_problem_state";
       break;
     }
+    const isDynamicTree = Boolean(report.config?.dynamicTree)
+      || String(process.env.PI_SWARM_MAX_EXPANSIONS || "").toLowerCase() === "auto"
+      || process.env.PI_SWARM_DYNAMIC_TREE === "1";
+    if (isDynamicTree && expansion >= 2 && revision.sprReward && revision.sprReward.trialOutcome !== "IMPROVED_PARTIAL") {
+      branch.status = "STAGNATED";
+      terminalReason = "dynamic_tree_branch_progress_plateaued";
+      break;
+    }
     if (expansion === maxExpansions) {
       branch.status = "INTERRUPTED";
       terminalReason = "maximum_expansions_reached_after_evaluation";
@@ -8207,17 +8220,49 @@ function positiveIntegerSetting(name, fallback, minimum = 1) {
   return value;
 }
 
-function readLimits() {
-  const current = process.env.PI_SWARM_MAX_TREES;
-  const legacy = process.env.PI_SWARM_MAX_ROUNDS;
+export function readLimits(env = process.env, { dynamicTree = false } = {}) {
+  const current = env.PI_SWARM_MAX_TREES;
+  const legacy = env.PI_SWARM_MAX_ROUNDS;
   if (current !== undefined && legacy !== undefined && current !== legacy) {
     throw new Error("PI_SWARM_MAX_TREES conflicts with compatibility alias PI_SWARM_MAX_ROUNDS");
   }
-  const maxTrees = positiveIntegerSetting("PI_SWARM_MAX_TREES", legacy === undefined ? 2 : positiveIntegerSetting("PI_SWARM_MAX_ROUNDS", 2));
-  const maxExpansions = positiveIntegerSetting("PI_SWARM_MAX_EXPANSIONS", 3);
-  const maxStagnantExpansions = positiveIntegerSetting("PI_SWARM_MAX_STAGNANT_EXPANSIONS", 1);
-  return { maxTrees, maxExpansions, maxStagnantExpansions, concurrentBranches: BRANCH_COUNT,
-    treesSource: current !== undefined ? "PI_SWARM_MAX_TREES" : legacy !== undefined ? "PI_SWARM_MAX_ROUNDS compatibility alias" : "default" };
+  const isDynamic = dynamicTree
+    || env.PI_SWARM_DYNAMIC_TREE === "1"
+    || String(current ?? "").trim().toLowerCase() === "auto"
+    || String(env.PI_SWARM_MAX_EXPANSIONS ?? "").trim().toLowerCase() === "auto";
+  const maxTreesRaw = String(current ?? "").trim().toLowerCase() === "auto" ? undefined : current;
+  const maxExpRaw = String(env.PI_SWARM_MAX_EXPANSIONS ?? "").trim().toLowerCase() === "auto" ? undefined : env.PI_SWARM_MAX_EXPANSIONS;
+  const prevTreesEnv = process.env.PI_SWARM_MAX_TREES;
+  const prevExpEnv = process.env.PI_SWARM_MAX_EXPANSIONS;
+  try {
+    if (maxTreesRaw === undefined && current !== undefined) delete process.env.PI_SWARM_MAX_TREES;
+    if (maxExpRaw === undefined && env.PI_SWARM_MAX_EXPANSIONS !== undefined) delete process.env.PI_SWARM_MAX_EXPANSIONS;
+    const defaultTrees = isDynamic ? 10 : 2;
+    const defaultExpansions = isDynamic ? 6 : 3;
+    const maxTrees = positiveIntegerSetting(
+      "PI_SWARM_MAX_TREES",
+      legacy === undefined ? defaultTrees : positiveIntegerSetting("PI_SWARM_MAX_ROUNDS", defaultTrees),
+    );
+    const maxExpansions = positiveIntegerSetting("PI_SWARM_MAX_EXPANSIONS", defaultExpansions);
+    const maxStagnantExpansions = positiveIntegerSetting("PI_SWARM_MAX_STAGNANT_EXPANSIONS", 1);
+    return {
+      maxTrees,
+      maxExpansions,
+      maxStagnantExpansions,
+      concurrentBranches: BRANCH_COUNT,
+      ...(isDynamic ? { dynamicTree: true } : {}),
+      treesSource: isDynamic && maxTreesRaw === undefined
+        ? "dynamic-dream-rsi"
+        : current !== undefined
+          ? "PI_SWARM_MAX_TREES"
+          : legacy !== undefined
+            ? "PI_SWARM_MAX_ROUNDS compatibility alias"
+            : "default",
+    };
+  } finally {
+    if (prevTreesEnv !== undefined) process.env.PI_SWARM_MAX_TREES = prevTreesEnv;
+    if (prevExpEnv !== undefined) process.env.PI_SWARM_MAX_EXPANSIONS = prevExpEnv;
+  }
 }
 
 function collectAttempts(value, collected = []) {
@@ -8715,7 +8760,7 @@ async function main() {
     liveProgress("plan-then-execute", `Phase 2/2: running Execution RSI Mode with plan=${resolvedPlanFile || "none"}`);
   }
 
-  const limits = readLimits();
+  const limits = readLimits(process.env, { dynamicTree: cli.dynamicTree });
   let budget = readNimRunBudgetSettings(process.env);
   if ((process.env.PI_PROVIDER === "nvidia-diffusiongemma" || (!process.env.PI_PROVIDER && Boolean(process.env.NVIDIA_API_KEY)))
     && !process.env.PI_SWARM_SDK_MODULE && !process.env.PI_SWARM_POLICY_IMPROVEMENT) {
