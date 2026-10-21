@@ -5681,9 +5681,11 @@ function verdictFrom(text, identity = null, expectedArtifactSha256 = null) {
           break;
         }
         if (/^END_REVIEW\.?$/.test(line)) {
-          if (endSeen || index !== lines.length - 1) throw new Error("Review terminator was duplicated or not final");
+          if (endSeen) throw new Error("Review terminator was duplicated or not final");
+          if (!useHarness2Rsi && index !== lines.length - 1) throw new Error("Review terminator was duplicated or not final");
           endSeen = true;
           activeSection = null;
+          if (useHarness2Rsi) break;
           continue;
         }
         if (endSeen) throw new Error("Content followed review terminator");
@@ -5691,7 +5693,9 @@ function verdictFrom(text, identity = null, expectedArtifactSha256 = null) {
           ? line.split(/,\s*(?=(?:TREE|BRANCH|REVISION|ARTIFACT_SHA256):)/) : [line];
         let recognized = false;
         for (const piece of pieces) {
-          const identity = piece.match(/^(TREE|BRANCH|REVISION|ARTIFACT_SHA256):\s*(.*)$/);
+          const identity = piece.match(useHarness2Rsi
+            ? /^(TREE|BRANCH|REVISION|ARTIFACT_SHA256)(?::\s*|\s+)(.*)$/
+            : /^(TREE|BRANCH|REVISION|ARTIFACT_SHA256):\s*(.*)$/);
           if (identity) {
             const key = identities[identity[1]];
             if (value[key] !== null || !identity[2].trim()) throw new Error("Duplicate or empty review identity");
@@ -5702,23 +5706,26 @@ function verdictFrom(text, identity = null, expectedArtifactSha256 = null) {
             recognized = true;
             continue;
           }
-          if (piece.startsWith("DECISION:")) {
+          const decisionMatch = piece.match(useHarness2Rsi ? /^DECISION(?::\s*|\s+)(.*)$/ : /^DECISION:\s*(.*)$/);
+          if (decisionMatch) {
             if (value.decision !== null) throw new Error("Duplicate review decision");
-            const declared = piece.slice("DECISION:".length).trim();
+            const declared = decisionMatch[1].trim();
             value.decision = declared === "PASS" ? "ACCEPT" : declared === "FAIL" ? "REJECT" : declared;
             activeSection = null;
             recognized = true;
             continue;
           }
-          if (piece.startsWith("EVIDENCE:")) {
-            const evidence = piece.slice("EVIDENCE:".length).trim();
+          const evidenceMatch = piece.match(useHarness2Rsi ? /^EVIDENCE(?::\s*|\s+)(.*)$/ : /^EVIDENCE:\s*(.*)$/);
+          if (evidenceMatch) {
+            const evidence = evidenceMatch[1].trim();
             value.evidence.push(evidence);
             activeSection = { key: "evidence", index: value.evidence.length - 1 };
             recognized = true;
             continue;
           }
-          if (piece.startsWith("BLOCKER:")) {
-            const blocker = piece.slice("BLOCKER:".length).trim();
+          const blockerMatch = piece.match(useHarness2Rsi ? /^BLOCKER(?::\s*|\s+)(.*)$/ : /^BLOCKER:\s*(.*)$/);
+          if (blockerMatch) {
+            const blocker = blockerMatch[1].trim();
             if (!/^(?:none|no blockers?)[.!]?$/i.test(blocker)) {
               value.blockers.push(blocker);
               activeSection = { key: "blockers", index: value.blockers.length - 1 };

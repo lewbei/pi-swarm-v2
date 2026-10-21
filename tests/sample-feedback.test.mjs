@@ -248,8 +248,28 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     classifySampleTrialDirection,
     formatDiffStatusLabel,
     buildDeterministicCheckFailVerdict,
+    exactVerdictFrom,
   } = await import("../pi_swarm.mjs");
   const { formatBranchSprSubtitle, renderTreeUnifiedTelemetryHtml } = await import("../public/local-monitor-branches.mjs");
+
+  const lcb13A2RawVerifier = [
+    "DECISION: ACCEPT",
+    "TREE: T1",
+    "BRANCH: A",
+    "REVISION: A2",
+    "ARTIFACT_SHA256: 123930ea1b087f61a92e4931fa817a3b8a756927b2c8b32193326db36418c78c",
+    "EVIDENCE The solution implements a randomized approach with a greedy heuristic to maximize the shortest path.",
+    "BLOCKER: None",
+    "END_REVIEW",
+  ].join("\n");
+  const lcb13Verdict = exactVerdictFrom(
+    lcb13A2RawVerifier,
+    { treeId: "T1", branchId: "A", revisionId: "A2" },
+    "123930ea1b087f61a92e4931fa817a3b8a756927b2c8b32193326db36418c78c",
+  );
+  assert.equal(lcb13Verdict.decision, "ACCEPT");
+  assert.equal(Boolean(lcb13Verdict.formatError), false);
+  assert.match(lcb13Verdict.evidence[0], /randomized approach/);
 
   assert.equal(classifySampleTrialDirection(null, null), "INITIAL");
   assert.equal(classifySampleTrialDirection(0.1, 0.2), "IMPROVED");
