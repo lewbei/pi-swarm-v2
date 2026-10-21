@@ -5706,6 +5706,8 @@ function parseJsonReply(text, uniqueTopLevelKeys = false) {
       .replace(/(?<!\\)\\(?![/\\bfnrt"]|u[0-9a-fA-F]{4})/g, "\\\\")
       .replace(/([,{]\s*)""([A-Za-z_]\w*"\s*:)/g, '$1"$2')
       .replace(/(return\s+)""(\s*[.,;)])/g, '$1\\"\\"$2')
+      .replace(/(:\s*)([a-f0-9]{16,64}")/gi, '$1"$2')
+      .replace(/("sourceRef"\s*:\s*"[^"]*")\s*(\r?\n\s*\])/g, "$1 }$2")
       .replace(/,(\s*[}\]])/g, "$1");
     if (repairedText !== valueText) {
       try {
