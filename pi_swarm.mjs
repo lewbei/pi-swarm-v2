@@ -3156,6 +3156,8 @@ export function determineAdaptiveBranchCount(report, tree, previousTrees = [], p
       if (term.checks?.status === "FAIL") {
         const witness = extractFailureWitness(term.checks);
         if (witness) distinctFailures.add(witness);
+      } else if (term.verdict?.decision === "REJECT" && Array.isArray(term.verdict?.blockers) && term.verdict.blockers[0]) {
+        distinctFailures.add(String(term.verdict.blockers[0]).slice(0, 160));
       }
     }
   }
@@ -6972,11 +6974,16 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     fileCount: snapshot.fileCount, bytes: snapshot.bytes, omittedFiles: snapshot.omittedFiles,
     omittedCount: snapshot.omittedCount };
   const minPlanTrees = report.config?.runMode === "plan" && !process.env.PI_SWARM_SDK_MODULE
-    ? Math.min(report.config?.maxTrees ?? 3, Math.max(1, Number.parseInt(process.env.PI_SWARM_MIN_PLAN_TREES ?? "3", 10) || 3))
+    ? Math.min(report.config?.maxTrees ?? 10, Math.max(1, Number.parseInt(process.env.PI_SWARM_MIN_PLAN_TREES ?? "2", 10) || 2))
     : 1;
   const requiresIterativePlanRefinement = report.config?.runMode === "plan"
     && !process.env.PI_SWARM_SDK_MODULE
     && (tree.index ?? 1) < minPlanTrees;
+  const priorTreeBlockers = (report.trees || [])
+    .slice(0, Math.max(0, (tree.index ?? 1) - 1))
+    .flatMap(t => (t.branches || []).flatMap(b => (b.revisions?.at(-1)?.verdict?.blockers || [])))
+    .filter(Boolean)
+    .slice(0, 6);
   const omitDiffForPass = useHarness2RsiPostCheck && revision.checks.status === "PASS" && expansion > 1;
   const reviewPrompt = [
     "You are an independent read-only verifier for one exact swarm revision.",
@@ -6989,8 +6996,8 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     "Use only CHECK EVIDENCE for execution claims. ACCEPT requires status PASS, direct implementation evidence, no blockers, and exact identity/artifact scope below. FAIL must be REJECT; NOT_RUN or UNKNOWN checks require UNKNOWN."
       + (report.config?.runMode === "plan"
         ? (requiresIterativePlanRefinement
-            ? ` Since this run is in PLANNING RSI MODE (--mode plan) at iterative critique stage ${tree.id} (before final synthesis tree T${minPlanTrees}), you MUST return DECISION: REJECT and provide a concrete BLOCKER line naming 2 to 3 specific architectural, API, control-flow, or edge-case upgrades that Tree T${(tree.index ?? 1) + 1} must add to evolve PLAN.md into a stronger version.`
-            : " Since this run is in PLANNING RSI MODE (--mode plan), the target deliverable is the architectural/algorithmic master plan in PLAN.md (not implementation code). Verify that CHECK EVIDENCE status is PASS and that PLAN.md accurately and soundly addresses TASK.")
+            ? ` Since this run is in PLANNING RSI MODE (--mode plan) at initial tree ${tree.id}, you MUST return DECISION: REJECT and provide a concrete BLOCKER line naming 2 to 3 specific architectural, API, control-flow, or edge-case upgrades that Tree T${(tree.index ?? 1) + 1} must add to evolve PLAN.md.`
+            : ` Since this run is in PLANNING RSI MODE (--mode plan) at ${tree.id}, verify that CHECK EVIDENCE status is PASS and that PLAN.md thoroughly resolves all TASK requirements${priorTreeBlockers.length ? ` and prior tree critiques (${JSON.stringify(priorTreeBlockers)})` : ""}. If PLAN.md still has any shallow section, missing API/component contract, or unresolved critique, return DECISION: REJECT with a concrete BLOCKER so the system spawns Tree T${(tree.index ?? 1) + 1}; only return DECISION: ACCEPT when PLAN.md is complete and production-ready.`)
         : "")
       + (revision.checks.status === "PASS" && !requiresIterativePlanRefinement
         ? " Since CHECK EVIDENCE status is PASS (exitCode 0), the interpreter has already parsed and executed the artifact without syntax or runtime errors on the check suite; do not reject this PASS revision for hypothetical syntax errors or unexecuted edge-case speculation."
@@ -7272,7 +7279,7 @@ async function runBranch({ tree, branch, baseline, task, plan, report, log, maxE
       break;
     }
     const minPlanTreesForBranch = report.config?.runMode === "plan" && !process.env.PI_SWARM_SDK_MODULE
-      ? Math.min(report.config?.maxTrees ?? 3, Math.max(1, Number.parseInt(process.env.PI_SWARM_MIN_PLAN_TREES ?? "3", 10) || 3))
+      ? Math.min(report.config?.maxTrees ?? 10, Math.max(1, Number.parseInt(process.env.PI_SWARM_MIN_PLAN_TREES ?? "2", 10) || 2))
       : 1;
     if (report.config?.runMode === "plan" && !process.env.PI_SWARM_SDK_MODULE
       && (tree.index ?? 1) < minPlanTreesForBranch && revision.checks?.status === "PASS") {
