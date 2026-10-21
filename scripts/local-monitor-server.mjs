@@ -928,10 +928,11 @@ function projectInheritedTreeMemory(run, rawTrees, tree, treeIndex, treeId, memo
 }
 
 function projectBranches(run) {
-  const championTreeId = run?.champion?.treeId ?? run?.championTreeId ?? null;
-  const championBranchId = run?.champion?.branchId ?? run?.championBranchId ?? null;
-  const championRevisionId = run?.champion?.revisionId ?? run?.championRevisionId ?? null;
-  const championRevisionUid = run?.champion?.revisionUid ?? null;
+  const repChampion = run?.champion ?? run?.verifiedCandidates?.[0] ?? null;
+  const championTreeId = repChampion?.treeId ?? run?.championTreeId ?? null;
+  const championBranchId = repChampion?.branchId ?? run?.championBranchId ?? null;
+  const championRevisionId = repChampion?.revisionId ?? run?.championRevisionId ?? null;
+  const championRevisionUid = repChampion?.revisionUid ?? null;
 
   const rawTrees = Array.isArray(run?.trees) && run.trees.length > 0
     ? run.trees
@@ -1372,9 +1373,13 @@ export function buildSnapshot({ run, events = [], journal = [], manifest = null,
         observed: cancellationRecorded ? cancellationReason != null || cancellationSignal != null || cancellationRequestedAt != null : null,
       },
       usage: sanitizeForDisplay(resolvedUsage ?? null),
-      champion: sanitizeForDisplay(run.champion ? { status: run.champion.status ?? "unknown",
-        treeId: run.champion.treeId ?? null, branchId: run.champion.branchId ?? null,
-        revisionId: run.champion.revisionId ?? null, artifactSha256: run.champion.artifactSha256 ?? null } : null),
+      champion: sanitizeForDisplay((run.champion ?? run.verifiedCandidates?.[0]) ? {
+        status: (run.champion ?? run.verifiedCandidates?.[0]).status ?? (run.champion ? "unknown" : "VERIFIED_CANDIDATES"),
+        treeId: (run.champion ?? run.verifiedCandidates?.[0]).treeId ?? null,
+        branchId: (run.champion ?? run.verifiedCandidates?.[0]).branchId ?? null,
+        revisionId: (run.champion ?? run.verifiedCandidates?.[0]).revisionId ?? null,
+        artifactSha256: (run.champion ?? run.verifiedCandidates?.[0]).artifactSha256 ?? (run.champion ?? run.verifiedCandidates?.[0]).sha256 ?? null,
+      } : null),
       verifiedCandidateCount: countVerifiedCandidates(run),
     } : null,
     arms,
