@@ -2044,6 +2044,8 @@ export function createLocalMonitorServer(rawConfig) {
         if (status.running) return sendJson(response, 409, { error: "Benchmark is already running.", status }, "POST");
         await unlink(resolvePauseFlagPath(reqFolder)).catch(() => {});
         const retryInterrupted = Boolean(body?.retryInterrupted);
+        const runMode = ["plan", "execute", "plan-then-execute"].includes(body?.runMode) ? body.runMode : "execute";
+        const dynamicTree = body?.dynamicTree !== false;
         const startIdx = Number.isSafeInteger(body?.start) && body.start >= 0 && body.start <= 79 ? body.start : 0;
         const endIdx = Number.isSafeInteger(body?.end) && body.end >= startIdx && body.end <= 79 ? body.end : 79;
         const args = [BENCHMARK_RUNNER, "--session", reqFolder, "--start", String(startIdx), "--end", String(endIdx)];
@@ -2051,7 +2053,11 @@ export function createLocalMonitorServer(rawConfig) {
         benchmarkChild = spawn(process.execPath, args, {
           cwd: REPO_ROOT,
           stdio: "ignore",
-          env: { ...process.env },
+          env: {
+            ...process.env,
+            PI_SWARM_MODE: runMode,
+            PI_SWARM_DYNAMIC_TREE: dynamicTree ? "1" : "0",
+          },
         });
         benchmarkChild.once("exit", () => {
           benchmarkChild = null;
@@ -2061,9 +2067,71 @@ export function createLocalMonitorServer(rawConfig) {
           benchmarkChild = null;
         });
         const nextStatus = await getBenchmarkStatus();
-        return sendJson(response, 200, { started: true, retryInterrupted, status: nextStatus }, "POST");
+        return sendJson(response, 200, { started: true, retryInterrupted, runMode, dynamicTree, status: nextStatus }, "POST");
       } catch {
         return sendJson(response, 400, { error: "Could not start benchmark runner." }, "POST");
+      }
+    }
+    if (pathname === "/api/benchmark/stop" && request.method === "POST") {
+      try {
+        if (benchmarkChild && benchmarkChild.exitCode === null && !benchmarkChild.killed) {
+          benchmarkChild.kill("SIGTERM");
+          benchmarkChild = null;
+        }
+        const nextStatus = await getBenchmarkStatus();
+        return sendJson(response, 200, { stopped: true, status: nextStatus }, "POST");
+      } catch {
+        return sendJson(response, 400, { error: "Could not stop benchmark runner." }, "POST");
+      }
+    }
+    if (pathname === "/api/swarm/launch" && request.method === "POST") {
+      try {
+        const body = await readRequestJsonBody(request, 16_384);
+        const reqFolder = (typeof body?.sessionFolder === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(body.sessionFolder) && !SKIP_RUN_SUBDIRS.has(body.sessionFolder))
+          ? body.sessionFolder
+          : activeBenchmarkFolder;
+        activeBenchmarkFolder = reqFolder;
+        const runMode = ["plan", "execute", "plan-then-execute"].includes(body?.runMode) ? body.runMode : "plan";
+        const dynamicTree = body?.dynamicTree !== false;
+        const taskPrompt = String(body?.taskPrompt ?? "").trim();
+        if (!taskPrompt) return sendJson(response, 400, { error: "Task prompt is required." }, "POST");
+        const rawSlug = String(body?.taskName || `TASK_${Date.now()}`).trim().replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 48) || `TASK_${Date.now()}`;
+        const targetRoot = isInsideBenchmarkDir ? path.join(BENCHMARK_DIR, reqFolder) : baseSessionsRoot;
+        const taskContainerDir = path.join(targetRoot, rawSlug);
+        const wsDir = path.join(taskContainerDir, "workspace");
+        const outDir = path.join(taskContainerDir, "out");
+        await mkdir(wsDir, { recursive: true });
+        await writeFile(path.join(wsDir, "task.md"), `# ${rawSlug}\n\n${taskPrompt}\n`, "utf8");
+        const swarmArgs = [
+          path.join(REPO_ROOT, "pi_swarm.mjs"),
+          "--mode", runMode,
+          ...(dynamicTree ? ["--dynamic-tree"] : []),
+          wsDir,
+          outDir,
+          `# ${rawSlug}\n\n${taskPrompt}`,
+        ];
+        benchmarkChild = spawn(process.execPath, swarmArgs, {
+          cwd: REPO_ROOT,
+          stdio: "ignore",
+          env: {
+            ...process.env,
+            PI_SWARM_MODE: runMode,
+            PI_SWARM_DYNAMIC_TREE: dynamicTree ? "1" : "0",
+            PI_SWARM_NIM_WINDOW_PATH: process.env.PI_SWARM_NIM_WINDOW_PATH ?? "/tmp/pi-swarm-nim-window-lcb.json",
+            PI_SWARM_EXPERIENCE_LIBRARY: path.join(targetRoot, "library"),
+          },
+        });
+        benchmarkChild.once("exit", () => {
+          benchmarkChild = null;
+          sessionIndex = null;
+        });
+        benchmarkChild.once("error", () => {
+          benchmarkChild = null;
+        });
+        const nextStatus = await getBenchmarkStatus(reqFolder);
+        return sendJson(response, 200, { started: true, slug: rawSlug, runMode, dynamicTree, status: nextStatus }, "POST");
+      } catch {
+        return sendJson(response, 400, { error: "Could not launch custom swarm task." }, "POST");
       }
     }
     if (request.method !== "GET" && request.method !== "HEAD") {

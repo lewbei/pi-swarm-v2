@@ -77,14 +77,30 @@
                   <button id="btn-new-session-folder" class="quiet-button new-folder-btn" type="button" title="Create or switch to a new isolated benchmark session folder">+ New</button>
                 </div>
               </div>
+              <div class="benchmark-folder-row" style="margin-top:4px;">
+                <label class="session-folder-label" for="rsi-mode-select">RSI Mode</label>
+                <div class="session-folder-picker">
+                  <select id="rsi-mode-select" class="filter-select session-folder-select" aria-label="Select RSI execution mode">
+                    <option value="execute">Execute RSI (Code)</option>
+                    <option value="plan">Plan RSI (PLAN.md)</option>
+                    <option value="plan-then-execute">Plan → Execute RSI</option>
+                  </select>
+                  <label class="toggle-chip" title="Unfixed Dream-RSI dynamic tree exploration (--dynamic-tree)" style="font-size:11px;padding:3px 7px;">
+                    <input id="rsi-dynamic-tree-toggle" type="checkbox" checked>
+                    <span>Dynamic Tree</span>
+                  </label>
+                </div>
+              </div>
               <div class="benchmark-status-row">
                 <span id="benchmark-state-pill" class="status-badge status-unknown">Idle</span>
                 <span id="benchmark-status-text" class="benchmark-status-text" aria-live="polite">Benchmark idle</span>
               </div>
               <div class="benchmark-actions-row">
                 <button id="btn-resume-benchmark" class="quiet-button benchmark-resume-btn" type="button">▶ Resume Benchmark</button>
+                <button id="btn-launch-custom-task" class="quiet-button new-folder-btn" type="button" title="Launch a custom Plan RSI or Execute RSI task in the selected folder">+ Run Task</button>
                 <button id="btn-retry-interrupted" class="quiet-button benchmark-retry-btn" type="button" title="Archive and re-run interrupted sessions">↻ Retry Interrupted</button>
                 <button id="btn-pause-benchmark" class="quiet-button benchmark-pause-btn" type="button" title="Finish current task cleanly and pause before next task" disabled>⏸ Pause After Task</button>
+                <button id="btn-stop-benchmark" class="quiet-button benchmark-pause-btn" type="button" title="Stop active benchmark or task immediately">⏹ Stop</button>
               </div>
             </div>
             <search class="session-search-box" aria-label="Filter saved sessions">
@@ -103,6 +119,7 @@
                 <button type="button" class="session-filter-pill" data-session-filter="running" aria-pressed="false">⚡ Running</button>
                 <button type="button" class="session-filter-pill" data-session-filter="failed" aria-pressed="false">✕ Failed</button>
                 <button type="button" class="session-filter-pill" data-session-filter="t2" aria-pressed="false">🌳 T2+</button>
+                <button type="button" class="session-filter-pill" data-session-filter="plan" aria-pressed="false">📋 Plan RSI</button>
               </div>
             </search>
             <p id="sessions-status" class="sessions-status" role="status">Loading persisted sessions…</p>

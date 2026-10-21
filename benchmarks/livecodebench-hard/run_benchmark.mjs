@@ -342,6 +342,8 @@ function runSingleTask(idx, manifestMap) {
     const t0 = Date.now();
     const meta = manifestMap.get(idx) ?? {};
     console.log(`[${new Date().toISOString()}] STARTING ${slug} (${meta.platform ?? "?"}:${meta.question_id ?? "?"} - ${meta.question_title ?? ""}) ...`);
+    const isPlanMode = process.env.PI_SWARM_MODE === "plan";
+    const isDynamic = process.env.PI_SWARM_DYNAMIC_TREE === "1";
     const child = spawn(
       process.execPath,
       [path.join(REPO_ROOT, "pi_swarm.mjs"), workspaceDir, outDir, promptText],
@@ -349,8 +351,8 @@ function runSingleTask(idx, manifestMap) {
         cwd: REPO_ROOT,
         env: {
           ...process.env,
-          PI_SWARM_MAX_TREES: process.env.PI_SWARM_MAX_TREES ?? "3",
-          PI_SWARM_MAX_EXPANSIONS: process.env.PI_SWARM_MAX_EXPANSIONS ?? "2",
+          PI_SWARM_MAX_TREES: process.env.PI_SWARM_MAX_TREES ?? (isDynamic ? "auto" : "3"),
+          PI_SWARM_MAX_EXPANSIONS: process.env.PI_SWARM_MAX_EXPANSIONS ?? (isDynamic ? "auto" : "2"),
           PI_SWARM_NIM_REQUESTS_PER_MINUTE: process.env.PI_SWARM_NIM_REQUESTS_PER_MINUTE ?? "40",
           PI_SWARM_NIM_MIN_SPACING_MS: process.env.PI_SWARM_NIM_MIN_SPACING_MS ?? "1500",
           PI_SWARM_NIM_MAX_INFLIGHT: process.env.PI_SWARM_NIM_MAX_INFLIGHT ?? "4",
@@ -359,8 +361,8 @@ function runSingleTask(idx, manifestMap) {
           PI_SWARM_NIM_MAX_RUN_ATTEMPTS: process.env.PI_SWARM_NIM_MAX_RUN_ATTEMPTS ?? "400",
           PI_SWARM_NIM_WINDOW_PATH: process.env.PI_SWARM_NIM_WINDOW_PATH ?? "/tmp/pi-swarm-nim-window-lcb.json",
           PI_SWARM_EXPERIENCE_LIBRARY: process.env.PI_SWARM_EXPERIENCE_LIBRARY ?? path.join(RUNS_ROOT, "library"),
-          PI_SWARM_CHECK: checkJsonPath,
-          ...(fs.existsSync(guidancePath)
+          ...(isPlanMode ? {} : { PI_SWARM_CHECK: checkJsonPath }),
+          ...(fs.existsSync(guidancePath) && !isPlanMode
             ? { PI_SWARM_PLANNER_GUIDANCE: process.env.PI_SWARM_PLANNER_GUIDANCE ?? guidancePath }
             : {}),
         },

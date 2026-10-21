@@ -205,14 +205,22 @@ function matchesSessionQuickFilter(session, filterMode) {
   if (!filterMode || filterMode === "all") return true;
   const st = String(session?.status ?? "").toUpperCase();
   const isSolved = isSessionSolved(session);
-  if (filterMode === "solved") return isSolved;
-  if (filterMode === "running") return st === "RUNNING";
-  if (filterMode === "failed") return !isSolved && st !== "RUNNING";
-  if (filterMode === "t2") {
-    const treeIds = sessionTreeIds(session);
-    return treeIds.length > 1 || (Number.isSafeInteger(session?.treeCount) && session.treeCount > 1);
+  switch (filterMode) {
+    case "solved":
+      return isSolved;
+    case "running":
+      return st === "RUNNING";
+    case "failed":
+      return !isSolved && st !== "RUNNING";
+    case "t2": {
+      const treeIds = sessionTreeIds(session);
+      return treeIds.length > 1 || (Number.isSafeInteger(session?.treeCount) && session.treeCount > 1);
+    }
+    case "plan":
+      return session?.runMode === "plan" || session?.runMode === "plan-then-execute";
+    default:
+      return true;
   }
-  return true;
 }
 
 function createSessionCardNode(session) {
@@ -2926,20 +2934,27 @@ async function triggerBenchmarkPauseToggle() {
 async function triggerBenchmarkResume(retryInterrupted = false) {
   const resumeBtn = $("btn-resume-benchmark");
   const retryBtn = $("btn-retry-interrupted");
+  const runMode = $("rsi-mode-select")?.value || "execute";
+  const dynamicTree = $("rsi-dynamic-tree-toggle")?.checked !== false;
   if (resumeBtn) resumeBtn.disabled = true;
   if (retryBtn) retryBtn.disabled = true;
   try {
     const response = await fetch("/api/benchmark/resume", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ retryInterrupted: Boolean(retryInterrupted), sessionFolder: currentSessionFolder }),
+      body: JSON.stringify({
+        retryInterrupted: Boolean(retryInterrupted),
+        sessionFolder: currentSessionFolder,
+        runMode,
+        dynamicTree,
+      }),
     });
     if (response.ok) {
       const toast = $("toast");
       if (toast) {
         toast.textContent = retryInterrupted
-          ? "Archived interrupted runs and resumed benchmark"
-          : "Benchmark resumed in background";
+          ? `Archived interrupted runs and resumed (${runMode})`
+          : `Benchmark resumed in ${runMode} mode`;
         toast.classList.add("show");
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => toast.classList.remove("show"), 2000);
@@ -2948,6 +2963,60 @@ async function triggerBenchmarkResume(retryInterrupted = false) {
   } catch {
     // Ignore network error
   }
+  await refreshBenchmarkStatus();
+  await pollLiveUpdates(false);
+}
+
+async function triggerBenchmarkStop() {
+  try {
+    const response = await fetch("/api/benchmark/stop", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ sessionFolder: currentSessionFolder }),
+    });
+    if (response.ok) {
+      const toast = $("toast");
+      if (toast) {
+        toast.textContent = "Stopped active benchmark/task process";
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 2000);
+      }
+    }
+  } catch {}
+  await refreshBenchmarkStatus();
+}
+
+async function triggerCustomTaskLaunch() {
+  if (typeof prompt !== "function") return;
+  const runMode = $("rsi-mode-select")?.value || "plan";
+  const dynamicTree = $("rsi-dynamic-tree-toggle")?.checked !== false;
+  const rawName = prompt(`Task slug for ${runMode.toUpperCase()} RSI run in folder '${currentSessionFolder}':`, `PLAN_${new Date().toISOString().slice(11, 19).replace(/:/g, "")}`);
+  if (!rawName) return;
+  const rawPrompt = prompt(`Enter task prompt for '${rawName}' (mode: ${runMode}, dynamicTree: ${dynamicTree}):`, "Design a winning PayPal AI Hackathon agentic commerce MVP using PayPal Orders v2 and Invoicing APIs.");
+  if (!rawPrompt || !rawPrompt.trim()) return;
+  try {
+    const response = await fetch("/api/swarm/launch", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        sessionFolder: currentSessionFolder,
+        taskName: rawName.trim(),
+        taskPrompt: rawPrompt.trim(),
+        runMode,
+        dynamicTree,
+      }),
+    });
+    if (response.ok) {
+      const toast = $("toast");
+      if (toast) {
+        toast.textContent = `Launched ${rawName.trim()} in ${runMode} mode`;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 2400);
+      }
+    }
+  } catch {}
   await refreshBenchmarkStatus();
   await pollLiveUpdates(false);
 }
@@ -2990,6 +3059,8 @@ $("refresh").addEventListener("click", () => void refreshAll(true));
 $("btn-resume-benchmark")?.addEventListener("click", () => void triggerBenchmarkResume(false));
 $("btn-retry-interrupted")?.addEventListener("click", () => void triggerBenchmarkResume(true));
 $("btn-pause-benchmark")?.addEventListener("click", () => void triggerBenchmarkPauseToggle());
+$("btn-stop-benchmark")?.addEventListener("click", () => void triggerBenchmarkStop());
+$("btn-launch-custom-task")?.addEventListener("click", () => void triggerCustomTaskLaunch());
 $("session-folder-select")?.addEventListener("change", () => {
   const nextFolder = $("session-folder-select")?.value || "runs";
   userPinnedFolder = true;
