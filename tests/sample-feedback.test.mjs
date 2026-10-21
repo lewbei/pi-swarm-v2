@@ -488,4 +488,103 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.equal(solvedTreeObj.verifiedSuccess, 1);
   assert.equal(solvedTreeObj.bestQuality, 1.0);
   assert.ok(solvedTreeObj.objectiveScore > partialTreeObj.objectiveScore, "Verified tree strictly outscores unverified partial tree");
+
+  // 3-Mode RSI CLI parser, Dynamic Dream-RSI Tree limits & Mode 1 (Planning RSI) default check verification
+  const { resolveRunMode, parseExecutionCliArgs, prepareDefaultPlanCheck, readLimits } = await import("../pi_swarm.mjs");
+  const dynLimits = readLimits({ PI_SWARM_MAX_TREES: "auto", PI_SWARM_MAX_EXPANSIONS: "auto" });
+  assert.equal(dynLimits.dynamicTree, true);
+  assert.equal(dynLimits.maxTrees, 10);
+  assert.equal(dynLimits.maxExpansions, 6);
+  assert.equal(dynLimits.treesSource, "dynamic-dream-rsi");
+  const parsedDynCli = parseExecutionCliArgs(["--mode", "plan", "--dynamic-tree", "./ws", "./out", "Plan task"]);
+  assert.equal(parsedDynCli.dynamicTree, true);
+  assert.equal(resolveRunMode(undefined), "execute");
+  assert.equal(resolveRunMode("plan"), "plan");
+  assert.equal(resolveRunMode("plan-then-execute"), "plan-then-execute");
+  assert.equal(resolveRunMode("auto"), "plan-then-execute");
+  assert.throws(() => resolveRunMode("invalid-mode"), /PI_SWARM_MODE must be plan, execute, or plan-then-execute/);
+
+  const parsedPlanCli = parseExecutionCliArgs(["--mode", "plan", "./ws", "./out", "Design", "distributed", "cache"]);
+  assert.equal(parsedPlanCli.mode, "plan");
+  assert.equal(parsedPlanCli.workspaceArg, "./ws");
+  assert.equal(parsedPlanCli.outArg, "./out");
+  assert.equal(parsedPlanCli.task, "Design distributed cache");
+
+  const parsedExecWithPlanCli = parseExecutionCliArgs(["--mode=execute", "--plan", "./champ/PLAN.md", "./ws", "./out", "Build cache"]);
+  assert.equal(parsedExecWithPlanCli.mode, "execute");
+  assert.equal(parsedExecWithPlanCli.suppliedPlanPath, "./champ/PLAN.md");
+
+  const tmpPlanCheckRoot = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-plan-check-"));
+  try {
+    const tmpSynth = path.join(tmpPlanCheckRoot, "synth");
+    const tmpOut = path.join(tmpPlanCheckRoot, "out");
+    const tmpWs = path.join(tmpPlanCheckRoot, "ws");
+    await mkdir(tmpSynth, { recursive: true });
+    await mkdir(tmpOut, { recursive: true });
+    await mkdir(tmpWs, { recursive: true });
+    const planCheck = await prepareDefaultPlanCheck(tmpSynth, tmpOut, tmpWs);
+    assert.deepEqual(planCheck.deliverables, ["PLAN.md"]);
+    assert.ok(planCheck.samples);
+  } finally {
+    await rm(tmpPlanCheckRoot, { recursive: true, force: true });
+  }
+});
+
+test("Planning RSI mode (--mode plan --dynamic-tree) runs 10-point Docker plan check, repairs draft via run_samples, and exports verified PLAN.md", async () => {
+  const folder = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-plan-rsi-e2e-"));
+  try {
+    const out = path.join(folder, "run-plan");
+    const env = {};
+    for (const key of ["HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "XDG_RUNTIME_DIR", "DOCKER_HOST", "DOCKER_CONTEXT",
+      "DOCKER_CONFIG", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"]) {
+      if (process.env[key] !== undefined) env[key] = process.env[key];
+    }
+    env.PATH = (process.env.PATH || "").split(path.delimiter).filter(item => item !== path.join(root, "tests/mocks")).join(path.delimiter);
+    Object.assign(env, {
+      PI_PROVIDER: "mock",
+      PI_MODEL: "mock",
+      PI_SWARM_SDK_MODULE: path.join(root, "tests/mocks/sample-feedback-sdk.mjs"),
+      PI_SWARM_HARNESS2_RSI: "1",
+      PI_SWARM_POLICY_IMPROVEMENT: "0",
+      SWARM_SAMPLE_CASE: "plan-rsi",
+    });
+    const task = "Design a fault-tolerant sharded LRU cache with O(1) operations and clean control flow.";
+    const child = spawn(
+      process.execPath,
+      [path.join(root, "pi_swarm.mjs"), "--mode", "plan", "--dynamic-tree", path.join(fixture, "workspace"), out, task],
+      { env, cwd: folder },
+    );
+    let output = "";
+    child.stdout.on("data", chunk => output += chunk);
+    child.stderr.on("data", chunk => output += chunk);
+    const code = await new Promise((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });
+    assert.equal(code, 0, output);
+
+    const report = JSON.parse(await readFile(path.join(out, "run.json"), "utf8"));
+    assert.equal(report.runMode, "plan");
+    assert.equal(report.config.runMode, "plan");
+    assert.equal(report.config.dynamicTree, true);
+    assert.equal(report.config.maxTrees, 10);
+    assert.equal(report.config.maxExpansions, 6);
+    assert.deepEqual(report.check.deliverables, ["PLAN.md"]);
+
+    const a1 = report.trees[0].branches.find(b => b.id === "A").revisions[0];
+    assert.equal(a1.sampleChecks.length, 2);
+    assert.equal(a1.sampleChecks[0].status, "FAIL", "First draft fails public sample check #0");
+    assert.match(a1.sampleChecks[0].stderr, /FAIL on PUBLIC case #0: COUNTEREXAMPLE PLAN\.md is too short/);
+    assert.equal(a1.sampleChecks[1].status, "PASS", "Repaired PLAN.md passes public sample check #1");
+    assert.equal(a1.sampleChecks[1].trialDirection, "IMPROVED");
+    assert.equal(a1.checks.status, "PASS");
+    assert.match(a1.checks.stdout, /PASS 10\/10 \(3 public \+ 7 private\)/);
+    assert.equal(a1.sprReward.spr, 1.5);
+    assert.equal(a1.sprReward.trialOutcome, "SOLVED_CHECKS");
+    assert.equal(a1.acceptanceStatus, "ACCEPTED");
+
+    const exportedPlanDir = report.champion?.workspace || report.verifiedCandidates?.[0]?.workspace;
+    assert.ok(exportedPlanDir, "Verified plan workspace is exported");
+    const exportedPlanMd = await readFile(path.join(exportedPlanDir, "PLAN.md"), "utf8");
+    assert.match(exportedPlanMd, /# Master Architecture Plan/);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });

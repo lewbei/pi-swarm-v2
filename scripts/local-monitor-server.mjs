@@ -1712,9 +1712,11 @@ async function discoverSessions(config = {}) {
       const championId = run.champion?.branchId
         ? sanitizeForDisplay(`${run.champion.treeId ? `${run.champion.treeId}/` : ""}${run.champion.revisionId ?? run.champion.branchId}`)
         : null;
+      const runMode = sanitizeForDisplay(run.runMode ?? run.config?.runMode ?? "execute");
       parsedSummary = {
         rawRunId,
         taskTitle,
+        runMode,
         rawStatus: String(run.status ?? "unknown"),
         hasFinishedAt: Boolean(run.finishedAt || run.completedAt),
         startedAt: timestampOf({ startedAt: run.startedAt }),
@@ -1751,6 +1753,7 @@ async function discoverSessions(config = {}) {
       sessionFolder: sanitizeForDisplay(rawSessionFolder),
       runId: sanitizeForDisplay(parsedSummary.rawRunId),
       taskTitle: parsedSummary.taskTitle,
+      runMode: parsedSummary.runMode ?? "execute",
       status: sanitizeForDisplay(rawStatus),
       startedAt: parsedSummary.startedAt,
       finishedAt: parsedSummary.finishedAt,

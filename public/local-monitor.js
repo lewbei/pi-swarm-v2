@@ -227,6 +227,10 @@ function createSessionCardNode(session) {
   const treeIds = sessionTreeIds(session);
   const isMultiTree = treeIds.length > 1 || (Number.isSafeInteger(session.treeCount) && session.treeCount > 1);
   const badgesWrap = element("span", "session-badges-wrap");
+  if (session.runMode && session.runMode !== "execute") {
+    const modeLabel = session.runMode === "plan" ? "PLAN RSI" : "PLAN→EXEC";
+    badgesWrap.append(element("span", "session-tree-badge is-multi-tree", modeLabel));
+  }
   if (isMultiTree) {
     badgesWrap.append(element("span", "session-tree-badge is-multi-tree", treeIds.join(" → ")));
   }

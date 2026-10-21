@@ -66,8 +66,32 @@ async function runWorker(prompt, options, output) {
     write("buggy");
   } else if (mode === "real-syntax") {
     write("syntax");
+  } else if (mode === "plan-rsi") {
+    fs.writeFileSync(path.join(options.cwd, "PLAN.md"), "# Draft Plan\n## 1. Objective\nTODO fill details\n");
+    if (tool) {
+      const first = await call();
+      if (first && /STATUS: FAIL/.test(first)) {
+        const fullMd = [
+          "# Master Architecture Plan",
+          "## 1. Objective & Scope",
+          "Design a clean, fault-tolerant distributed key-value cache with deterministic eviction and bounded latency.",
+          "## 2. Architecture & Component Contracts",
+          "Split the system into a RequestRouter and a ShardedLRUCache with strict ownership and zero shared mutable globals.",
+          "## 3. Clean Control Flow Design",
+          "Use early-return guard clauses at entry points, frozen command dispatch tables instead of if/else ladders, and switch-case state transitions.",
+          "## 4. Complexity, Edge Cases & Verification",
+          "Time complexity O(1) amortized per get/put; space complexity O(C) bounded by capacity C.",
+          "- Edge case 1: Capacity = 1 immediate eviction on second insert",
+          "- Edge case 2: Duplicate key update moves node to MRU head without growing size",
+          "- Edge case 3: Expired TTL entry treated as cache miss and unlinked immediately",
+          "- Verification check: Run unit and property-based stress tests on get/put/evict invariants",
+        ].join("\n\n") + "\n";
+        fs.writeFileSync(path.join(options.cwd, "PLAN.md"), fullMd);
+        await call();
+      }
+    }
   }
-  return "Wrote solution.py.";
+  return "Wrote deliverables.";
 }
 
 function verifierReply(prompt) {
@@ -93,7 +117,7 @@ export async function createAgentSession(options) {
     model: actualModel,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     async prompt(prompt) {
-      const output = process.argv[3];
+      const output = process.argv[process.argv.length - 2];
       if (!output || !path.isAbsolute(output)) throw new Error("Sample fixture requires an absolute CLI output");
       const role = roleFor(prompt);
       fs.appendFileSync(path.join(output, "sdk-calls.jsonl"), JSON.stringify({ role, prompt, tools: options.tools || [],
