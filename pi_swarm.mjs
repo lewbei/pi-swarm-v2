@@ -5115,9 +5115,11 @@ def main():
     if len(bullets) < 5 or not re.search(r"\\b(?:phase\\s*[123]|step\\s*[123]|task\\s*[123])\\b", low):
         fail("PRIVATE", 4, f"PLAN.md must include a Phased Build Order (Phase 1, Phase 2, Phase 3) and at least 5 bulleted/numbered items (found {len(bullets)})")
 
-    # PRIVATE case #5: Edge cases, risks, failure modes, or boundary conditions
-    if not re.search(r"\\b(?:edge|boundary|corner|empty|disconnected|limit|minimum|maximum|base case|risk|failure|timeout|fallback|error|security|fraud)\\b", low):
-        fail("PRIVATE", 5, "PLAN.md must document boundary/edge cases or failure recovery")
+    # PRIVATE case #5: Deterministic guardrails, edge cases, failure recovery, and no fake/simulated core loops
+    if re.search(r"\\bsimulates?\\s+(?:vendor\\s+)?negotiation\\b|\\bmock\\s+negotiation\\b", low):
+        fail("PRIVATE", 5, "PLAN.md must specify a real multi-agent/algorithmic mechanism (e.g. Buyer vs. competing Vendor Agents with tiered pricing + constraint solving), NOT 'simulate negotiation'")
+    if not re.search(r"\\b(?:guardrail|idempoten|sha-?256|policy|invariant|edge|boundary|corner|empty|disconnected|limit|minimum|maximum|base case|risk|failure|timeout|fallback|error|security|fraud|escrow|authorize)\\b", low):
+        fail("PRIVATE", 5, "PLAN.md must document deterministic safety guardrails, idempotency/invariants, boundary/edge cases, or failure recovery")
 
     # PRIVATE case #6: Comprehensive 6-section engineering blueprint length (>= 650 chars) and verification commands
     if not re.search(r"\\b(?:verif|test|pytest|node --test|curl|npm test|sample|walkthrough|trace|check|demo|judg)\\b", low):
@@ -5482,16 +5484,19 @@ const PLAN_ARCHETYPE_RULES = Object.freeze([
     archetype: "hackathon_product",
     pattern: /\b(?:hackathon|paypal|pitch|mvp|demo|startup|fintech|payment|checkout|invoice|merchant|wallet|bounty|judg\w*)\b/i,
     sectionsText: "## 1. Problem, Pitch & System Data Flow, ## 2. Shared Data Models & State Schema, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Logic & Algorithms, ## 5. Clean Control-Flow State Dispatch Table, ## 6. Phased Build Order (Phase 1..3), Edge Cases & Verification",
+    plannerDirective: "Design a 1st-Place Hackathon-Winning Architecture (NEVER design mocked/simulated single-agent loops or backend-only CRUD): (1) Multi-Actor / Algorithmic Depth: specify a real multi-agent or algorithmic optimization loop (e.g. Buyer Agent vs. competing Vendor Agents with tiered volume pricing and constraint solving, not 'simulate negotiation'); (2) Deterministic Safety & Spend Shield: include `src/guardrails.mjs` (`verifySpendPolicy(state, quote)`) between the AI and payment APIs enforcing hard budget ceilings, SHA-256 quote-hash binding, prompt-injection defense, and `PayPal-Request-Id` idempotency keys; (3) Deep API Lifecycle: use multi-step API primitives (e.g. PayPal Orders v2 `intent: AUTHORIZE` escrow hold -> guardrail/delivery check -> `captureOrder` + Invoicing v2 `/v2/invoicing/invoices`); (4) Full-Stack Live Demo & Prize Stacking: include `public/index.html` (interactive live War-Room UI with AG Grid vendor comparison matrix, live state-machine trace, and < 3-minute demo flow) alongside `src/paypal.mjs`, `src/guardrails.mjs`, `src/agent.mjs`, and `tests/flow.test.mjs`.",
   },
   {
     archetype: "research_experiment",
     pattern: /\b(?:research|paper|ablation|hypothesis|dataset|training|evaluation metric|theorem|proof)\b/i,
     sectionsText: "## 1. Hypothesis & Methodology Data Flow, ## 2. Shared Data Schemas & Tensor/State Shapes, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Algorithms & Equations, ## 5. Clean Control-Flow State Dispatch Table, ## 6. Phased Experiment Order (Phase 1..3), Baselines & Verification",
+    plannerDirective: "Design a rigorous research experiment architecture: specify exact mathematical objective/loss equations, tensor/state shapes, matched baseline ablation controls, deterministic seeds, and evaluation scripts.",
   },
   {
     archetype: "software_architecture",
     pattern: /\b(?:full-stack|frontend|backend|microservice|database|rest api|graphql|web app|cli tool|service|dashboard|repository)\b/i,
     sectionsText: "## 1. System Objective & Data Flow, ## 2. Shared Data Models & State Schema, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Logic & Algorithms, ## 5. Clean Control-Flow State Dispatch Table, ## 6. Phased Build Order (Phase 1..3), Edge Cases & Verification",
+    plannerDirective: "Design a production-grade full-stack architecture: specify exact shared state schemas, deterministic validation/idempotency guards, O(1)/O(log N) hot-path data structures, frontend/backend contracts, and integration tests.",
   },
 ]);
 
@@ -5501,6 +5506,7 @@ export function classifyPlanArchetype(taskText) {
   return {
     archetype: "algorithmic_solver",
     sectionsText: "## 1. Objective & Data Flow, ## 2. Data Structures & State Schema, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Algorithm & Recurrence, ## 5. Clean Control-Flow State Dispatch Table, ## 6. Phased Build Order (Phase 1..3), Complexity & Verification",
+    plannerDirective: "Design an optimal algorithmic solver: specify exact state invariants/recurrence relations, O(N) or O(N log N) complexity bounds, boundary base cases (N=0, 1), and modular helper functions.",
   };
 }
 
@@ -6640,9 +6646,9 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     : "";
   const planArchetype = classifyPlanArchetype(task);
   const planModePlannerInstruction = report.config?.runMode === "plan"
-    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), you are the Principal Systems Architect. In assignment.strategy, explicitly specify: (a) the Shared Data Models / State Schema fields (e.g. SessionState = { id, items, budgetUsd, quoteUsd, round, status }), (b) the File Structure Map (3-4 files e.g. src/paypal.mjs, src/agent.mjs, src/server.mjs, tests/flow.test.mjs and what each file imports/exports), and (c) the exact Function Signatures + step-by-step internal logic inside each function. In assignment.instruction, instruct workers to call write IMMEDIATELY to create a 6-section PLAN.md (${planArchetype.sectionsText}) containing those exact schemas, file contracts, per-function logic steps, a Control-Flow State Dispatch Table (| State | Guard | Function | Fallback |), and a Phased Build Order (Phase 1, Phase 2, Phase 3) with quantitative bounds and runnable test commands, then call run_samples.`
+    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), you are the Principal Systems Architect. ${planArchetype.plannerDirective} In assignment.strategy, explicitly specify: (a) the Shared Data Models / State Schema fields (e.g. SessionState = { id, items, budgetUsd, quoteUsd, quoteSha256, idempotencyKey, status }), (b) the Full-Stack File Structure Map (e.g. src/paypal.mjs, src/guardrails.mjs, src/agent.mjs, public/index.html, tests/flow.test.mjs and what each file imports/exports), and (c) the exact Function Signatures + step-by-step internal logic inside each function. In assignment.instruction, instruct workers to call write IMMEDIATELY to create a 6-section PLAN.md (${planArchetype.sectionsText}) containing those exact schemas, file contracts, per-function logic steps, a Control-Flow State Dispatch Table (| State | Guard | Function | Fallback |), and a Phased Build Order (Phase 1, Phase 2, Phase 3) with quantitative bounds, < 3-minute live demo flow, and runnable test commands, then call run_samples.`
     : (useHarness2Rsi
-        ? " Act as a Principal Architect: in assignment.strategy, lock in the exact data structures/state representation, algorithm or file/function breakdown, and asymptotic complexity; in assignment.instruction, specify the exact function signatures, internal step-by-step logic, clean control-flow rules (guard clauses and lookup/dispatch tables), and verification steps."
+        ? ` Act as a Principal Architect (${planArchetype.archetype}): ${planArchetype.plannerDirective} In assignment.strategy, lock in the exact data structures/state representation, algorithm or file/function breakdown, and asymptotic complexity; in assignment.instruction, specify the exact function signatures, internal step-by-step logic, clean control-flow rules (guard clauses and lookup/dispatch tables), and verification steps.`
         : "");
   const initialPrompt =
     `Inspect the unchanged original baseline. Do not edit files. Create one shared solution plan for this tree. All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} will independently implement this same plan for the complete TASK. Each worker may revise its own branch over several expansions; the shared plan stays fixed during this tree. ` +
