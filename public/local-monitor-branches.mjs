@@ -224,6 +224,17 @@ export function extractChampionInfo(snapshot) {
           break;
         }
       }
+      if (!rawBranch) {
+        const repCand = snapshot?.run?.verifiedCandidates?.[0]
+          || trees.flatMap(t => Array.isArray(t?.verifiedCandidates) ? t.verifiedCandidates : [])[0]
+          || null;
+        if (repCand) {
+          rawBranch = repCand.branchId ?? repCand.branch ?? null;
+          rawTreeId = rawTreeId || repCand.treeId || null;
+          rawRevisionId = rawRevisionId || repCand.revisionId || null;
+          reason = reason || "Verified candidate pool representative (multiple branches passed checks + review)";
+        }
+      }
     }
   }
 

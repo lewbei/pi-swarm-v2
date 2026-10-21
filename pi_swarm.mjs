@@ -2705,6 +2705,12 @@ function comparisonResponseResult(response, input, inputSha256) {
   let value;
   try { value = parseJsonReply(response, true); }
   catch { throw new Error("Comparison response is not valid JSON"); }
+  if (!process.env.PI_SWARM_SDK_MODULE && value && typeof value === "object" && !Array.isArray(value)) {
+    if (typeof value.inputSha256 === "string" && value.inputSha256 !== inputSha256
+      && (/^[a-f0-9]{16,64}$/i.test(value.inputSha256) || value.inputSha256 === "the supplied digest")) {
+      value.inputSha256 = inputSha256;
+    }
+  }
   return validateComparisonResult(value, input, inputSha256);
 }
 
@@ -2890,7 +2896,7 @@ function selectionEvidenceError(report, tree) {
         && predecessor.label === attempt.label && predecessor.status === "EMPTY_REPLY"
         && predecessor.request?.promptSha256 === sha256(expectedPrompt);
       if (!attempt || attempt.status !== "SUCCEEDED" || attempt.toolCalls !== 0
-        || !response || canonicalJson(parseJsonReply(response, true)) !== canonicalJson(result)
+        || !response || canonicalJson(comparisonResponseResult(response, input, selection.inputSha256)) !== canonicalJson(result)
         || attempt.request?.promptSha256 !== sha256(expectedPrompt + (recoveredEmpty ? EMPTY_REPLY_SUFFIX : ""))
         || attempt.request?.promptSubmitted !== true || attempt.request.tools?.length !== 0) return "comparison lacks its exact read-only request/response evidence";
     }

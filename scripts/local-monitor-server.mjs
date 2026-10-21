@@ -1709,8 +1709,9 @@ async function discoverSessions(config = {}) {
         : [];
       const treeCount = treeIds.length;
       const latestTreeId = treeIds.at(-1) ?? null;
-      const championId = run.champion?.branchId
-        ? sanitizeForDisplay(`${run.champion.treeId ? `${run.champion.treeId}/` : ""}${run.champion.revisionId ?? run.champion.branchId}`)
+      const repChamp = run.champion ?? run.verifiedCandidates?.[0] ?? null;
+      const championId = repChamp?.branchId
+        ? sanitizeForDisplay(`${repChamp.treeId ? `${repChamp.treeId}/` : ""}${repChamp.revisionId ?? repChamp.branchId}`)
         : null;
       const runMode = sanitizeForDisplay(run.runMode ?? run.config?.runMode ?? "execute");
       parsedSummary = {
