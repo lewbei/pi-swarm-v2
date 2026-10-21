@@ -523,14 +523,14 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     await mkdir(tmpOut, { recursive: true });
     await mkdir(tmpWs, { recursive: true });
     const planCheck = await prepareDefaultPlanCheck(tmpSynth, tmpOut, tmpWs);
-    assert.deepEqual(planCheck.deliverables, ["PLAN.md", "PLAN.json"]);
+    assert.deepEqual(planCheck.deliverables, ["PLAN.md"]);
     assert.ok(planCheck.samples);
   } finally {
     await rm(tmpPlanCheckRoot, { recursive: true, force: true });
   }
 });
 
-test("Planning RSI mode (--mode plan --dynamic-tree) runs 10-point Docker plan check, repairs draft via run_samples, and exports verified PLAN.md & PLAN.json", async () => {
+test("Planning RSI mode (--mode plan --dynamic-tree) runs 10-point Docker plan check, repairs draft via run_samples, and exports verified PLAN.md", async () => {
   const folder = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-plan-rsi-e2e-"));
   try {
     const out = path.join(folder, "run-plan");
@@ -566,13 +566,13 @@ test("Planning RSI mode (--mode plan --dynamic-tree) runs 10-point Docker plan c
     assert.equal(report.config.dynamicTree, true);
     assert.equal(report.config.maxTrees, 10);
     assert.equal(report.config.maxExpansions, 6);
-    assert.deepEqual(report.check.deliverables, ["PLAN.md", "PLAN.json"]);
+    assert.deepEqual(report.check.deliverables, ["PLAN.md"]);
 
     const a1 = report.trees[0].branches.find(b => b.id === "A").revisions[0];
     assert.equal(a1.sampleChecks.length, 2);
     assert.equal(a1.sampleChecks[0].status, "FAIL", "First draft fails public sample check #0");
     assert.match(a1.sampleChecks[0].stderr, /FAIL on PUBLIC case #0: COUNTEREXAMPLE PLAN\.md is too short/);
-    assert.equal(a1.sampleChecks[1].status, "PASS", "Repaired PLAN.md + PLAN.json passes public sample check #1");
+    assert.equal(a1.sampleChecks[1].status, "PASS", "Repaired PLAN.md passes public sample check #1");
     assert.equal(a1.sampleChecks[1].trialDirection, "IMPROVED");
     assert.equal(a1.checks.status, "PASS");
     assert.match(a1.checks.stdout, /PASS 10\/10 \(3 public \+ 7 private\)/);
@@ -583,9 +583,7 @@ test("Planning RSI mode (--mode plan --dynamic-tree) runs 10-point Docker plan c
     const exportedPlanDir = report.champion?.workspace || report.verifiedCandidates?.[0]?.workspace;
     assert.ok(exportedPlanDir, "Verified plan workspace is exported");
     const exportedPlanMd = await readFile(path.join(exportedPlanDir, "PLAN.md"), "utf8");
-    const exportedPlanJson = JSON.parse(await readFile(path.join(exportedPlanDir, "PLAN.json"), "utf8"));
     assert.match(exportedPlanMd, /# Master Architecture Plan/);
-    assert.equal(exportedPlanJson.components.length, 2);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

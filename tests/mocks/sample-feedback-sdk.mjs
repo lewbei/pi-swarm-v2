@@ -80,32 +80,13 @@ async function runWorker(prompt, options, output) {
           "## 3. Clean Control Flow Design",
           "Use early-return guard clauses at entry points, frozen command dispatch tables instead of if/else ladders, and switch-case state transitions.",
           "## 4. Complexity, Edge Cases & Verification",
-          "Time complexity O(1) amortized per get/put; space complexity O(C) bounded by capacity C. Verify empty key, capacity=1 eviction, and concurrent TTL expiry.",
+          "Time complexity O(1) amortized per get/put; space complexity O(C) bounded by capacity C.",
+          "- Edge case 1: Capacity = 1 immediate eviction on second insert",
+          "- Edge case 2: Duplicate key update moves node to MRU head without growing size",
+          "- Edge case 3: Expired TTL entry treated as cache miss and unlinked immediately",
+          "- Verification check: Run unit and property-based stress tests on get/put/evict invariants",
         ].join("\n\n") + "\n";
-        const fullJson = {
-          summary: "Fault-tolerant sharded LRU cache with declarative command dispatch and O(1) operations.",
-          strategy: "Partition keys across shards by hash and use doubly-linked list + hash map per shard with early-return guards.",
-          components: [
-            { name: "RequestRouter", responsibility: "Validate request keys and route to shard via declarative command table" },
-            { name: "ShardedLRUCache", responsibility: "Maintain O(1) get/put/evict invariants per shard" },
-          ],
-          controlFlow: [
-            "Early-return guard clauses on invalid/expired keys",
-            "Declarative command lookup table instead of if/else chains",
-          ],
-          complexity: "Time: O(1) amortized per operation; Space: O(N) bounded by max capacity",
-          edgeCases: [
-            "Capacity = 1 immediate eviction on second insert",
-            "Duplicate key update moves node to MRU head without growing size",
-            "Expired TTL entry treated as cache miss and unlinked immediately",
-          ],
-          verificationSteps: [
-            "Run unit tests covering get/put/evict boundary transitions",
-            "Run property-based stress test verifying size <= capacity invariant",
-          ],
-        };
         fs.writeFileSync(path.join(options.cwd, "PLAN.md"), fullMd);
-        fs.writeFileSync(path.join(options.cwd, "PLAN.json"), JSON.stringify(fullJson, null, 2) + "\n");
         await call();
       }
     }

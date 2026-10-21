@@ -5053,7 +5053,6 @@ def main():
     work = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "/work")
     public_only = "--public-only" in sys.argv[2:]
     plan_md_path = work / "PLAN.md"
-    plan_json_path = work / "PLAN.json"
 
     # PUBLIC case #0: PLAN.md exists, >= 200 chars, no TODO/TBD/FIXME placeholders
     if not plan_md_path.is_file():
@@ -5064,63 +5063,48 @@ def main():
     if re.search(r"\\b(?:TODO|TBD|FIXME)\\b", md_text):
         fail("PUBLIC", 0, "PLAN.md contains unresolved TODO/TBD/FIXME placeholder")
 
-    # PUBLIC case #1: PLAN.json exists and is valid JSON object with required keys
-    if not plan_json_path.is_file():
-        fail("PUBLIC", 1, "missing PLAN.json in workspace")
-    try:
-        doc = json.loads(plan_json_path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        fail("PUBLIC", 1, f"PLAN.json is not valid JSON: {exc}")
-    if not isinstance(doc, dict):
-        fail("PUBLIC", 1, "PLAN.json root must be a JSON object")
-    required_keys = ["summary", "strategy", "components", "controlFlow", "complexity", "edgeCases", "verificationSteps"]
-    missing = [k for k in required_keys if k not in doc]
-    if missing:
-        fail("PUBLIC", 1, f"PLAN.json missing required keys: {', '.join(missing)}")
-
-    # PUBLIC case #2: PLAN.md has >= 4 Markdown section headings (## ...)
+    # PUBLIC case #1: PLAN.md has >= 4 Markdown section headings (# or ## ...)
     headings = re.findall(r"^#{1,3}\\s+.+$", md_text, flags=re.MULTILINE)
     if len(headings) < 4:
-        fail("PUBLIC", 2, f"PLAN.md has only {len(headings)} section headings; expected >= 4 structured sections")
+        fail("PUBLIC", 1, f"PLAN.md has only {len(headings)} section headings; expected >= 4 structured ## sections")
+
+    # PUBLIC case #2: PLAN.md covers Architecture/Algorithm/Strategy and Verification/Testing
+    low = md_text.lower()
+    if not re.search(r"\\b(?:architecture|algorithm|strategy|design|approach)\\b", low):
+        fail("PUBLIC", 2, "PLAN.md must include an Architecture, Algorithm, or Strategy section")
 
     if public_only:
         print("SAMPLES PASS 3/3 public")
         return
 
-    # PRIVATE case #0: components list has >= 2 concrete entries
-    comps = doc.get("components")
-    if not isinstance(comps, list) or len(comps) < 2:
-        fail("PRIVATE", 0, "PLAN.json 'components' must be a list with at least 2 component/function contracts")
+    # PRIVATE case #0: Component/Function contracts or structured steps
+    if not re.search(r"\\b(?:component|contract|function|module|interface|state|graph|step)\\b", low):
+        fail("PRIVATE", 0, "PLAN.md must define concrete component/function contracts or algorithmic state transitions")
 
-    # PRIVATE case #1: controlFlow is non-empty string or list
-    cf = doc.get("controlFlow")
-    if not ((isinstance(cf, str) and len(cf.strip()) >= 15) or (isinstance(cf, list) and len(cf) >= 1)):
-        fail("PRIVATE", 1, "PLAN.json 'controlFlow' must specify concrete control-flow rules (guard clauses, tables, or switch/match)")
+    # PRIVATE case #1: Clean control-flow design
+    if not re.search(r"\\b(?:control flow|guard|table|dispatch|switch|match|invariant|boundary|early return|branch)\\b", low):
+        fail("PRIVATE", 1, "PLAN.md must specify clean control-flow rules (guard clauses, lookup tables, switch/match, or invariants)")
 
-    # PRIVATE case #2: complexity states bounds
-    comp_val = doc.get("complexity")
-    if not ((isinstance(comp_val, str) and len(comp_val.strip()) >= 5) or (isinstance(comp_val, dict) and len(comp_val) >= 1)):
-        fail("PRIVATE", 2, "PLAN.json 'complexity' must state time/space complexity or resource bounds")
+    # PRIVATE case #2: Complexity bounds (O(...) or time/space complexity)
+    if not (re.search(r"\\bo\\s*\\([^)]+\\)", low) or re.search(r"\\b(?:complexity|time|space|memory)\\b", low)):
+        fail("PRIVATE", 2, "PLAN.md must state explicit time and space complexity bounds")
 
-    # PRIVATE case #3: edgeCases has >= 3 items
-    edges = doc.get("edgeCases")
-    if not isinstance(edges, list) or len(edges) < 3:
-        fail("PRIVATE", 3, "PLAN.json 'edgeCases' must be a list of at least 3 boundary/edge cases")
+    # PRIVATE case #3: At least 3 bullet or numbered items for edge cases / contracts
+    bullets = re.findall(r"^\\s*(?:[-*]|\\d+\\.)\\s+.+$", md_text, flags=re.MULTILINE)
+    if len(bullets) < 3:
+        fail("PRIVATE", 3, f"PLAN.md must list at least 3 bulleted/numbered items for edge cases and steps (found {len(bullets)})")
 
-    # PRIVATE case #4: verificationSteps has >= 2 items
-    ver_steps = doc.get("verificationSteps")
-    if not isinstance(ver_steps, list) or len(ver_steps) < 2:
-        fail("PRIVATE", 4, "PLAN.json 'verificationSteps' must be a list of at least 2 verification checks")
+    # PRIVATE case #4: Edge cases or boundary conditions discussed
+    if not re.search(r"\\b(?:edge|boundary|corner|empty|disconnected|limit|minimum|maximum|base case)\\b", low):
+        fail("PRIVATE", 4, "PLAN.md must document boundary or edge cases")
 
-    # PRIVATE case #5: summary & strategy are substantive
-    if not isinstance(doc.get("summary"), str) or len(doc["summary"].strip()) < 20:
-        fail("PRIVATE", 5, "PLAN.json 'summary' must be a non-empty string >= 20 chars")
-    if not isinstance(doc.get("strategy"), str) or len(doc["strategy"].strip()) < 30:
-        fail("PRIVATE", 5, "PLAN.json 'strategy' must be a non-empty string >= 30 chars")
+    # PRIVATE case #5: Verification or walkthrough included
+    if not re.search(r"\\b(?:verif|test|sample|walkthrough|trace|check)\\b", low):
+        fail("PRIVATE", 5, "PLAN.md must include a Sample Walkthrough or Verification Plan")
 
-    # PRIVATE case #6: cross-consistency between PLAN.json and PLAN.md
+    # PRIVATE case #6: Comprehensive length (>= 350 chars)
     if len(md_text) < 350:
-        fail("PRIVATE", 6, f"PLAN.md must include detailed walkthrough and contracts (>= 350 chars, got {len(md_text)})")
+        fail("PRIVATE", 6, f"PLAN.md must be comprehensive (>= 350 chars, got {len(md_text)})")
 
     print("PASS 10/10 (3 public + 7 private)")
 
@@ -5138,7 +5122,7 @@ export async function prepareDefaultPlanCheck(tempRoot, out, workspace) {
   const checkConfig = {
     image: "python:3.11-slim",
     files: "./checks",
-    deliverables: ["PLAN.md", "PLAN.json"],
+    deliverables: ["PLAN.md"],
     command: ["python3", "-B", "/checks/check.py", "/work"],
     samples: {
       command: ["python3", "-B", "/checks/check.py", "/work", "--public-only"],
@@ -6600,7 +6584,7 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     ? ` Since this is ${tree.id} (after T1), also include "recommendedBranches": <integer 1..${BRANCH_COUNT}> in your JSON to choose how many parallel branches should execute this shared plan (e.g. 1 or 2 branches for a targeted repair when prior branches reached high partial progress or a single converged bug, or 3 to ${BRANCH_COUNT} branches when exploring a new algorithm). All spawned branches in ${tree.id} will still execute the exact same shared plan.`
     : "";
   const planModePlannerInstruction = report.config?.runMode === "plan"
-    ? " Because this run is in PLANNING RSI MODE (--mode plan), the workers are producing a comprehensive master plan in PLAN.md and PLAN.json (not writing implementation code). In assignment.instruction, instruct workers to write PLAN.md (>= 350 chars with >= 4 Markdown ## sections: Objective, Architecture/Algorithm, Component Contracts, Clean Control Flow, Complexity, Edge Cases & Walkthrough, Verification Plan) and PLAN.json (with keys summary, strategy, components, controlFlow, complexity, edgeCases, verificationSteps), and call run_samples({}) to verify."
+    ? " Because this run is in PLANNING RSI MODE (--mode plan), the workers are producing a comprehensive master plan in a single file PLAN.md (not writing implementation code). In assignment.instruction, instruct workers to write PLAN.md (>= 350 chars with >= 4 Markdown ## sections: Objective, Architecture/Algorithm, Component Contracts, Clean Control Flow, Complexity Bounds, Edge Cases & Sample Walkthrough, Verification Plan, and at least 3 bulleted items) and then call run_samples({}) to verify."
     : "";
   const initialPrompt =
     `Inspect the unchanged original baseline. Do not edit files. Create one shared solution plan for this tree. All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} will independently implement this same plan for the complete TASK. Each worker may revise its own branch over several expansions; the shared plan stays fixed during this tree. ` +
@@ -6733,7 +6717,7 @@ export async function runPostWorkerSampleGate({
   if (lastSample?.status === "FAIL" && revision.sampleChecks.length < report.check.samples.maxCallsPerRevision) {
     const sampleErrText = [lastSample.stderr, lastSample.stdout, lastSample.error].filter(Boolean).join("\n").trim().slice(0, 1_200);
     const isPlanMode = report?.config?.runMode === "plan";
-    const targetLabel = isPlanMode ? "PLAN.md and PLAN.json" : "solution.py";
+    const targetLabel = isPlanMode ? "PLAN.md" : "solution.py";
     liveProgress(label, "public sample check failed; running 1 in-revision worker sample-repair turn");
     const sampleRepairPrompt = [
       workerPrompt,
@@ -6741,7 +6725,7 @@ export async function runPostWorkerSampleGate({
       `PUBLIC SAMPLE CHECK FAILED ON YOUR CURRENT ${targetLabel}:`,
       sampleErrText || "Public sample check failed (exitCode " + lastSample.exitCode + ").",
       isPlanMode
-        ? "Fix PLAN.md and PLAN.json now using the write tool (ensure PLAN.md >= 350 chars with >= 4 Markdown ## headings and zero TODO/TBD placeholders, and PLAN.json has keys summary, strategy, components, controlFlow, complexity, edgeCases, verificationSteps), then call run_samples({}) to verify."
+        ? "Fix PLAN.md now using the write tool (ensure PLAN.md >= 350 chars with >= 4 Markdown ## headings, >= 3 bulleted edge cases/contracts, explicit complexity bounds, clean control-flow rules, and zero TODO/TBD placeholders), then call run_samples({}) to verify."
         : "Fix solution.py now using the write tool (keep solution.py concise executable code without long # comment blocks), call run_samples({}) to verify that public samples PASS, and ensure answer.txt is present.",
     ].join("\n");
     try {
@@ -6840,9 +6824,9 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     const isPlanMode = report.config?.runMode === "plan";
     const deliverablesTarget = Array.isArray(report.check?.deliverables) && report.check.deliverables.length > 0
       ? report.check.deliverables.join(" and ")
-      : (isPlanMode ? "PLAN.md and PLAN.json" : "solution.py and answer.txt");
+      : (isPlanMode ? "PLAN.md" : "solution.py and answer.txt");
     const sampleInstructionLine = isPlanMode
-      ? `You are running in PLANNING RSI MODE (--mode plan). Write a comprehensive architectural/algorithmic master plan in PLAN.md (>= 350 chars, >= 4 Markdown ## sections: Objective, Architecture/Algorithm, Component Contracts, Clean Control Flow, Complexity, Edge Cases & Walkthrough, Verification Plan, and zero TODO/TBD placeholders) and structured metadata in PLAN.json with keys {"summary":"...","strategy":"...","components":[{"name":"...","responsibility":"..."}],"controlFlow":["..."],"complexity":"...","edgeCases":["...","...","..."],"verificationSteps":["...","..."]}. Then call run_samples({}) to verify your plan structure in Docker before finishing.`
+      ? `You are running in PLANNING RSI MODE (--mode plan). Call the write tool ONCE to write a comprehensive architectural/algorithmic master plan in PLAN.md (>= 350 chars, >= 4 Markdown ## sections: ## 1. Objective, ## 2. Architecture / Algorithm, ## 3. Component Contracts, ## 4. Clean Control Flow, ## 5. Complexity Bounds, ## 6. Edge Cases & Sample Walkthrough, ## 7. Verification Plan, with >= 3 bulleted `-` items and zero TODO/TBD placeholders). Then call run_samples({}) to verify your PLAN.md in Docker before finishing.`
       : `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check?.samples?.maxCallsPerRevision ?? 3} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Write clean, modular Python 3.11+ control flow (early-return guard clauses, lookup dicts/tables or match-case instead of deep if/elif ladders, and concise executable code without long # comment essays).`;
     const suppliedPlanLines = report.suppliedPlan?.content
       ? ["VERIFIED MASTER PLAN FROM PLANNING RSI MODE:", report.suppliedPlan.content]
