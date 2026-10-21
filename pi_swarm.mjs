@@ -5071,46 +5071,51 @@ def main():
     if len(headings) < 4:
         fail("PUBLIC", 1, f"PLAN.md has only {len(headings)} section headings; expected >= 4 structured ## sections")
 
-    # PUBLIC case #2: PLAN.md covers Architecture/Algorithm/Strategy/Solution
-    low = md_text.lower()
-    if not re.search(r"\\b(?:architecture|algorithm|strategy|design|approach|solution|product|system|methodology)\\b", low):
-        fail("PUBLIC", 2, "PLAN.md must include an Architecture, Algorithm, Strategy, or System Design section")
+    # PUBLIC case #2: File Structure Map with >= 3 concrete file paths (.py, .js, .mjs, .ts, .tsx, .html, .css, .json, etc.)
+    file_paths = set(re.findall(r"\\b[A-Za-z0-9_./-]+\\.(?:py|js|mjs|cjs|ts|tsx|jsx|rs|go|java|cpp|c|h|html|css|json|sql|sh|yaml|yml)\\b", md_text))
+    file_paths = {fp for fp in file_paths if fp.lower() != "plan.md"}
+    if len(file_paths) < 3:
+        fail("PUBLIC", 2, f"PLAN.md must include a File Structure Map naming at least 3 concrete project/test files (e.g. src/server.mjs, src/paypal.mjs, tests/app.test.mjs); found {len(file_paths)}: {sorted(file_paths)}")
 
     if public_only:
         print("SAMPLES PASS 3/3 public")
         return
 
-    # PRIVATE case #0: Component data-flow arrows (-> or -->) or fenced diagram/schema block
+    # PRIVATE case #0: At least 3 concrete function/method signatures with parameter lists, e.g. createOrder(items, budget)
+    raw_calls = re.findall(r"\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\(([^)\\n]{0,120})\\)", md_text)
+    ignore_fn = {"o", "if", "for", "while", "switch", "match", "case", "int", "str", "list", "dict", "set", "min", "max", "sum", "len"}
+    fn_sigs = {name for (name, args) in raw_calls if name.lower() not in ignore_fn and len(name) >= 3}
+    if len(fn_sigs) < 3:
+        fail("PRIVATE", 0, f"PLAN.md must specify at least 3 concrete function/method signatures inside its files (e.g. createOrder(items, totalUsd), evaluateOffer(quote, budget)); found {len(fn_sigs)}")
+
+    # PRIVATE case #1: Component data-flow arrows (-> or -->)
     if not (re.search(r"(?:->|-->|==>|⇒)", md_text) or (chr(96) * 3) in md_text):
-        fail("PRIVATE", 0, "PLAN.md must include component data-flow arrows (A -> B -> C) or a fenced diagram/schema block")
+        fail("PRIVATE", 1, "PLAN.md must include component data-flow arrows (A -> B -> C) or a fenced diagram/schema block")
 
-    # PRIVATE case #1: Concrete API endpoint, function signature, or schema contract
-    if not re.search(r"(?:/v[12]/|\\b(?:post|get|put|patch)\\b|\\b(?:def|function|class|interface|schema|payload|endpoint|contract)\\b)", low):
-        fail("PRIVATE", 1, "PLAN.md must define concrete API endpoints (e.g. POST /v2/...), function signatures, or payload contracts")
-
-    # PRIVATE case #2: Markdown Control-Flow / State Dispatch Table (| Col1 | Col2 | ...)
+    # PRIVATE case #2: Markdown Table (| File | Responsibility | Functions | or | State | Action | Fallback |)
     table_rows = re.findall(r"^\\s*\\|[^|\\n]+\\|[^|\\n]+\\|", md_text, flags=re.MULTILINE)
     if len(table_rows) < 2:
-        fail("PRIVATE", 2, f"PLAN.md must include a Markdown control-flow/state dispatch table (| State/Trigger | Action | Fallback |); found {len(table_rows)} table rows")
+        fail("PRIVATE", 2, f"PLAN.md must include a Markdown table for File/Function contracts or Control-Flow State Dispatch (| Col1 | Col2 | Col3 |); found {len(table_rows)} table rows")
 
     # PRIVATE case #3: Quantitative bounds (O(...) or numbers with units like ms, s, %, $, MB, RPM)
+    low = md_text.lower()
     if not (re.search(r"\\bo\\s*\\([^)]+\\)", low) or re.search(r"\\b\\d+\\s*(?:ms|s|sec|min|h|hr|%|mb|gb|kb|rpm|tps|req)\\b", low) or re.search(r"\\$\\d+", md_text)):
         fail("PRIVATE", 3, "PLAN.md must state quantitative bounds (e.g. O(N log N), latency in ms/s, $ budget thresholds, or % targets)")
 
-    # PRIVATE case #4: At least 4 bullet or numbered items
+    # PRIVATE case #4: At least 4 bullet or numbered items for vertical tasks / edge cases
     bullets = re.findall(r"^\\s*(?:[-*]|\\d+\\.)\\s+.+$", md_text, flags=re.MULTILINE)
     if len(bullets) < 4:
-        fail("PRIVATE", 4, f"PLAN.md must list at least 4 bulleted/numbered items for steps and edge cases (found {len(bullets)})")
+        fail("PRIVATE", 4, f"PLAN.md must list at least 4 bulleted/numbered items for vertical tasks and edge cases (found {len(bullets)})")
 
     # PRIVATE case #5: Edge cases, risks, failure modes, or boundary conditions
     if not re.search(r"\\b(?:edge|boundary|corner|empty|disconnected|limit|minimum|maximum|base case|risk|failure|timeout|fallback|error|security|fraud)\\b", low):
         fail("PRIVATE", 5, "PLAN.md must document boundary/edge cases or failure recovery")
 
-    # PRIVATE case #6: Comprehensive engineering blueprint length (>= 550 chars) and verification/walkthrough
-    if not re.search(r"\\b(?:verif|test|sample|walkthrough|trace|check|demo|judg|metric|pitch|evaluat)\\b", low):
-        fail("PRIVATE", 6, "PLAN.md must include a Verification Plan, Demo Walkthrough, or Evaluation Criteria")
-    if len(md_text) < 550:
-        fail("PRIVATE", 6, f"PLAN.md is too brief for a complete engineering blueprint ({len(md_text)} chars; expected >= 550 chars with dispatch table and contracts)")
+    # PRIVATE case #6: Comprehensive engineering blueprint length (>= 600 chars) and verification commands
+    if not re.search(r"\\b(?:verif|test|pytest|node --test|curl|npm test|sample|walkthrough|trace|check|demo|judg)\\b", low):
+        fail("PRIVATE", 6, "PLAN.md must include runnable Verification Commands or Demo/Test checks")
+    if len(md_text) < 600:
+        fail("PRIVATE", 6, f"PLAN.md is too brief for a complete engineering blueprint ({len(md_text)} chars; expected >= 600 chars with File Structure, Function Signatures, and Dispatch Table)")
 
     print("PASS 10/10 (3 public + 7 private)")
 
@@ -5468,17 +5473,17 @@ const PLAN_ARCHETYPE_RULES = Object.freeze([
   {
     archetype: "hackathon_product",
     pattern: /\b(?:hackathon|paypal|pitch|mvp|demo|startup|fintech|payment|checkout|invoice|merchant|wallet|bounty|judg\w*)\b/i,
-    sectionsText: "## 1. Problem, Target User & Winning Pitch, ## 2. System Architecture, APIs & Clean Control Flow, ## 3. Live Demo Walkthrough & 24h MVP Scope, ## 4. Edge Cases, Risk Mitigation & Judging Verification",
+    sectionsText: "## 1. Problem, Target User & Winning Pitch, ## 2. File Structure & Function Contracts, ## 3. System Data Flow & Clean Control-Flow Dispatch Table, ## 4. Vertical Implementation Tasks, Edge Cases & Verification",
   },
   {
     archetype: "research_experiment",
     pattern: /\b(?:research|paper|ablation|hypothesis|dataset|training|evaluation metric|theorem|proof)\b/i,
-    sectionsText: "## 1. Research Hypothesis & Objective, ## 2. Methodology, Architecture & Clean Control Flow, ## 3. Baselines, Ablations & Resource Bounds, ## 4. Edge Cases, Threats to Validity & Verification Plan",
+    sectionsText: "## 1. Research Hypothesis & Objective, ## 2. File Structure & Function Contracts, ## 3. Methodology Data Flow & Clean Control-Flow Dispatch Table, ## 4. Baselines, Edge Cases & Verification Commands",
   },
   {
     archetype: "software_architecture",
     pattern: /\b(?:full-stack|frontend|backend|microservice|database|rest api|graphql|web app|cli tool|service|dashboard|repository)\b/i,
-    sectionsText: "## 1. System Objective & Scope, ## 2. Module Architecture & API/Component Contracts, ## 3. Clean Control Flow, Dispatch Tables & Latency Bounds, ## 4. Edge Cases, Failure Recovery & Verification Plan",
+    sectionsText: "## 1. System Objective & Scope, ## 2. File Structure & Function Contracts, ## 3. System Data Flow & Clean Control-Flow Dispatch Table, ## 4. Vertical Implementation Tasks, Edge Cases & Verification",
   },
 ]);
 
@@ -5487,7 +5492,7 @@ export function classifyPlanArchetype(taskText) {
   if (found) return found;
   return {
     archetype: "algorithmic_solver",
-    sectionsText: "## 1. Objective, ## 2. Algorithm & Component Contracts, ## 3. Clean Control Flow & Complexity, ## 4. Edge Cases & Verification",
+    sectionsText: "## 1. Objective, ## 2. File Structure & Function Contracts, ## 3. Algorithm Data Flow & Clean Control-Flow Dispatch Table, ## 4. Edge Cases, Complexity & Verification",
   };
 }
 
@@ -6620,7 +6625,7 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     : "";
   const planArchetype = classifyPlanArchetype(task);
   const planModePlannerInstruction = report.config?.runMode === "plan"
-    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), the workers are producing a structured engineering blueprint in PLAN.md (not implementation code). In assignment.instruction, instruct workers to use the write tool to create PLAN.md (25-45 lines, 650-1,500 chars; NEVER write Wait/reconsider self-talk inside content) containing: (1) 4 ## sections (${planArchetype.sectionsText}), (2) component data-flow arrows (A -> B -> C) and concrete API/function contracts, (3) a Markdown control-flow dispatch table (| State/Trigger | Action | Fallback |), (4) quantitative bounds (e.g. O(...) or ms/$/% thresholds), and (5) at least 4 '-' bullet items, then call run_samples.`
+    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), the workers are producing an executable engineering blueprint in PLAN.md using the writing-plans skill. In assignment.instruction, instruct workers to use the write tool to create PLAN.md (30-50 lines, 750-1,600 chars; NEVER write Wait/reconsider self-talk inside content) containing: (1) 4 ## sections (${planArchetype.sectionsText}), (2) a File Structure Map naming at least 4 concrete project/test files (e.g. src/paypal-client.mjs, src/negotiation-agent.mjs, src/server.mjs, tests/flow.test.mjs), each file's single responsibility, and at least 4 exact function signatures with parameters (e.g. createOrder(items, totalUsd), evaluateOffer(quote, budgetUsd)), (3) component data-flow arrows (A -> B -> C), (4) a Markdown Control-Flow State Dispatch Table (| State/Trigger | Guard/Condition | Function Invoked | Fallback |), and (5) vertical tasks with quantitative bounds (ms/$/%/O(...)) and runnable verification commands, then call run_samples.`
     : "";
   const initialPrompt =
     `Inspect the unchanged original baseline. Do not edit files. Create one shared solution plan for this tree. All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} will independently implement this same plan for the complete TASK. Each worker may revise its own branch over several expansions; the shared plan stays fixed during this tree. ` +
@@ -6761,7 +6766,7 @@ export async function runPostWorkerSampleGate({
       `PUBLIC SAMPLE CHECK FAILED ON YOUR CURRENT ${targetLabel}:`,
       sampleErrText || "Public sample check failed (exitCode " + lastSample.exitCode + ").",
       isPlanMode
-        ? "WARNING: PLAN.md is missing or incomplete (if your previous write call failed, its content string was too long!). Call write({\"path\":\"PLAN.md\",\"content\":\"...\"}) now with a CONCISE 20-to-35 line Markdown plan (400 to 1,000 chars total, NO 'Wait/reconsider' self-talk) with 4 ## headings (## 1. Objective, ## 2. Algorithm & Component Contracts, ## 3. Clean Control Flow & Complexity, ## 4. Edge Cases & Verification) and 4 '-' bullet items, then call run_samples({})."
+        ? "WARNING: PLAN.md is missing or failed the writing-plans check above! Call write({\"path\":\"PLAN.md\",\"content\":\"...\"}) now with a 30-to-45 line Markdown blueprint (750 to 1,500 chars total, NO 'Wait/reconsider' self-talk) containing: (1) 4 ## headings, (2) a File Structure Map naming at least 3 concrete files (e.g. src/paypal-client.mjs, src/agent.mjs, tests/app.test.mjs) and 3 function signatures with parameters (e.g. createOrder(items, totalUsd)), (3) data-flow arrows (A -> B -> C), (4) a Markdown dispatch table (| State | Function | Fallback |), and (5) 4 '-' bullet items with quantitative bounds and test commands, then call run_samples({})."
         : "Fix solution.py now using the write tool (keep solution.py concise executable code without long # comment blocks), call run_samples({}) to verify that public samples PASS, and ensure answer.txt is present.",
     ].join("\n");
     try {
@@ -6863,7 +6868,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       ? report.check.deliverables.join(" and ")
       : (isPlanMode ? "PLAN.md" : "solution.py and answer.txt");
     const sampleInstructionLine = isPlanMode
-      ? `You are running in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}). Call write({"path":"PLAN.md","content":"..."}) ONCE with a structured 25-to-45 line Markdown engineering blueprint (between 650 and 1,500 chars total—do all thinking BEFORE calling write, and NEVER write "Wait, let's reconsider" self-talk inside the write tool call!). Your PLAN.md MUST include: (1) 4 ## sections (${planArchetype.sectionsText}), (2) component data-flow arrows (A -> B -> C) and concrete API endpoints/function signatures, (3) a Markdown control-flow dispatch table (| State / Trigger | Action | Fallback |), (4) quantitative bounds (O(...) or ms / $ / % numbers), and (5) at least 4 '-' bullet items. Then call run_samples({}) to verify PLAN.md in Docker.`
+      ? `You are running in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}) using the writing-plans skill. Call write({"path":"PLAN.md","content":"..."}) ONCE with a dense 30-to-50 line Markdown engineering blueprint (between 750 and 1,600 chars total—do all thinking BEFORE calling write, and NEVER write "Wait, let's reconsider" self-talk inside the write tool call!). Your PLAN.md MUST include: (1) 4 ## sections (${planArchetype.sectionsText}), (2) a File Structure Map naming at least 4 concrete file paths with extensions (e.g. src/paypal-client.mjs, src/agent.mjs, src/server.mjs, tests/paypal.test.mjs), what each file is responsible for, and at least 4 exact function signatures with parameters (e.g. createOrder(items, totalUsd), runNegotiationStep(state, quote)), (3) component data-flow arrows (A -> B -> C), (4) a Markdown Control-Flow Dispatch Table (| State / Trigger | Function Invoked | Fallback |), and (5) at least 4 '-' bullet items with quantitative bounds (O(...) or ms / $ / %) and runnable test commands. Then call run_samples({}) to verify PLAN.md in Docker.`
       : `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check?.samples?.maxCallsPerRevision ?? 3} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Write clean, modular Python 3.11+ control flow (early-return guard clauses, lookup dicts/tables or match-case instead of deep if/elif ladders, and concise executable code without long # comment essays).`;
     const suppliedPlanLines = report.suppliedPlan?.content
       ? ["VERIFIED MASTER PLAN FROM PLANNING RSI MODE:", report.suppliedPlan.content]
