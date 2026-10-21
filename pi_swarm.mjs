@@ -6983,7 +6983,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     fileCount: snapshot.fileCount, bytes: snapshot.bytes, omittedFiles: snapshot.omittedFiles,
     omittedCount: snapshot.omittedCount };
   const minPlanTrees = report.config?.runMode === "plan" && !process.env.PI_SWARM_SDK_MODULE
-    ? Math.min(report.config?.maxTrees ?? 10, Math.max(1, Number.parseInt(process.env.PI_SWARM_MIN_PLAN_TREES ?? "2", 10) || 2))
+    ? Math.min(report.config?.maxTrees ?? 10, Math.max(1, Number.parseInt(process.env.PI_SWARM_MIN_PLAN_TREES ?? "1", 10) || 1))
     : 1;
   const requiresIterativePlanRefinement = report.config?.runMode === "plan"
     && !process.env.PI_SWARM_SDK_MODULE
@@ -7288,7 +7288,7 @@ async function runBranch({ tree, branch, baseline, task, plan, report, log, maxE
       break;
     }
     const minPlanTreesForBranch = report.config?.runMode === "plan" && !process.env.PI_SWARM_SDK_MODULE
-      ? Math.min(report.config?.maxTrees ?? 10, Math.max(1, Number.parseInt(process.env.PI_SWARM_MIN_PLAN_TREES ?? "2", 10) || 2))
+      ? Math.min(report.config?.maxTrees ?? 10, Math.max(1, Number.parseInt(process.env.PI_SWARM_MIN_PLAN_TREES ?? "1", 10) || 1))
       : 1;
     if (report.config?.runMode === "plan" && !process.env.PI_SWARM_SDK_MODULE
       && (tree.index ?? 1) < minPlanTreesForBranch && revision.checks?.status === "PASS") {
