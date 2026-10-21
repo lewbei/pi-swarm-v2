@@ -5046,7 +5046,7 @@ async function prepareCheck(configPath, out, workspace) {
 }
 
 const PLAN_RSI_CHECK_PY_SOURCE = `#!/usr/bin/env python3
-import json, pathlib, re, sys
+import pathlib, re, sys
 
 def fail(label, idx, msg):
     print(f"FAIL on {label} case #{idx}: COUNTEREXAMPLE {msg}", file=sys.stderr)
@@ -5057,12 +5057,12 @@ def main():
     public_only = "--public-only" in sys.argv[2:]
     plan_md_path = work / "PLAN.md"
 
-    # PUBLIC case #0: PLAN.md exists, >= 200 chars, no TODO/TBD/FIXME placeholders
+    # PUBLIC case #0: PLAN.md exists, >= 300 chars, no TODO/TBD/FIXME placeholders
     if not plan_md_path.is_file():
         fail("PUBLIC", 0, "missing PLAN.md in workspace")
     md_text = plan_md_path.read_text(encoding="utf-8", errors="replace").strip()
-    if len(md_text) < 200:
-        fail("PUBLIC", 0, f"PLAN.md is too short ({len(md_text)} chars; expected >= 200 chars)")
+    if len(md_text) < 300:
+        fail("PUBLIC", 0, f"PLAN.md is too short ({len(md_text)} chars; expected >= 300 chars)")
     if re.search(r"\\b(?:TODO|TBD|FIXME)\\b", md_text):
         fail("PUBLIC", 0, "PLAN.md contains unresolved TODO/TBD/FIXME placeholder")
 
@@ -5080,34 +5080,37 @@ def main():
         print("SAMPLES PASS 3/3 public")
         return
 
-    # PRIVATE case #0: Component/Function/API/Module contracts or structured steps
-    if not re.search(r"\\b(?:component|contract|function|module|interface|state|graph|step|api|endpoint|service|agent|pipeline|feature)\\b", low):
-        fail("PRIVATE", 0, "PLAN.md must define concrete component/API/module contracts or algorithmic steps")
+    # PRIVATE case #0: Component data-flow arrows (-> or -->) or fenced diagram/schema block
+    if not (re.search(r"(?:->|-->|==>|⇒)", md_text) or (chr(96) * 3) in md_text):
+        fail("PRIVATE", 0, "PLAN.md must include component data-flow arrows (A -> B -> C) or a fenced diagram/schema block")
 
-    # PRIVATE case #1: Clean control-flow or workflow/routing design
-    if not re.search(r"\\b(?:control flow|guard|table|dispatch|switch|match|invariant|boundary|early return|branch|workflow|routing|state machine|fallback|validation)\\b", low):
-        fail("PRIVATE", 1, "PLAN.md must specify clean control-flow/workflow rules (guard clauses, lookup tables, switch/match, routing, or invariants)")
+    # PRIVATE case #1: Concrete API endpoint, function signature, or schema contract
+    if not re.search(r"(?:/v[12]/|\\b(?:post|get|put|patch)\\b|\\b(?:def|function|class|interface|schema|payload|endpoint|contract)\\b)", low):
+        fail("PRIVATE", 1, "PLAN.md must define concrete API endpoints (e.g. POST /v2/...), function signatures, or payload contracts")
 
-    # PRIVATE case #2: Complexity, latency, MVP scope, or resource bounds
-    if not (re.search(r"\\bo\\s*\\([^)]+\\)", low) or re.search(r"\\b(?:complexity|time|space|memory|latency|mvp|scope|feasibility|budget|throughput|milestone)\\b", low)):
-        fail("PRIVATE", 2, "PLAN.md must state explicit complexity, latency, MVP scope, or resource bounds")
+    # PRIVATE case #2: Markdown Control-Flow / State Dispatch Table (| Col1 | Col2 | ...)
+    table_rows = re.findall(r"^\\s*\\|[^|\\n]+\\|[^|\\n]+\\|", md_text, flags=re.MULTILINE)
+    if len(table_rows) < 2:
+        fail("PRIVATE", 2, f"PLAN.md must include a Markdown control-flow/state dispatch table (| State/Trigger | Action | Fallback |); found {len(table_rows)} table rows")
 
-    # PRIVATE case #3: At least 3 bullet or numbered items
+    # PRIVATE case #3: Quantitative bounds (O(...) or numbers with units like ms, s, %, $, MB, RPM)
+    if not (re.search(r"\\bo\\s*\\([^)]+\\)", low) or re.search(r"\\b\\d+\\s*(?:ms|s|sec|min|h|hr|%|mb|gb|kb|rpm|tps|req)\\b", low) or re.search(r"\\$\\d+", md_text)):
+        fail("PRIVATE", 3, "PLAN.md must state quantitative bounds (e.g. O(N log N), latency in ms/s, $ budget thresholds, or % targets)")
+
+    # PRIVATE case #4: At least 4 bullet or numbered items
     bullets = re.findall(r"^\\s*(?:[-*]|\\d+\\.)\\s+.+$", md_text, flags=re.MULTILINE)
-    if len(bullets) < 3:
-        fail("PRIVATE", 3, f"PLAN.md must list at least 3 bulleted/numbered items (found {len(bullets)})")
+    if len(bullets) < 4:
+        fail("PRIVATE", 4, f"PLAN.md must list at least 4 bulleted/numbered items for steps and edge cases (found {len(bullets)})")
 
-    # PRIVATE case #4: Edge cases, risks, failure modes, or boundary conditions
+    # PRIVATE case #5: Edge cases, risks, failure modes, or boundary conditions
     if not re.search(r"\\b(?:edge|boundary|corner|empty|disconnected|limit|minimum|maximum|base case|risk|failure|timeout|fallback|error|security|fraud)\\b", low):
-        fail("PRIVATE", 4, "PLAN.md must document boundary/edge cases or risk/failure mitigations")
+        fail("PRIVATE", 5, "PLAN.md must document boundary/edge cases or failure recovery")
 
-    # PRIVATE case #5: Verification, demo walkthrough, or evaluation plan
+    # PRIVATE case #6: Comprehensive engineering blueprint length (>= 550 chars) and verification/walkthrough
     if not re.search(r"\\b(?:verif|test|sample|walkthrough|trace|check|demo|judg|metric|pitch|evaluat)\\b", low):
-        fail("PRIVATE", 5, "PLAN.md must include a Verification Plan, Demo Walkthrough, or Evaluation Criteria")
-
-    # PRIVATE case #6: Comprehensive length (>= 350 chars)
-    if len(md_text) < 350:
-        fail("PRIVATE", 6, f"PLAN.md must be comprehensive (>= 350 chars, got {len(md_text)})")
+        fail("PRIVATE", 6, "PLAN.md must include a Verification Plan, Demo Walkthrough, or Evaluation Criteria")
+    if len(md_text) < 550:
+        fail("PRIVATE", 6, f"PLAN.md is too brief for a complete engineering blueprint ({len(md_text)} chars; expected >= 550 chars with dispatch table and contracts)")
 
     print("PASS 10/10 (3 public + 7 private)")
 
@@ -6617,7 +6620,7 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     : "";
   const planArchetype = classifyPlanArchetype(task);
   const planModePlannerInstruction = report.config?.runMode === "plan"
-    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), the workers are producing a concise, structured master plan in a single file PLAN.md (not implementation code). In assignment.instruction, instruct workers to use the write tool to create PLAN.md as a CONCISE 20-to-35 line Markdown plan (400 to 1,200 chars total; NEVER write Wait/reconsider self-talk inside content) containing 4 ## sections (${planArchetype.sectionsText}) and at least 4 bulleted '-' items, then call run_samples.`
+    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), the workers are producing a structured engineering blueprint in PLAN.md (not implementation code). In assignment.instruction, instruct workers to use the write tool to create PLAN.md (25-45 lines, 650-1,500 chars; NEVER write Wait/reconsider self-talk inside content) containing: (1) 4 ## sections (${planArchetype.sectionsText}), (2) component data-flow arrows (A -> B -> C) and concrete API/function contracts, (3) a Markdown control-flow dispatch table (| State/Trigger | Action | Fallback |), (4) quantitative bounds (e.g. O(...) or ms/$/% thresholds), and (5) at least 4 '-' bullet items, then call run_samples.`
     : "";
   const initialPrompt =
     `Inspect the unchanged original baseline. Do not edit files. Create one shared solution plan for this tree. All ${BRANCH_COUNT_WORD} ${BRANCH_COUNT === 1 ? "worker" : "workers"} will independently implement this same plan for the complete TASK. Each worker may revise its own branch over several expansions; the shared plan stays fixed during this tree. ` +
@@ -6860,7 +6863,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       ? report.check.deliverables.join(" and ")
       : (isPlanMode ? "PLAN.md" : "solution.py and answer.txt");
     const sampleInstructionLine = isPlanMode
-      ? `You are running in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}). Call write({"path":"PLAN.md","content":"..."}) ONCE with a CONCISE 20-to-35 line Markdown plan (between 400 and 1,200 chars total—do all thinking BEFORE calling write, and NEVER write "Wait, let's reconsider" self-talk inside the write tool call or it will truncate!). Include 4 short ## sections (${planArchetype.sectionsText}) and at least 4 '-' bullet items. Then call run_samples({}) to verify PLAN.md in Docker.`
+      ? `You are running in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}). Call write({"path":"PLAN.md","content":"..."}) ONCE with a structured 25-to-45 line Markdown engineering blueprint (between 650 and 1,500 chars total—do all thinking BEFORE calling write, and NEVER write "Wait, let's reconsider" self-talk inside the write tool call!). Your PLAN.md MUST include: (1) 4 ## sections (${planArchetype.sectionsText}), (2) component data-flow arrows (A -> B -> C) and concrete API endpoints/function signatures, (3) a Markdown control-flow dispatch table (| State / Trigger | Action | Fallback |), (4) quantitative bounds (O(...) or ms / $ / % numbers), and (5) at least 4 '-' bullet items. Then call run_samples({}) to verify PLAN.md in Docker.`
       : `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check?.samples?.maxCallsPerRevision ?? 3} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Write clean, modular Python 3.11+ control flow (early-return guard clauses, lookup dicts/tables or match-case instead of deep if/elif ladders, and concise executable code without long # comment essays).`;
     const suppliedPlanLines = report.suppliedPlan?.content
       ? ["VERIFIED MASTER PLAN FROM PLANNING RSI MODE:", report.suppliedPlan.content]
