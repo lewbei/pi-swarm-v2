@@ -5095,7 +5095,7 @@ def main():
         fail("PRIVATE", 0, "Section 2 must define explicit state capacity/reservation fields (e.g. budgetLimitUsd, spentUsd, reservedUsd, or capacity/expiresAtMs)")
 
     # PRIVATE case #1 (Constraint 3): Structured Return Contracts (no bare Promise<void> on core ops) & Atomic Invariant
-    if re.search(r"(?:captureOrder|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|void|boolean)\\b", md_text):
+    if re.search(r"(?:captureOrder|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|(?:void|boolean)\\b)", md_text):
         fail("PRIVATE", 1, "Core validation and payment capture functions must return structured outcome objects (e.g. { ok, code, reason } or { status, orderId, captureId }), NOT bare boolean or Promise<void>")
     raw_calls = re.findall(r"\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\(([^)\\n]{0,120})\\)", md_text)
     ignore_fn = {"o", "if", "for", "while", "switch", "match", "case", "int", "str", "list", "dict", "set", "min", "max", "sum", "len", "array", "promise"}
