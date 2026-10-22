@@ -5097,8 +5097,8 @@ def main():
         fail("PRIVATE", 0, "Section 2 schemas must include quantity/size (qty), deadline/delivery (deadlineDays/deliveryDays or expiresAtMs), and recipient/linkage (payeeMerchantId or prev/next)")
 
     # PRIVATE case #1 (Constraint 3): Explicit Structured Return Objects (no opaque aliases or bare Promise<void>/boolean) & Idempotency
-    if re.search(r"(?:captureOrder|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|(?:void|boolean)\\b)", md_text):
-        fail("PRIVATE", 1, "Core validation and payment capture functions must return structured outcome objects (e.g. { ok, code, reason, reservedUsd } or { status, orderId, captureId }), NOT bare boolean or Promise<void>")
+    if re.search(r"(?:captureOrder|createOrder|reconcile\\w*|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|(?:void|boolean)\\b)", md_text):
+        fail("PRIVATE", 1, "Core validation, order creation, payment capture, and reconciliation functions must return structured outcome objects (e.g. { ok, code, reason, reservedUsd } or { status, orderId, captureId }), NOT bare boolean or Promise<void>")
     if not re.search(r"\\b(?:idempoten\\w*|paypal-request-id|reconcil\\w*|expiresat\\w*|ttl\\w*)\\b", low):
         fail("PRIVATE", 1, "PLAN.md must specify idempotency/timeout reconciliation (e.g. idempotencyKey / PayPal-Request-Id / reconcileOrder) or explicit TTL expiry handling")
     if not re.search(r"\\{\\s*(?:ok|status|evictedkey)\\b|\\b(?:budget_exceeded|invalid_key)\\b", low):
@@ -7045,7 +7045,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     .flatMap(t => (t.branches || []).flatMap(b => (b.revisions?.at(-1)?.verdict?.blockers || [])))
     .filter(Boolean)
     .slice(0, 6);
-  const omitDiffForPass = useHarness2RsiPostCheck && revision.checks.status === "PASS" && expansion > 1;
+  const omitDiffForPass = useHarness2RsiPostCheck && (revision.checks.status === "PASS" || report.config?.runMode === "plan");
   const reviewPrompt = [
     "You are an independent read-only verifier for one exact swarm revision.",
     "TREE ID: " + tree.id,
