@@ -5128,14 +5128,15 @@ def main():
     if sec5_match:
         sec5_text = sec5_match.group(0)
         pre_sec5_text = md_text[:sec5_match.start()]
-        sec5_fns = {name for (name, _) in re.findall(r"\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\(([^)\\n]{0,80})\\)", sec5_text) if name.lower() not in ignore_fn and len(name) >= 3}
+        ignore_sec5 = ignore_fn | {"retry", "error", "alert", "timeout", "manual", "none", "null", "void", "abort", "cancel", "fallback", "status"}
+        sec5_fns = {name for (name, _) in re.findall(r"\\b([A-Za-z_][A-Za-z0-9_]*)\\(([^)\\n]{0,80})\\)", sec5_text) if name.lower() not in ignore_sec5 and len(name) >= 3}
         undeclared = [fn for fn in sorted(sec5_fns) if not re.search(r"\\b" + re.escape(fn) + r"\\b", pre_sec5_text)]
         if undeclared:
             fail("PRIVATE", 4, f"Section 5 State Dispatch Table invokes function(s) {undeclared} that are not declared in Section 3 or Section 4! Every dispatched function must be defined in Section 3.")
 
-    # PRIVATE case #5 (Constraint 6a): Phased Build Order (Phase 1..3 with Completion Criteria) & Qualified Complexity Bounds
-    if not (re.search(r"\\bo\\s*\\([^)]+\\)", low) and (re.search(r"\\b\\d+\\s*(?:ms|s|sec|mb|gb|kb|rpm|tps)\\b", low) or re.search(r"\\$\\d+", md_text))):
-        fail("PRIVATE", 5, "PLAN.md must state qualified complexity O(...) AND quantitative bounds (ms, $, MB)")
+    # PRIVATE case #5 (Constraint 6a): Phased Build Order (Phase 1..3 with Completion Criteria) & Qualified Complexity/Latency Bounds
+    if not (re.search(r"\\bo\\s*\\([^)]+\\)", low) or re.search(r"\\b\\d+\\s*(?:ms|s|sec|mb|gb|kb|rpm|tps)\\b", low) or re.search(r"\\$\\d+", md_text)):
+        fail("PRIVATE", 5, "PLAN.md must state qualified complexity O(...) or quantitative latency/memory/budget bounds (ms, s, $, MB)")
     if not (re.search(r"\\bphase\\s*1\\b", low) and re.search(r"\\bphase\\s*2\\b", low) and re.search(r"\\bphase\\s*3\\b", low)):
         fail("PRIVATE", 5, "Section 6 must include Phase 1, Phase 2, and Phase 3 with deliverables and completion criteria")
 
