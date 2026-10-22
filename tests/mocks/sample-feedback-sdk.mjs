@@ -95,6 +95,14 @@ async function runWorker(prompt, options, output) {
           "- Phase 1 (Foundation): Implement `src/lru-shard.mjs` O(1) doubly-linked list + Map (< 2ms local lookup, 256MB cap).",
           "- Phase 2 (Routing): Implement `src/router.mjs` dispatch table and key guards.",
           "- Phase 3 (Verification): Run `node --test tests/cache.test.mjs` covering capacity=1 eviction and TTL expiry edge cases.",
+          "| Test Case | Concrete Input | Expected Output | Bound |",
+          "|---|---|---|---|",
+          "| T1 Happy Path | `putEntry('k1', val, 5000)` then `getEntry('k1', 100)` | Returns `CacheEntry`, moves `'k1'` to `headKey` | < 1ms |",
+          "| T2 Invariant Cap | `capacity = 1`, insert `'k1'` then `'k2'` | `evictTail()` evicts `'k1'`, `size <= 1` holds | O(1) |",
+          "| T3 Boundary TTL | `nowMs === expiresAtMs` (`1000 === 1000`) | Unlinks expired node, returns `null` | < 1ms |",
+          "| T4 Invalid Key | `validateCacheKey('')` (empty string) | Rejects with `{ ok: false, code: 'INVALID_KEY' }` | < 1ms |",
+          "| T5 Duplicate Race | Two `putEntry('k1', ...)` updates | Overwrites in-place at `headKey`, `size` unchanged | O(1) |",
+          "| T6 Empty Evict | `evictTail()` on empty shard (`size === 0`) | Returns `null` without pointer error | O(1) |",
         ].join("\n\n") + "\n";
         fs.writeFileSync(path.join(options.cwd, "PLAN.md"), fullMd);
         await call();
