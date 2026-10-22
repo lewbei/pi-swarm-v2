@@ -5112,9 +5112,11 @@ def main():
     if len(fn_occurrences) < 4:
         fail("PRIVATE", 1, f"PLAN.md must specify at least 4 concrete function signatures with parameters; found {len(fn_occurrences)}: {sorted(fn_occurrences.keys())}")
 
-    # PRIVATE case #2 (Constraint 4): Central Selection/Decision Rule, Tie-Breaker & Mathematical Invariant
+    # PRIVATE case #2 (Constraint 4): Anti-Cliché Differentiation, Central Decision Rule, Tie-Breaker & Mathematical Invariant
     if re.search(r"\\bsimulates?\\s+(?:vendor\\s+)?negotiation\\b|\\bmock\\s+negotiation\\b", low):
-        fail("PRIVATE", 2, "PLAN.md must specify a concrete decision/negotiation rule (objective, counteroffer formula, maxRounds, tie-breaker), NOT 'simulate negotiation'")
+        fail("PRIVATE", 2, "PLAN.md must specify a concrete decision/optimization rule, NOT 'simulate negotiation'")
+    if re.search(r"\\b(?:b2b\\s+procurement|multi-vendor\\s+procurement|vendor\\s+price\\s+negotiation)\\b", low) and not re.search(r"\\b(?:rejected\\s+clich|dispute|chargeback|escrow|payout|milestone|subscription|churn)\\b", low):
+        fail("PRIVATE", 2, "Generic 'B2B procurement / vendor negotiation' is a crowded Red-Ocean cliché! Section 1 must state 'Rejected Clichés' and design a differentiated Blue-Ocean workflow (e.g. Chargeback/Dispute Auto-Defense, Verifiable Milestone Escrow + Batch Payouts, or Subscription Churn-Save)")
     if not re.search(r"(?:<=|>=|<|>|\\+|===|!==)", md_text):
         fail("PRIVATE", 2, "Section 4 must state explicit mathematical/logical invariants (e.g. spent + reserved + newTotal <= limit or nowMs < expiresAtMs)")
 
@@ -5506,8 +5508,8 @@ const PLAN_ARCHETYPE_RULES = Object.freeze([
   {
     archetype: "hackathon_product",
     pattern: /\b(?:hackathon|paypal|pitch|mvp|demo|startup|fintech|payment|checkout|invoice|merchant|wallet|bounty|judg\w*)\b/i,
-    sectionsText: "## 1. MVP Scope, Tech Stack / Frameworks, System Constraints & Data Flow, ## 2. Shared Data Models & Relational Schema, ## 3. Full-Stack File Structure, HTTP Routes & Function Contracts, ## 4. Selection Objective, Decision Rules & Atomic Guardrail Invariant, ## 5. 5-Column Control-Flow State Dispatch Table, ## 6. Phased Build Criteria, Acceptance Test Matrix & Qualified Bounds",
-    plannerDirective: "Design a complete, runnable MVP blueprint: (1) Lock in concrete MVP Scope (In-Scope vs Out-of-Scope), Exact Tech Stack/Frameworks (runtime, backend, frontend UI, external APIs, storage), and Hard System Constraints (caps, round/retry limits, latency bounds); (2) Define relational schemas with explicit linking IDs and reservation/capacity state; (3) Define full-stack files + typed function signatures returning structured objects (never bare Promise<void> or boolean); (4) Specify the central optimization/decision rule, tie-breaker, bounded iteration, and atomic guardrail invariant; (5) Use a 5-column State Dispatch Table where every Action Fn is declared in Section 3; (6) Include Phase 1..3 completion criteria and concrete numerical test cases.",
+    sectionsText: "## 1. MVP Scope, Anti-Cliché Differentiation, Tech Stack & System Constraints, ## 2. Shared Data Models & Relational Schema, ## 3. Full-Stack File Structure, HTTP Routes & Function Contracts, ## 4. Decision Objective, Rules & Atomic Guardrail Invariant, ## 5. 5-Column Control-Flow State Dispatch Table, ## 6. Phased Build Criteria, Acceptance Test Matrix & Qualified Bounds",
+    plannerDirective: "Enforce Blue-Ocean Anti-Cliché Differentiation + 6 Autoresearch Constraints: (0) Anti-Cliché / Blue-Ocean Rule: NEVER propose the cliché default LLM idea ('generic B2B vendor procurement / shopping deal-hunter / vendor price haggling') which requires faking external vendor APIs! Instead, explicitly list 2 Rejected Clichés in Section 1 and select a self-contained, high-ROI Blue-Ocean workflow built on real verifiable inputs and deeper API lifecycles (e.g. Autonomous Chargeback & Dispute Evidence Defense via Disputes API + Orders v2, Verifiable Milestone Escrow & Split Payouts via Orders AUTHORIZE + Batch Payouts + Invoicing, or Autonomous Subscription Churn-Save & Plan Revision via Billing Subscriptions API); (1) Lock in concrete MVP Scope (In-Scope vs Out-of-Scope), Rejected Clichés, Exact Tech Stack/Frameworks, and Hard System Constraints; (2) Define relational schemas with explicit linking IDs and reservation/capacity state; (3) Define full-stack files + typed function signatures returning structured objects (never bare Promise<void> or boolean); (4) Specify the central scoring/decision rule, tie-breaker, bounded iteration, and mathematical/atomic invariant; (5) Use a 5-column State Dispatch Table where every Action Fn is declared in Section 3; (6) Include Phase 1..3 completion criteria and concrete numerical test cases.",
   },
   {
     archetype: "research_experiment",
