@@ -5094,9 +5094,13 @@ def main():
     if not re.search(r"\\b(?:reserved|spent|capacity|expiresat|ttl|limit|budget)\\b", low):
         fail("PRIVATE", 0, "Section 2 must define explicit state capacity/reservation fields (e.g. budgetLimitUsd, spentUsd, reservedUsd, or capacity/expiresAtMs)")
 
-    # PRIVATE case #1 (Constraint 3): Structured Return Contracts (no bare Promise<void> on core ops) & Atomic Invariant
+    # PRIVATE case #1 (Constraint 3): Structured Return Contracts (no bare Promise<void> on core ops) & Idempotency/TTL
     if re.search(r"(?:captureOrder|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|(?:void|boolean)\\b)", md_text):
         fail("PRIVATE", 1, "Core validation and payment capture functions must return structured outcome objects (e.g. { ok, code, reason } or { status, orderId, captureId }), NOT bare boolean or Promise<void>")
+    if not re.search(r"\\b(?:idempoten|paypal-request-id|reconcil|expiresatms|ttlms)\\b", low):
+        fail("PRIVATE", 1, "PLAN.md must specify idempotency/timeout reconciliation (e.g. idempotencyKey / PayPal-Request-Id / reconcileOrder) or explicit TTL expiry handling")
+    if not re.search(r"\\{\\s*(?:ok|status|evictedkey|orderid)\\b|\\b(?:budget_exceeded|invalid_key)\\b", low):
+        fail("PRIVATE", 1, "Section 3 or 4 must define explicit structured return fields/codes (e.g. { ok, code, reason, reservedUsd } with code: 'BUDGET_EXCEEDED' or { status: 'COMPLETED'|'PENDING'|'FAILED', orderId })")
     raw_calls = re.findall(r"\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\(([^)\\n]{0,120})\\)", md_text)
     ignore_fn = {"o", "if", "for", "while", "switch", "match", "case", "int", "str", "list", "dict", "set", "min", "max", "sum", "len", "array", "promise"}
     fn_occurrences = {}
@@ -5785,7 +5789,9 @@ export function parseBranchPlan(text) {
     ? field
     : (Array.isArray(field) && field.length > 0 && field.every((item) => typeof item === "string" && item.trim()))
       ? field.map((item) => item.trim()).join("\n")
-      : field;
+      : (field && typeof field === "object" && !Array.isArray(field) && Object.keys(field).length > 0)
+        ? Object.entries(field).map(([k, v]) => typeof v === "string" ? v.trim() : Array.isArray(v) ? v.join("\n") : `${k}: ${JSON.stringify(v)}`).filter(Boolean).join("\n\n")
+        : field;
   const normalizedStrategy = normalizePlanText(rawAssignment.strategy);
   const normalizedInstruction = normalizePlanText(rawAssignment.instruction);
   const assignment = {
