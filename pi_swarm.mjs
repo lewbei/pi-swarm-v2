@@ -5101,8 +5101,8 @@ def main():
     # PRIVATE case #1 (Constraint 3): Structured Return Contracts (no bare Promise<void>/boolean on core ops) & Idempotency/Recovery
     if re.search(r"(?:capture\\w*|createOrder|reconcile\\w*|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|(?:void|boolean)\\b)", md_text):
         fail("PRIVATE", 1, "Core validation, creation, capture, and reconciliation functions must return structured outcome objects (e.g. { ok, code, reason } or { status, orderId }), NOT bare boolean or Promise<void>")
-    if not re.search(r"\\b(?:idempoten\\w*|paypal-request-id|reconcil\\w*|expiresat\\w*|ttl\\w*|retry|rollback|evict\\w*)\\b", low):
-        fail("PRIVATE", 1, "PLAN.md must specify idempotency, timeout reconciliation, or TTL/eviction recovery")
+    if not re.search(r"\\b(?:idempoten\\w*|paypal-request-id|reconcil\\w*|expiresat\\w*|ttl\\w*|retry|rollback|evict\\w*|atomic\\w*|double[-\\s]?refund\\w*|double[-\\s]?spend\\w*)\\b", low):
+        fail("PRIVATE", 1, "PLAN.md must specify idempotency, atomic double-spend/refund protection, timeout reconciliation, or TTL/eviction recovery")
     raw_calls = re.findall(r"\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\(([^)\\n]{0,120})\\)", md_text)
     ignore_fn = {"o", "if", "for", "while", "switch", "match", "case", "int", "str", "list", "dict", "set", "min", "max", "sum", "len", "array", "promise"}
     fn_occurrences = {}
