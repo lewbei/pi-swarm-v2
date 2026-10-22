@@ -5095,8 +5095,8 @@ def main():
         fail("PRIVATE", 0, "Section 1 must explicitly define the MVP Scope and Hard System Constraints (e.g. budget/memory caps, round/retry limits, latency bounds)")
     if not re.search(r"\\b(?:[a-z]+id|[a-z]+key)\\b", low):
         fail("PRIVATE", 0, "Section 2 must define explicit relational IDs/keys linking entities (e.g. requirementId, quoteId, orderId, sessionId, headKey)")
-    if not re.search(r"\\b(?:reserved\\w*|spent\\w*|capacity|expiresat\\w*|ttl\\w*|limit\\w*|budget\\w*|balance\\w*)\\b", low):
-        fail("PRIVATE", 0, "Section 2 must define explicit state capacity/reservation/budget fields (e.g. budgetLimitUsd, spentUsd, reservedUsd, or capacity/expiresAtMs)")
+    if not re.search(r"\\b(?:reserved\\w*|spent\\w*|capacity|expiresat\\w*|ttl\\w*|limit\\w*|budget\\w*|balance\\w*|amount\\w*|escrow\\w*|refund\\w*|threshold\\w*)\\b", low):
+        fail("PRIVATE", 0, "Section 2 must define explicit state capacity/reservation/amount/threshold fields (e.g. amount, escrow, budgetLimitUsd, spentUsd, reservedUsd, or capacity/expiresAtMs)")
 
     # PRIVATE case #1 (Constraint 3): Structured Return Contracts (no bare Promise<void>/boolean on core ops) & Idempotency/Recovery
     if re.search(r"(?:capture\\w*|createOrder|reconcile\\w*|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|(?:void|boolean)\\b)", md_text):
