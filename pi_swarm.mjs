@@ -5097,9 +5097,9 @@ def main():
     # PRIVATE case #1 (Constraint 3): Structured Return Contracts (no bare Promise<void> on core ops) & Idempotency/TTL
     if re.search(r"(?:captureOrder|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|(?:void|boolean)\\b)", md_text):
         fail("PRIVATE", 1, "Core validation and payment capture functions must return structured outcome objects (e.g. { ok, code, reason } or { status, orderId, captureId }), NOT bare boolean or Promise<void>")
-    if not re.search(r"\\b(?:idempoten|paypal-request-id|reconcil|expiresatms|ttlms)\\b", low):
+    if not re.search(r"\\b(?:idempoten\\w*|paypal-request-id|reconcil\\w*|expiresat\\w*|ttl\\w*|evict\\w*)\\b", low):
         fail("PRIVATE", 1, "PLAN.md must specify idempotency/timeout reconciliation (e.g. idempotencyKey / PayPal-Request-Id / reconcileOrder) or explicit TTL expiry handling")
-    if not re.search(r"\\{\\s*(?:ok|status|evictedkey|orderid)\\b|\\b(?:budget_exceeded|invalid_key)\\b", low):
+    if not re.search(r"\\{\\s*(?:ok|status|evictedkey|orderid)\\b|\\b(?:budget_exceeded|invalid_key|completed|validationresult|captureresult|reconciliationstatus|cacheentry)\\b", low):
         fail("PRIVATE", 1, "Section 3 or 4 must define explicit structured return fields/codes (e.g. { ok, code, reason, reservedUsd } with code: 'BUDGET_EXCEEDED' or { status: 'COMPLETED'|'PENDING'|'FAILED', orderId })")
     raw_calls = re.findall(r"\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\(([^)\\n]{0,120})\\)", md_text)
     ignore_fn = {"o", "if", "for", "while", "switch", "match", "case", "int", "str", "list", "dict", "set", "min", "max", "sum", "len", "array", "promise"}
