@@ -5063,69 +5063,81 @@ def main():
     public_only = "--public-only" in sys.argv[2:]
     plan_md_path = work / "PLAN.md"
 
-    # PUBLIC case #0: PLAN.md exists, >= 300 chars, no TODO/TBD/FIXME placeholders
+    # PUBLIC case #0: PLAN.md exists, >= 400 chars, no TODO/TBD/FIXME placeholders
     if not plan_md_path.is_file():
         fail("PUBLIC", 0, "missing PLAN.md in workspace")
     md_text = plan_md_path.read_text(encoding="utf-8", errors="replace").strip()
-    if len(md_text) < 300:
-        fail("PUBLIC", 0, f"PLAN.md is too short ({len(md_text)} chars; expected >= 300 chars)")
+    if len(md_text) < 400:
+        fail("PUBLIC", 0, f"PLAN.md is too short ({len(md_text)} chars; expected >= 400 chars)")
     if re.search(r"\\b(?:TODO|TBD|FIXME)\\b", md_text):
         fail("PUBLIC", 0, "PLAN.md contains unresolved TODO/TBD/FIXME placeholder")
 
     # PUBLIC case #1: PLAN.md has >= 6 Markdown section headings (# or ## ...) for the 6-section Deep Blueprint
     headings = re.findall(r"^#{1,3}\\s+.+$", md_text, flags=re.MULTILINE)
     if len(headings) < 6:
-        fail("PUBLIC", 1, f"PLAN.md has only {len(headings)} section headings; expected >= 6 structured ## sections (1. Pitch & Data Flow, 2. Shared Data Models/State Schema, 3. File Structure & Function Signatures, 4. Per-Function Internal Logic, 5. Control-Flow Dispatch Table, 6. Phased Build Order & Verification)")
+        fail("PUBLIC", 1, f"PLAN.md has only {len(headings)} section headings; expected >= 6 structured ## sections (1. Pitch & Data Flow, 2. Relational Schemas, 3. File & Function Contracts, 4. Selection/Algorithm & Guardrail Logic, 5. 5-Column State Dispatch Table, 6. Phased Build & Acceptance Tests)")
 
-    # PUBLIC case #2: File Structure Map with >= 3 concrete file paths (.py, .js, .mjs, .ts, .tsx, .html, .css, .json, etc.)
+    # PUBLIC case #2: File Structure Map with >= 3 concrete file paths and >= 4 function signatures
     file_paths = set(re.findall(r"\\b[A-Za-z0-9_./-]+\\.(?:py|js|mjs|cjs|ts|tsx|jsx|rs|go|java|cpp|c|h|html|css|json|sql|sh|yaml|yml)\\b", md_text))
     file_paths = {fp for fp in file_paths if fp.lower() != "plan.md"}
     if len(file_paths) < 3:
-        fail("PUBLIC", 2, f"PLAN.md must include a File Structure Map naming at least 3 concrete project/test files (e.g. src/server.mjs, src/paypal.mjs, tests/app.test.mjs); found {len(file_paths)}: {sorted(file_paths)}")
+        fail("PUBLIC", 2, f"PLAN.md must include a File Structure Map naming at least 3 concrete project/test files (e.g. src/paypal.mjs, src/guardrails.mjs, public/app.js, tests/flow.test.mjs); found {len(file_paths)}: {sorted(file_paths)}")
 
     if public_only:
         print("SAMPLES PASS 3/3 public")
         return
 
-    # PRIVATE case #0: Shared Data Models / State Schema (explicit fields/types) and >= 3 function signatures
+    # PRIVATE case #0 (Constraint 2): Relational Schema Keys (Id/Key fields) & Reservation/Capacity State
     low = md_text.lower()
-    if not re.search(r"\\b(?:schema|model|state|payload|struct|interface|fields?|object)\\b", low):
-        fail("PRIVATE", 0, "PLAN.md must include Section 2 defining Shared Data Models / State Schema fields")
+    if not re.search(r"\\b(?:[a-z]+id|[a-z]+key|requirementid|quoteid|purchaseid|orderid|headkey|tailkey)\\b", low):
+        fail("PRIVATE", 0, "Section 2 must define explicit relational IDs/keys linking entities (e.g. requirementId, quoteId, purchaseId, orderId, headKey)")
+    if not re.search(r"\\b(?:reserved|spent|capacity|expiresat|ttl|limit|budget)\\b", low):
+        fail("PRIVATE", 0, "Section 2 must define explicit state capacity/reservation fields (e.g. budgetLimitUsd, spentUsd, reservedUsd, or capacity/expiresAtMs)")
+
+    # PRIVATE case #1 (Constraint 3): Structured Return Contracts (no bare Promise<void> on core ops) & Atomic Invariant
+    if re.search(r"(?:captureOrder|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|void|boolean)\\b", md_text):
+        fail("PRIVATE", 1, "Core validation and payment capture functions must return structured outcome objects (e.g. { ok, code, reason } or { status, orderId, captureId }), NOT bare boolean or Promise<void>")
     raw_calls = re.findall(r"\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\(([^)\\n]{0,120})\\)", md_text)
-    ignore_fn = {"o", "if", "for", "while", "switch", "match", "case", "int", "str", "list", "dict", "set", "min", "max", "sum", "len"}
-    fn_sigs = {name for (name, args) in raw_calls if name.lower() not in ignore_fn and len(name) >= 3}
-    if len(fn_sigs) < 3:
-        fail("PRIVATE", 0, f"PLAN.md must specify at least 3 concrete function/method signatures with parameters (e.g. createOrder(items, totalUsd), negotiate(quote, budget)); found {len(fn_sigs)}")
+    ignore_fn = {"o", "if", "for", "while", "switch", "match", "case", "int", "str", "list", "dict", "set", "min", "max", "sum", "len", "array", "promise"}
+    fn_occurrences = {}
+    for (name, args) in raw_calls:
+        if name.lower() not in ignore_fn and len(name) >= 3:
+            fn_occurrences[name] = fn_occurrences.get(name, 0) + 1
+    if len(fn_occurrences) < 4:
+        fail("PRIVATE", 1, f"PLAN.md must specify at least 4 concrete function signatures with parameters; found {len(fn_occurrences)}: {sorted(fn_occurrences.keys())}")
 
-    # PRIVATE case #1: Component data-flow arrows (-> or -->)
-    if not (re.search(r"(?:->|-->|==>|⇒)", md_text) or (chr(96) * 3) in md_text):
-        fail("PRIVATE", 1, "PLAN.md must include component data-flow arrows (A -> B -> C) or a fenced diagram/schema block")
-
-    # PRIVATE case #2: Markdown Table (| State | Guard | Function | Fallback |)
-    table_rows = re.findall(r"^\\s*\\|[^|\\n]+\\|[^|\\n]+\\|", md_text, flags=re.MULTILINE)
-    if len(table_rows) < 2:
-        fail("PRIVATE", 2, f"PLAN.md must include a Markdown table for File/Function contracts or Control-Flow State Dispatch (| State | Function | Fallback |); found {len(table_rows)} table rows")
-
-    # PRIVATE case #3: Quantitative bounds (O(...) or numbers with units like ms, s, %, $, MB, RPM)
-    if not (re.search(r"\\bo\\s*\\([^)]+\\)", low) or re.search(r"\\b\\d+\\s*(?:ms|s|sec|min|h|hr|%|mb|gb|kb|rpm|tps|req)\\b", low) or re.search(r"\\$\\d+", md_text)):
-        fail("PRIVATE", 3, "PLAN.md must state quantitative bounds (e.g. O(N log N), latency in ms/s, $ budget thresholds, or % targets)")
-
-    # PRIVATE case #4: Phased Build Order (Phase 1..3 or Step 1..3) and >= 5 bullet/numbered items
-    bullets = re.findall(r"^\\s*(?:[-*]|\\d+\\.)\\s+.+$", md_text, flags=re.MULTILINE)
-    if len(bullets) < 5 or not re.search(r"\\b(?:phase\\s*[123]|step\\s*[123]|task\\s*[123])\\b", low):
-        fail("PRIVATE", 4, f"PLAN.md must include a Phased Build Order (Phase 1, Phase 2, Phase 3) and at least 5 bulleted/numbered items (found {len(bullets)})")
-
-    # PRIVATE case #5: Deterministic guardrails, edge cases, failure recovery, and no fake/simulated core loops
+    # PRIVATE case #2 (Constraint 1): Central Selection/Decision Rule, Tie-Breaker & Aggregate Guardrail Invariant
     if re.search(r"\\bsimulates?\\s+(?:vendor\\s+)?negotiation\\b|\\bmock\\s+negotiation\\b", low):
-        fail("PRIVATE", 5, "PLAN.md must specify a real multi-agent/algorithmic mechanism (e.g. Buyer vs. competing Vendor Agents with tiered pricing + constraint solving), NOT 'simulate negotiation'")
-    if not re.search(r"\\b(?:guardrail|idempoten|sha-?256|policy|invariant|edge|boundary|corner|empty|disconnected|limit|minimum|maximum|base case|risk|failure|timeout|fallback|error|security|fraud|escrow|authorize)\\b", low):
-        fail("PRIVATE", 5, "PLAN.md must document deterministic safety guardrails, idempotency/invariants, boundary/edge cases, or failure recovery")
+        fail("PRIVATE", 2, "PLAN.md must specify a concrete selection/negotiation rule (counteroffer formula, maxRounds, tie-breaker), NOT 'simulate negotiation'")
+    if not re.search(r"(?:<=|>=|<|>|\\+|===|!==)", md_text):
+        fail("PRIVATE", 2, "Section 4 must state explicit mathematical/logical invariants (e.g. spentUsd + reservedUsd + bundleTotalUsd <= budgetLimitUsd or nowMs < expiresAtMs)")
 
-    # PRIVATE case #6: Comprehensive 6-section engineering blueprint length (>= 650 chars) and verification commands
-    if not re.search(r"\\b(?:verif|test|pytest|node --test|curl|npm test|sample|walkthrough|trace|check|demo|judg)\\b", low):
-        fail("PRIVATE", 6, "PLAN.md must include runnable Verification Commands or Demo/Test checks")
-    if len(md_text) < 650:
-        fail("PRIVATE", 6, f"PLAN.md is too brief for a complete 6-section engineering blueprint ({len(md_text)} chars; expected >= 650 chars)")
+    # PRIVATE case #3 (Constraint 5): 5-Column Executable State Dispatch Table (including Next State)
+    five_col_rows = re.findall(r"^\\s*\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|", md_text, flags=re.MULTILINE)
+    if len(five_col_rows) < 3:
+        fail("PRIVATE", 3, f"Section 5 must include a 5-column Markdown State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) with at least 3 rows; found {len(five_col_rows)} 5-column rows")
+
+    # PRIVATE case #4 (Constraint 4): Cross-Section Symbol Referential Integrity (Section 5 Action Fns must be declared in Section 3/4)
+    sec5_match = re.search(r"^#{1,3}\\s*5\\b[\\s\\S]*?(?=^#{1,3}\\s*6\\b|\\Z)", md_text, flags=re.MULTILINE)
+    if sec5_match:
+        sec5_text = sec5_match.group(0)
+        pre_sec5_text = md_text[:sec5_match.start()]
+        sec5_fns = {name for (name, _) in re.findall(r"\\b([A-Za-z_][A-Za-z0-9_]*)\\s*\\(([^)\\n]{0,80})\\)", sec5_text) if name.lower() not in ignore_fn and len(name) >= 3}
+        undeclared = [fn for fn in sorted(sec5_fns) if not re.search(r"\\b" + re.escape(fn) + r"\\b", pre_sec5_text)]
+        if undeclared:
+            fail("PRIVATE", 4, f"Section 5 State Dispatch Table invokes function(s) {undeclared} that are not declared in Section 3 or Section 4! Every dispatched function must be defined in Section 3.")
+
+    # PRIVATE case #5 (Constraint 6a): Phased Build Order (Phase 1..3 with Completion Criteria) & Qualified Complexity Bounds
+    if not (re.search(r"\\bo\\s*\\([^)]+\\)", low) and (re.search(r"\\b\\d+\\s*(?:ms|s|sec|mb|gb|kb|rpm|tps)\\b", low) or re.search(r"\\$\\d+", md_text))):
+        fail("PRIVATE", 5, "PLAN.md must state qualified complexity O(...) AND quantitative bounds (ms, $, MB)")
+    if not (re.search(r"\\bphase\\s*1\\b", low) and re.search(r"\\bphase\\s*2\\b", low) and re.search(r"\\bphase\\s*3\\b", low)):
+        fail("PRIVATE", 5, "Section 6 must include Phase 1, Phase 2, and Phase 3 with deliverables and completion criteria")
+
+    # PRIVATE case #6 (Constraint 6b): Concrete Acceptance Test Matrix (Input -> Expected Result) & Verification Command
+    if not re.search(r"\\b(?:node --test|pytest|npm test|cargo test|go test)\\b", low):
+        fail("PRIVATE", 6, "Section 6 must include a runnable test command (e.g. node --test tests/flow.test.mjs)")
+    if len(md_text) < 800:
+        fail("PRIVATE", 6, f"PLAN.md is too brief for a complete 6-section blueprint with concrete acceptance test cases ({len(md_text)} chars; expected >= 800 chars)")
 
     print("PASS 10/10 (3 public + 7 private)")
 
@@ -5483,20 +5495,20 @@ const PLAN_ARCHETYPE_RULES = Object.freeze([
   {
     archetype: "hackathon_product",
     pattern: /\b(?:hackathon|paypal|pitch|mvp|demo|startup|fintech|payment|checkout|invoice|merchant|wallet|bounty|judg\w*)\b/i,
-    sectionsText: "## 1. Problem, Pitch & System Data Flow, ## 2. Shared Data Models & State Schema, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Logic & Algorithms, ## 5. Clean Control-Flow State Dispatch Table, ## 6. Phased Build Order (Phase 1..3), Edge Cases & Verification",
-    plannerDirective: "Design a 1st-Place Hackathon-Winning Architecture (NEVER design mocked/simulated single-agent loops or backend-only CRUD): (1) Multi-Actor / Algorithmic Depth: specify a real multi-agent or algorithmic optimization loop (e.g. Buyer Agent vs. competing Vendor Agents with tiered volume pricing and constraint solving, not 'simulate negotiation'); (2) Deterministic Safety & Spend Shield: include `src/guardrails.mjs` (`verifySpendPolicy(state, quote)`) between the AI and payment APIs enforcing hard budget ceilings, SHA-256 quote-hash binding, prompt-injection defense, and `PayPal-Request-Id` idempotency keys; (3) Deep API Lifecycle: use multi-step API primitives (e.g. PayPal Orders v2 `intent: AUTHORIZE` escrow hold -> guardrail/delivery check -> `captureOrder` + Invoicing v2 `/v2/invoicing/invoices`); (4) Full-Stack Live Demo & Prize Stacking: include `public/index.html` (interactive live War-Room UI with AG Grid vendor comparison matrix, live state-machine trace, and < 3-minute demo flow) alongside `src/paypal.mjs`, `src/guardrails.mjs`, `src/agent.mjs`, and `tests/flow.test.mjs`.",
+    sectionsText: "## 1. Problem, Pitch & System Data Flow, ## 2. Shared Data Models & Relational Schema, ## 3. File Structure & Exported Function Contracts, ## 4. Selection Objective, Negotiation Rules & Atomic Guardrail Logic, ## 5. 5-Column Control-Flow State Dispatch Table, ## 6. Phased Build Criteria, Acceptance Test Matrix & Qualified Bounds",
+    plannerDirective: "Enforce all 6 Autoresearch Engineering Constraints: (1) Central Decision & Bounded Negotiation: define `selectOptimalBundle(requirements, quotes, state)` (filter feasible quotes satisfying `qty` and `deadlineDays`, minimize total `payableUsd` with deterministic tie-breaker by `deliveryDays` then `vendorId`) plus bounded multi-round negotiation (`negotiateRound(bundle, round)` with `maxRounds = 3`, counteroffer formula, and stopping rule—NEVER write 'simulate negotiation'); (2) Relational Foreign-Key Schemas & Budget Scope: Section 2 must link entities via explicit IDs (`Requirement: { requirementId, qty, unit, deadlineDays }`, `Quote: { quoteId, requirementId, vendorId, payableUsd, currency: 'USD', deliveryDays }`, `PurchaseBundle: { purchaseId, selectedQuoteIds, totalPayableUsd, payeeMerchantId, idempotencyKey }`, `SessionState: { sessionId, budgetLimitUsd, spentUsd, reservedUsd, status }`) and separate untrusted vendor data from buyer-computed validation; (3) Aggregate Bundle Reservation Invariant: `validateAndReserveBundle(state, bundle)` in `src/guardrails.mjs` must check the COMPLETE bundle against `spentUsd + reservedUsd + bundle.totalPayableUsd <= budgetLimitUsd` atomically and return `{ ok, code, reason, reservedUsd }` (NEVER `Promise<boolean>` or single-quote validation); (4) PayPal Approval, Structured Capture & Timeout Reconciliation: `createOrder(bundle, idempotencyKey)` binds `payeeMerchantId` + `currency: 'USD'` + `PayPal-Request-Id` and returns `{ orderId, status, approvalUrl }`, `captureOrder(orderId, idempotencyKey)` returns `{ status: 'COMPLETED'|'PENDING'|'FAILED', orderId, captureId }` (NEVER `Promise<void>`), and `reconcileOrder(orderId, idempotencyKey)` resolves lost/timed-out responses before retry; (5) 5-Column State Machine & Referential Integrity: Section 5 must use a 5-column table (`| State | Trigger / Guard | Action Fn | Next State | Fallback / Recovery |`) where EVERY `Action Fn` in Section 5 is declared in Section 3; (6) Acceptance Test Matrix & Qualified Bounds: Section 6 must include Phase 1..3 completion criteria, a concrete Input -> Expected Result test table (e.g. 2 items with $300/$240 quotes under $500 budget -> selects $240+$240=$480; infeasible bundle -> `{ ok: false, code: 'BUDGET_EXCEEDED' }` with 0 API calls; concurrent budget reservation; lost capture response -> `reconcileOrder`), and qualified complexity (`O(R * V)` where R=requirements, V=vendors, < 50ms local solver separate from network I/O).",
   },
   {
     archetype: "research_experiment",
     pattern: /\b(?:research|paper|ablation|hypothesis|dataset|training|evaluation metric|theorem|proof)\b/i,
-    sectionsText: "## 1. Hypothesis & Methodology Data Flow, ## 2. Shared Data Schemas & Tensor/State Shapes, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Algorithms & Equations, ## 5. Clean Control-Flow State Dispatch Table, ## 6. Phased Experiment Order (Phase 1..3), Baselines & Verification",
-    plannerDirective: "Design a rigorous research experiment architecture: specify exact mathematical objective/loss equations, tensor/state shapes, matched baseline ablation controls, deterministic seeds, and evaluation scripts.",
+    sectionsText: "## 1. Hypothesis & Methodology Data Flow, ## 2. Shared Data Schemas & Tensor/State Shapes, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Algorithms & Equations, ## 5. 5-Column Control-Flow State Dispatch Table, ## 6. Phased Experiment Criteria, Acceptance Test Matrix & Qualified Bounds",
+    plannerDirective: "Design a rigorous research experiment architecture: specify relational IDs and tensor shapes, structured return contracts, exact mathematical objective/loss equations and stopping rules, a 5-column state dispatch table (`| State | Guard | Action Fn | Next State | Fallback |`) where every Action Fn is declared in Section 3, and concrete numerical verification cases.",
   },
   {
     archetype: "software_architecture",
     pattern: /\b(?:full-stack|frontend|backend|microservice|database|rest api|graphql|web app|cli tool|service|dashboard|repository)\b/i,
-    sectionsText: "## 1. System Objective & Data Flow, ## 2. Shared Data Models & State Schema, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Logic & Algorithms, ## 5. Clean Control-Flow State Dispatch Table, ## 6. Phased Build Order (Phase 1..3), Edge Cases & Verification",
-    plannerDirective: "Design a production-grade full-stack architecture: specify exact shared state schemas, deterministic validation/idempotency guards, O(1)/O(log N) hot-path data structures, frontend/backend contracts, and integration tests.",
+    sectionsText: "## 1. System Objective & Data Flow, ## 2. Shared Data Models & Relational Schema, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Logic & Invariants, ## 5. 5-Column Control-Flow State Dispatch Table, ## 6. Phased Build Criteria, Acceptance Test Matrix & Qualified Bounds",
+    plannerDirective: "Design a production-grade architecture: specify relational IDs and capacity/reservation state fields, structured return objects (never bare void/boolean on core mutations), explicit mathematical invariants, a 5-column state dispatch table (`| State | Guard | Action Fn | Next State | Fallback |`) where every Action Fn is declared in Section 3, and concrete Input -> Expected Output test cases.",
   },
 ]);
 
@@ -5505,8 +5517,8 @@ export function classifyPlanArchetype(taskText) {
   if (found) return found;
   return {
     archetype: "algorithmic_solver",
-    sectionsText: "## 1. Objective & Data Flow, ## 2. Data Structures & State Schema, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Algorithm & Recurrence, ## 5. Clean Control-Flow State Dispatch Table, ## 6. Phased Build Order (Phase 1..3), Complexity & Verification",
-    plannerDirective: "Design an optimal algorithmic solver: specify exact state invariants/recurrence relations, O(N) or O(N log N) complexity bounds, boundary base cases (N=0, 1), and modular helper functions.",
+    sectionsText: "## 1. Objective & Data Flow, ## 2. Data Structures & State Schema, ## 3. File Structure & Exported Function Contracts, ## 4. Per-Function Internal Algorithm & Invariants, ## 5. 5-Column Control-Flow State Dispatch Table, ## 6. Phased Build Criteria, Acceptance Test Matrix & Qualified Bounds",
+    plannerDirective: "Design an optimal algorithmic solver: specify exact state invariants/recurrence relations, structured return contracts, a 5-column state dispatch table (`| State | Guard | Action Fn | Next State | Fallback |`) where every Action Fn is declared in Section 3, qualified O(N) or O(N log N) complexity bounds, and concrete Input -> Expected Output test cases.",
   };
 }
 
@@ -6646,7 +6658,7 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
     : "";
   const planArchetype = classifyPlanArchetype(task);
   const planModePlannerInstruction = report.config?.runMode === "plan"
-    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), you are the Principal Systems Architect. ${planArchetype.plannerDirective} In assignment.strategy, explicitly specify: (a) the Shared Data Models / State Schema fields (e.g. SessionState = { id, items, budgetUsd, quoteUsd, quoteSha256, idempotencyKey, status }), (b) the Full-Stack File Structure Map (e.g. src/paypal.mjs, src/guardrails.mjs, src/agent.mjs, public/index.html, tests/flow.test.mjs and what each file imports/exports), and (c) the exact Function Signatures + step-by-step internal logic inside each function. In assignment.instruction, instruct workers to call write IMMEDIATELY to create a 6-section PLAN.md (${planArchetype.sectionsText}) containing those exact schemas, file contracts, per-function logic steps, a Control-Flow State Dispatch Table (| State | Guard | Function | Fallback |), and a Phased Build Order (Phase 1, Phase 2, Phase 3) with quantitative bounds, < 3-minute live demo flow, and runnable test commands, then call run_samples.`
+    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), you are the Principal Systems Architect. ${planArchetype.plannerDirective} In assignment.strategy, explicitly specify: (a) the Relational Data Models & State Schema fields with explicit linking IDs and reservation state (e.g. Requirement={requirementId,qty,unit,deadlineDays}, Quote={quoteId,requirementId,vendorId,payableUsd,currency:'USD',deliveryDays}, PurchaseBundle={purchaseId,selectedQuoteIds,totalPayableUsd,payeeMerchantId,idempotencyKey}, SessionState={sessionId,budgetLimitUsd,spentUsd,reservedUsd,status}), (b) the Full-Stack File Structure Map (e.g. src/agent.mjs, src/guardrails.mjs, src/paypal.mjs, public/app.js, tests/flow.test.mjs), and (c) the exact Function Signatures (with structured return objects, NEVER bare Promise<void> or boolean), the central selection/negotiation rule (selectOptimalBundle + maxRounds=3 + tie-breaker), and the aggregate atomic reservation invariant (spentUsd + reservedUsd + bundleTotalUsd <= budgetLimitUsd). In assignment.instruction, instruct workers to call write IMMEDIATELY (using Markdown tables and single-backtick inline code, NO triple-backtick fences inside write) to create a 6-section PLAN.md (${planArchetype.sectionsText}) where every Action Fn in the 5-column Section 5 State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) is declared in Section 3, and Section 6 includes Phase 1..3 completion criteria, a concrete Input -> Expected Result test matrix, and qualified O(R*V) / ms bounds, then call run_samples.`
     : (useHarness2Rsi
         ? ` Act as a Principal Architect (${planArchetype.archetype}): ${planArchetype.plannerDirective} In assignment.strategy, lock in the exact data structures/state representation, algorithm or file/function breakdown, and asymptotic complexity; in assignment.instruction, specify the exact function signatures, internal step-by-step logic, clean control-flow rules (guard clauses and lookup/dispatch tables), and verification steps.`
         : "");
@@ -6781,6 +6793,7 @@ export async function runPostWorkerSampleGate({
   if (lastSample?.status === "FAIL" && revision.sampleChecks.length < report.check.samples.maxCallsPerRevision) {
     const sampleErrText = [lastSample.stderr, lastSample.stdout, lastSample.error].filter(Boolean).join("\n").trim().slice(0, 1_200);
     const isPlanMode = report?.config?.runMode === "plan";
+    const planArchetype = isPlanMode ? classifyPlanArchetype(report?.task || "") : null;
     const targetLabel = isPlanMode ? "PLAN.md" : "solution.py";
     liveProgress(label, "public sample check failed; running 1 in-revision worker sample-repair turn");
     const sampleRepairPrompt = [
@@ -6789,7 +6802,7 @@ export async function runPostWorkerSampleGate({
       `PUBLIC SAMPLE CHECK FAILED ON YOUR CURRENT ${targetLabel}:`,
       sampleErrText || "Public sample check failed (exitCode " + lastSample.exitCode + ").",
       isPlanMode
-        ? `WARNING: PLAN.md failed the 6-section check above! Call write({"path":"PLAN.md","content":"..."}) IMMEDIATELY with a 35-to-55 line 6-section Markdown blueprint (750 to 1,350 chars total, NO prose essays) containing all 6 ## headings (${planArchetype?.sectionsText || "## 1..## 6"}), Shared Data Model fields, 3-4 file paths + 3-4 function signatures with parameter/return types, per-function internal logic bullets, data-flow arrows (A -> B -> C), a Markdown dispatch table (| State | Guard | Function | Fallback |), and Phase 1 / Phase 2 / Phase 3 build steps with quantitative bounds (< 500ms, $500, O(N)) and test command, then call run_samples({}).`
+        ? `WARNING: PLAN.md failed the 6-section check above! Call write({"path":"PLAN.md","content":"..."}) IMMEDIATELY (use Markdown tables and single-backtick inline code, NO triple-backtick fences inside write) with a 45-to-75 line 6-section Markdown blueprint (1,000 to 2,200 chars total) containing all 6 ## headings (${planArchetype?.sectionsText || "## 1..## 6"}): (1) Data-flow arrows (A -> B -> C), (2) Relational Schema fields with linking IDs (requirementId, quoteId, purchaseId, orderId) and reservation state (budgetLimitUsd, spentUsd, reservedUsd), (3) 4+ file paths + 4+ typed function signatures returning structured objects (NEVER bare Promise<void> or boolean), (4) Central selection rule (selectOptimalBundle + tie-breaker + maxRounds=3) and atomic invariant (spentUsd + reservedUsd + bundleTotalUsd <= budgetLimitUsd), (5) 5-column Markdown State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) where EVERY Action Fn is declared in Section 3, and (6) Phase 1..3 completion criteria + concrete Input -> Expected Result test cases + qualified O(R*V) / ms bounds + test command (node --test), then call run_samples({}).`
         : "Fix solution.py now using the write tool (keep solution.py concise executable code without long # comment blocks), call run_samples({}) to verify that public samples PASS, and ensure answer.txt is present.",
     ].join("\n");
     try {
@@ -6901,7 +6914,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       ? report.check.deliverables.join(" and ")
       : (isPlanMode ? "PLAN.md" : "solution.py and answer.txt");
     const sampleInstructionLine = isPlanMode
-      ? `You are running in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}). Call write({"path":"PLAN.md","content":"..."}) IMMEDIATELY on your first turn (do NOT call read first and do NOT write long thoughts) with a 35-to-55 line 6-Section Markdown Engineering Blueprint (750 to 1,350 chars total—use dense tables & bullets, NOT paragraphs!). Include all 6 ## sections: (${planArchetype.sectionsText}), covering: Shared Data Model fields, 3-4 file paths + 3-4 function signatures with parameter/return types, step-by-step internal logic per function, data-flow arrows (A -> B -> C), a 3-row Markdown dispatch table (| State | Guard | Function | Fallback |), and Phase 1 / Phase 2 / Phase 3 build steps with bounds (< 500ms, $500, O(N)) and test command (node --test). Then call run_samples({}).`
+      ? `You are running in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}). Call write({"path":"PLAN.md","content":"..."}) IMMEDIATELY on your first turn (do NOT call read first, do NOT write long thoughts, and do NOT put triple-backtick code fences inside write—use Markdown tables and single-backtick inline code!) with a 45-to-75 line 6-Section Markdown Engineering Blueprint (1,000 to 2,200 chars total). Include all 6 ## sections: (${planArchetype.sectionsText}), covering: (1) Data-flow arrows (A -> B -> C), (2) Relational Schema fields with linking IDs (requirementId, quoteId, purchaseId, orderId) and reservation state (budgetLimitUsd, spentUsd, reservedUsd), (3) 4+ file paths + 4+ typed function signatures returning structured objects (NEVER bare Promise<void> or boolean), (4) Central selection rule (selectOptimalBundle + tie-breaker + maxRounds=3) and atomic invariant (spentUsd + reservedUsd + bundleTotalUsd <= budgetLimitUsd), (5) 5-column Markdown State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) where EVERY Action Fn is declared in Section 3, and (6) Phase 1..3 completion criteria + concrete Input -> Expected Result test cases + qualified O(R*V) / ms bounds + test command (node --test). Then call run_samples({}).`
       : `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check?.samples?.maxCallsPerRevision ?? 3} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Write clean, modular Python 3.11+ control flow (early-return guard clauses, lookup dicts/tables or match-case instead of deep if/elif ladders, and concise executable code without long # comment essays).`;
     const suppliedPlanLines = report.suppliedPlan?.content
       ? ["VERIFIED MASTER PLAN FROM PLANNING RSI MODE:", report.suppliedPlan.content]
