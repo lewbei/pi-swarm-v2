@@ -5091,43 +5091,47 @@ def main():
         print("SAMPLES PASS 3/3 public")
         return
 
+    private_failures = []
+    def fail_priv(idx, msg):
+        private_failures.append((idx, msg))
+
     # PRIVATE case #0 (Constraint 1 & 2): MVP Scope, Tech Stack/Frameworks, System Constraints, Valid Prisma Enums & Relational Schema Keys
     low = md_text.lower()
     if re.search(r"\\benum\\s+\\w+\\s*\\{[^}]*=\\s*(?:\\x22|\\x27)", md_text):
-        fail("PRIVATE", 0, "Invalid Prisma enum syntax (Prisma enum members do not use TypeScript = string assignments)")
+        fail_priv(0, "Invalid Prisma enum syntax (Prisma enum members do not use TypeScript = string assignments)")
     if not re.search(r"\\b(?:node|express|http|python|fastapi|flask|react|tailwind|ag[-\\s]?grid|html|in-memory|sqlite|postgres|redis|map|uint8array|typescript|javascript)\\b", low):
-        fail("PRIVATE", 0, "Section 1 must explicitly state the concrete Tech Stack, Frameworks, and Runtime/Storage (e.g. Node.js/Express or Python/FastAPI, Frontend UI framework, external SDK/API, and storage mechanism)")
+        fail_priv(0, "Section 1 must explicitly state the concrete Tech Stack, Frameworks, and Runtime/Storage (e.g. Node.js/Express or Python/FastAPI, Frontend UI framework, external SDK/API, and storage mechanism)")
     if not re.search(r"\\b(?:mvp|constraint\\w*|scope|in-scope|out-of-scope|cap|limit\\w*|bound\\w*)\\b", low):
-        fail("PRIVATE", 0, "Section 1 must explicitly define the MVP Scope and Hard System Constraints (e.g. budget/memory caps, round/retry limits, latency bounds)")
+        fail_priv(0, "Section 1 must explicitly define the MVP Scope and Hard System Constraints (e.g. budget/memory caps, round/retry limits, latency bounds)")
     if not re.search(r"\\b(?:[a-z]+id|[a-z]+key)\\b", low):
-        fail("PRIVATE", 0, "Section 2 must define explicit relational IDs/keys linking entities (e.g. disputeId, draftRevisionId, transactionId, headKey)")
+        fail_priv(0, "Section 2 must define explicit relational IDs/keys linking entities (e.g. disputeId, draftRevisionId, transactionId, headKey)")
     if not re.search(r"\\b(?:reserved\\w*|spent\\w*|capacity|expiresat\\w*|ttl\\w*|limit\\w*|budget\\w*|balance\\w*|amount\\w*|escrow\\w*|refund\\w*|threshold\\w*|minor)\\b", low):
-        fail("PRIVATE", 0, "Section 2 must define explicit state capacity/reservation/amountMinor fields (e.g. amountMinor, disputedMinor, recoveredMinor, or capacity/expiresAtMs)")
+        fail_priv(0, "Section 2 must define explicit state capacity/reservation/amountMinor fields (e.g. amountMinor, disputedMinor, recoveredMinor, or capacity/expiresAtMs)")
     if "dispute" in low:
         if re.search(r"\\b(?:paypal\\s+api\\s+v2|disputes?\\s+api\\s+v2|disputes?\\s+v2)\\b", low) or "provide-evidence" not in low:
-            fail("PRIVATE", 0, "Section 1 must specify PayPal Disputes API v1 (POST /v1/customer/disputes/{id}/provide-evidence), NOT PayPal API v2!")
+            fail_priv(0, "Section 1 must specify PayPal Disputes API v1 (POST /v1/customer/disputes/{id}/provide-evidence), NOT PayPal API v2!")
         if re.search(r"\\b(?:charback|arbitation|pre_arbitation)\\b", low):
-            fail("PRIVATE", 0, "Invalid PayPal lifecycleStage enum spelling (CHARBACK / ARBITATION)! Use exact PayPal values: INQUIRY | CHARGEBACK | PRE_ARBITRATION | ARBITRATION")
-        for req_enum in ["inquiry", "chargeback", "pre_arbitration", "arbitration", "waiting_for_seller_response", "waiting_for_buyer_response", "under_review", "resolved"]:
-            if not re.search(r"\\b" + re.escape(req_enum) + r"\\b", low):
-                fail("PRIVATE", 0, f"Section 2 Dispute schema is missing exact standalone PayPal enum member '{req_enum.upper()}' (lifecycleStage requires INQUIRY | CHARGEBACK | PRE_ARBITRATION | ARBITRATION)!")
-        for req_sec2_field in ["currencyscale", "sourcerecordid", "transactionid", "evidencetype", "approvedcontenthash", "reviewerid", "leaseuntil", "submissionattempt"]:
-            if req_sec2_field not in low:
-                fail("PRIVATE", 0, f"Section 2 is missing required schema field/model '{req_sec2_field}' (Dispute requires currencyScale; EvidenceRecord requires sourceRecordId, transactionId, evidenceType; DraftApproval requires approvedContentHash, reviewerId; Job requires leaseUntil, fencingToken; outbound idempotency requires SubmissionAttempt)!")
+            fail_priv(0, "Invalid PayPal lifecycleStage enum spelling (CHARBACK / ARBITATION)! Use exact PayPal values: INQUIRY | CHARGEBACK | PRE_ARBITRATION | ARBITRATION")
+        missing_enums = [req_enum.upper() for req_enum in ["inquiry", "chargeback", "pre_arbitration", "arbitration", "waiting_for_seller_response", "waiting_for_buyer_response", "under_review", "resolved"] if not re.search(r"\\b" + re.escape(req_enum) + r"\\b", low)]
+        if missing_enums:
+            fail_priv(0, f"Section 2 Dispute schema is missing exact standalone PayPal enum member(s) {missing_enums} (lifecycleStage requires INQUIRY | CHARGEBACK | PRE_ARBITRATION | ARBITRATION)!")
+        missing_sec2_models = [req_f for req_f in ["currencyscale", "sourcerecordid", "transactionid", "evidencetype", "approvedcontenthash", "reviewerid", "leaseuntil", "submissionattempt"] if req_f not in low]
+        if missing_sec2_models:
+            fail_priv(0, f"Section 2 is missing required schema field(s)/model(s) {missing_sec2_models} (Dispute requires currencyScale; EvidenceRecord requires sourceRecordId, transactionId, evidenceType; DraftApproval requires approvedContentHash, reviewerId; Job requires leaseUntil, fencingToken; outbound idempotency requires SubmissionAttempt)!")
 
     # PRIVATE case #1 (Constraint 3): Structured Return Contracts, Provenance/Signature Verification & Idempotent Job Queue
     if re.search(r"(?:capture\\w*|createOrder|reconcile\\w*|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|(?:void|boolean)\\b)", md_text):
-        fail("PRIVATE", 1, "Core validation, creation, capture, and reconciliation functions must return structured outcome objects (e.g. { ok, code, reason } or { status, externalStatus }), NOT bare boolean or Promise<void>")
+        fail_priv(1, "Core validation, creation, capture, and reconciliation functions must return structured outcome objects (e.g. { ok, code, reason } or { status, externalStatus }), NOT bare boolean or Promise<void>")
     if not re.search(r"\\b(?:idempoten\\w*|paypal-request-id|reconcil\\w*|expiresat\\w*|ttl\\w*|retry|rollback|evict\\w*|atomic\\w*|double[-\\s]?refund\\w*|double[-\\s]?spend\\w*|unique|skip\\s+locked|outbox)\\b", low):
-        fail("PRIVATE", 1, "PLAN.md must specify idempotency, unique event/job deduplication (e.g. FOR UPDATE SKIP LOCKED / outbox), timeout reconciliation (SUBMISSION_UNKNOWN), or TTL/eviction recovery")
+        fail_priv(1, "PLAN.md must specify idempotency, unique event/job deduplication (e.g. FOR UPDATE SKIP LOCKED / outbox), timeout reconciliation (SUBMISSION_UNKNOWN), or TTL/eviction recovery")
     sec3_match = re.search(r"^#{1,3}\\s*3\\b[\\s\\S]*?(?=^#{1,3}\\s*4\\b|\\Z)", md_text, flags=re.MULTILINE)
     sec3_text = sec3_match.group(0) if sec3_match else md_text
     if "dispute" in low:
         if "submissionible" in sec3_text.lower():
-            fail("PRIVATE", 1, "Typo 'submissionible' in Section 3 evaluateEvidence contract; must be 'submissionEligible'!")
+            fail_priv(1, "Typo 'submissionible' in Section 3 evaluateEvidence contract; must be 'submissionEligible'!")
         approve_sig = re.search(r"approveDraft\\(([^)\\n]{0,180})\\)", sec3_text)
         if not approve_sig or not ("expectedcontenthash" in approve_sig.group(1).lower() and ("session" in approve_sig.group(1).lower() or "reviewerid" in approve_sig.group(1).lower())):
-            fail("PRIVATE", 1, "Section 3 approveDraft signature must bind both expectedContentHash and authenticated session/reviewerId: approveDraft(disputeId, draftRevisionId, expectedContentHash, session)!")
+            fail_priv(1, "Section 3 approveDraft signature must bind both expectedContentHash and authenticated session/reviewerId: approveDraft(disputeId, draftRevisionId, expectedContentHash, session)!")
     raw_calls = re.findall(r"\\b([a-z][A-Za-z0-9_]*)\\(([^)\\n]{0,160})\\)", sec3_text)
     ignore_fn = {"o", "if", "for", "while", "switch", "match", "case", "int", "str", "list", "dict", "set", "min", "max", "sum", "len", "array", "promise", "uuid", "string", "decimal", "boolean", "json", "text", "varchar", "timestamp", "datetime", "bigint", "wrapper", "optional", "default", "unique", "index"}
     fn_occurrences = {}
@@ -5135,52 +5139,52 @@ def main():
         if name.lower() not in ignore_fn and len(name) >= 3:
             fn_occurrences[name] = fn_occurrences.get(name, 0) + 1
     if len(fn_occurrences) < 4:
-        fail("PRIVATE", 1, f"Section 3 of PLAN.md must specify at least 4 concrete function signatures with parameters (e.g. fnName(arg1, arg2): ReturnType); found {len(fn_occurrences)} in Section 3: {sorted(fn_occurrences.keys())}")
+        fail_priv(1, f"Section 3 of PLAN.md must specify at least 4 concrete function signatures with parameters (e.g. fnName(arg1, arg2): ReturnType); found {len(fn_occurrences)} in Section 3: {sorted(fn_occurrences.keys())}")
 
     # PRIVATE case #2 (Constraint 4): No Uncalibrated AI Float Thresholds, Per-Entity Invariant (0 <= R_i <= D_i), & Claim Grounding
     if re.search(r"\\bsimulates?\\s+(?:vendor\\s+)?negotiation\\b|\\bmock\\s+negotiation\\b", low):
-        fail("PRIVATE", 2, "PLAN.md must specify a concrete decision/optimization rule, NOT 'simulate negotiation'")
+        fail_priv(2, "PLAN.md must specify a concrete decision/optimization rule, NOT 'simulate negotiation'")
     if re.search(r"\\b(?:risk_?score|ai_?score|confidence)\\s*[<>]=?\\s*0\\.\\d+", low):
-        fail("PRIVATE", 2, "Do NOT use an uncalibrated AI float threshold (e.g. riskScore < 0.7 or confidence > 0.85)! Separate source hash integrity, transaction matching, claim-level factual support (unsupportedClaims.length === 0), evidence-type completeness, and revision-bound merchant approval")
+        fail_priv(2, "Do NOT use an uncalibrated AI float threshold (e.g. riskScore < 0.7 or confidence > 0.85)! Separate source hash integrity, transaction matching, claim-level factual support (unsupportedClaims.length === 0), evidence-type completeness, and revision-bound merchant approval")
     if re.search(r"\\bsum\\s*\\(\\s*recovered\\w*\\s*\\)\\s*<=\\s*sum\\s*\\(", low) and not re.search(r"0\\s*<=\\s*recovered\\w*|<\\s*=\\s*disputed\\w*_i", low):
-        fail("PRIVATE", 2, "Aggregate sum(recoveredAmount) <= sum(disputedAmount) is insufficient! Enforce per-entity bounds (0 <= R_i <= D_i in integer minor units with matching currency)")
+        fail_priv(2, "Aggregate sum(recoveredAmount) <= sum(disputedAmount) is insufficient! Enforce per-entity bounds (0 <= R_i <= D_i in integer minor units with matching currency)")
     if not re.search(r"(?:<=|>=|<|>|\\+|===|!==)", md_text):
-        fail("PRIVATE", 2, "Section 4 must state explicit mathematical/logical invariants (e.g. 0 <= recoveredMinor_i <= disputedMinor_i or size <= capacity)")
+        fail_priv(2, "Section 4 must state explicit mathematical/logical invariants (e.g. 0 <= recoveredMinor_i <= disputedMinor_i or size <= capacity)")
     sec4_match = re.search(r"^#{1,3}\\s*4\\b[\\s\\S]*?(?=^#{1,3}\\s*5\\b|\\Z)", md_text, flags=re.MULTILINE)
     sec4_text = sec4_match.group(0) if sec4_match else ""
     if "dispute" in low and sec4_text:
         if re.search(r"flagged\\s+by\\s+ai|ai[-\\s]?flagged", low):
-            fail("PRIVATE", 2, "unsupportedClaims must be validated deterministically by comparing structuredClaimsJson against verified EvidenceRecord source fields, NOT 'flagged by AI'!")
+            fail_priv(2, "unsupportedClaims must be validated deterministically by comparing structuredClaimsJson against verified EvidenceRecord source fields, NOT 'flagged by AI'!")
         sec4_low = sec4_text.lower()
         if not ("unsupportedclaims" in sec4_low and "provenancevalid" in sec4_low and "deadline" in sec4_low and ("approvedrevision" in sec4_low or "currentdraft" in sec4_low or "contenthash" in sec4_low) and ("hateoas" in sec4_low or "provide-evidence" in sec4_low)):
-            fail("PRIVATE", 2, "Section 4 must explicitly include BOTH the Claim-Grounded Eligibility Gate (unsupportedClaims.length === 0 && provenanceValid && complete) AND Pre-Submission Checks (externalStatus === 'WAITING_FOR_SELLER_RESPONSE', HATEOAS 'provide-evidence' link in hateoasLinks, now < responseDeadline, and approvedRevisionId === currentDraftRevisionId) alongside the Per-Entity Invariant!")
+            fail_priv(2, "Section 4 must explicitly include BOTH the Claim-Grounded Eligibility Gate (unsupportedClaims.length === 0 && provenanceValid && complete) AND Pre-Submission Checks (externalStatus === 'WAITING_FOR_SELLER_RESPONSE', HATEOAS 'provide-evidence' link in hateoasLinks, now < responseDeadline, and approvedRevisionId === currentDraftRevisionId) alongside the Per-Entity Invariant!")
 
     # PRIVATE case #3 (Constraint 5): 5-Column Executable State Dispatch Table, Correct Approval Order & Dual-State Separation
     five_col_rows = re.findall(r"^\\s*\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|", md_text, flags=re.MULTILINE)
     if len(five_col_rows) < 3:
-        fail("PRIVATE", 3, f"Section 5 must include a 5-column Markdown State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) with at least 3 rows; found {len(five_col_rows)} 5-column rows")
+        fail_priv(3, f"Section 5 must include a 5-column Markdown State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) with at least 3 rows; found {len(five_col_rows)} 5-column rows")
     if re.search(r"\\|\\s*\\W?approve_?draft(?:\\([^)]*\\))?\\W?\\s*\\|\\s*\\W?awaiting_?approval\\W?\\s*\\|", low):
-        fail("PRIVATE", 3, "Approval state transition is reversed (approveDraft -> AWAITING_APPROVAL)! Approving a draft must transition FROM AWAITING_APPROVAL TO APPROVED (binding an immutable draftRevisionId)")
+        fail_priv(3, "Approval state transition is reversed (approveDraft -> AWAITING_APPROVAL)! Approving a draft must transition FROM AWAITING_APPROVAL TO APPROVED (binding an immutable draftRevisionId)")
     if re.search(r"\\|\\s*\\W?awaiting_?resolution\\W?\\s*\\|[^\\n]*\\|\\s*\\W?submission_unknown\\W?\\s*\\|", low):
-        fail("PRIVATE", 3, "Invalid state transition AWAITING_RESOLUTION -> SUBMISSION_UNKNOWN! SUBMISSION_UNKNOWN occurs when the submission HTTP request itself times out during SUBMITTING/APPROVED; a confirmed submission in AWAITING_RESOLUTION waits for provider resolution.")
+        fail_priv(3, "Invalid state transition AWAITING_RESOLUTION -> SUBMISSION_UNKNOWN! SUBMISSION_UNKNOWN occurs when the submission HTTP request itself times out during SUBMITTING/APPROVED; a confirmed submission in AWAITING_RESOLUTION waits for provider resolution.")
     if re.search(r"\\|\\s*\\W?submitted\\W?\\s*\\|[^\\n]*\\|\\s*\\W?(?:won|lost|won/lost)\\W?\\s*\\|", low) and not re.search(r"\\b(?:awaiting_?resolution|external_?state|lifecycle_?stage)\\b", low):
-        fail("PRIVATE", 3, "State machine conflates submission with resolution (SUBMITTED -> WON/LOST)! Separate internalWorkflowState (e.g. SUBMITTED_AWAITING_RESOLUTION / SUBMISSION_UNKNOWN) from external provider state")
+        fail_priv(3, "State machine conflates submission with resolution (SUBMITTED -> WON/LOST)! Separate internalWorkflowState (e.g. SUBMITTED_AWAITING_RESOLUTION / SUBMISSION_UNKNOWN) from external provider state")
     sec5_match = re.search(r"^#{1,3}\\s*5\\b[\\s\\S]*?(?=^#{1,3}\\s*6\\b|\\Z)", md_text, flags=re.MULTILINE)
     if "dispute" in low and sec5_match:
         sec5_text_raw = sec5_match.group(0)
         sec5_low = sec5_text_raw.lower()
         if not ("awaiting_approval" in sec5_low and "submission_unknown" in sec5_low):
-            fail("PRIVATE", 3, "Section 5 State Dispatch Table must explicitly include AWAITING_APPROVAL -> approveDraft -> APPROVED and the SUBMISSION_UNKNOWN timeout state/fallback!")
+            fail_priv(3, "Section 5 State Dispatch Table must explicitly include AWAITING_APPROVAL -> approveDraft -> APPROVED and the SUBMISSION_UNKNOWN timeout state/fallback!")
         if "(updates)" in sec5_low:
-            fail("PRIVATE", 3, "Section 5 State Dispatch Table must specify concrete Next State values (not placeholder '(Updates)')!")
+            fail_priv(3, "Section 5 State Dispatch Table must specify concrete Next State values (not placeholder '(Updates)')!")
         if not re.search(r"^\\s*\\|\\s*\\W*submission_unknown\\W*\\s*\\|[^\\n]*\\breconcilesubmission\\b", sec5_low, flags=re.MULTILINE):
-            fail("PRIVATE", 3, "Invalid transition for reconcileSubmission in Section 5! reconcileSubmission resolves uncertain outbound submission FROM state SUBMISSION_UNKNOWN -> SUBMITTED_AWAITING_RESOLUTION (or APPROVED if not received), NOT from SUBMITTED_AWAITING_RESOLUTION -> RESOLVED!")
+            fail_priv(3, "Invalid transition for reconcileSubmission in Section 5! reconcileSubmission resolves uncertain outbound submission FROM state SUBMISSION_UNKNOWN -> SUBMITTED_AWAITING_RESOLUTION (or APPROVED if not received), NOT from SUBMITTED_AWAITING_RESOLUTION -> RESOLVED!")
         sec5_data_rows = [
             r for r in re.findall(r"^\\s*\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|", sec5_text_raw, flags=re.MULTILINE)
             if not re.search(r"^\\s*\\|[\\s:|-]+\\|", r) and not re.search(r"\\bstate\\b.*\\b(?:trigger|guard|action)\\b", r.lower())
         ]
         if len(sec5_data_rows) < 5:
-            fail("PRIVATE", 3, f"Section 5 State Dispatch Table must include at least 5 transition rows covering all 5 lifecycle functions (processWebhook, evaluateEvidence, approveDraft, submitEvidence, reconcileSubmission); found {len(sec5_data_rows)} data rows")
+            fail_priv(3, f"Section 5 State Dispatch Table must include at least 5 transition rows covering all 5 lifecycle functions (processWebhook, evaluateEvidence, approveDraft, submitEvidence, reconcileSubmission); found {len(sec5_data_rows)} data rows")
 
     # PRIVATE case #4 (Constraint 5b): Cross-Section Symbol Referential Integrity (Section 3 <-> Section 5 Action Fns, Section 4 Fields in Sec 2/3)
     sec5_match = re.search(r"^#{1,3}\\s*5\\b[\\s\\S]*?(?=^#{1,3}\\s*6\\b|\\Z)", md_text, flags=re.MULTILINE)
@@ -5193,12 +5197,12 @@ def main():
         sec5_fns = sec5_call_fns | sec5_camel_fns
         undeclared = [fn for fn in sorted(sec5_fns) if not re.search(r"\\b" + re.escape(fn) + r"\\b", pre_sec5_text)]
         if undeclared:
-            fail("PRIVATE", 4, f"Section 5 State Dispatch Table references symbol(s)/function(s) {undeclared} that are not declared in Section 2, 3, or 4! Every dispatched function must be defined in Section 3.")
+            fail_priv(4, f"Section 5 State Dispatch Table references symbol(s)/function(s) {undeclared} that are not declared in Section 2, 3, or 4! Every dispatched function must be defined in Section 3.")
         if "dispute" in low:
             required_dispute_fns = ["processWebhook", "evaluateEvidence", "approveDraft", "submitEvidence", "reconcileSubmission"]
             missing_in_sec5 = [fn for fn in required_dispute_fns if not re.search(r"\\b" + re.escape(fn) + r"\\b", sec5_text)]
             if missing_in_sec5:
-                fail("PRIVATE", 4, f"Section 5 State Dispatch Table is missing row(s) dispatching {missing_in_sec5}! All 5 Section 3 functions (processWebhook, evaluateEvidence, approveDraft, submitEvidence, reconcileSubmission) must appear in Section 5's table.")
+                fail_priv(4, f"Section 5 State Dispatch Table is missing row(s) dispatching {missing_in_sec5}! All 5 Section 3 functions (processWebhook, evaluateEvidence, approveDraft, submitEvidence, reconcileSubmission) must appear in Section 5's table.")
     sec4_match = re.search(r"^#{1,3}\\s*4\\b[\\s\\S]*?(?=^#{1,3}\\s*5\\b|\\Z)", md_text, flags=re.MULTILINE)
     if sec4_match:
         sec4_text = sec4_match.group(0)
@@ -5207,36 +5211,41 @@ def main():
         sec4_camel_ids = {fid for fid in re.findall(r"\\b[a-z]+(?:[A-Z][a-z0-9]+)+\\b", sec4_text) if fid.lower() not in ignore_js_builtins}
         missing_sec2_fields = [fid for fid in sorted(sec4_camel_ids) if not re.search(r"\\b" + re.escape(fid) + r"\\b", pre_sec4_text)]
         if missing_sec2_fields:
-            fail("PRIVATE", 4, f"Section 4 rules/invariants reference field(s) {missing_sec2_fields} that are NOT defined in Section 2 or Section 3! Every schema field used in Section 4 must be declared in Section 2.")
+            fail_priv(4, f"Section 4 rules/invariants reference field(s) {missing_sec2_fields} that are NOT defined in Section 2 or Section 3! Every schema field used in Section 4 must be declared in Section 2.")
 
     # PRIVATE case #5 (Constraint 6a): Phased Build Order (Phase 1..3 with Completion Criteria), Baseline Kill-Test & Qualified Complexity/Latency Bounds
     if not (re.search(r"\\bo\\s*\\([^)]+\\)", low) or re.search(r"\\b\\d+\\s*(?:ms|s|sec|mb|gb|kb|rpm|tps)\\b", low) or re.search(r"\\$\\d+", md_text)):
-        fail("PRIVATE", 5, "PLAN.md must state qualified complexity O(...) or quantitative latency/memory/budget bounds (ms, s, $, MB)")
+        fail_priv(5, "PLAN.md must state qualified complexity O(...) or quantitative latency/memory/budget bounds (ms, s, $, MB)")
     if not (re.search(r"\\bphase\\s*1\\b", low) and re.search(r"\\bphase\\s*2\\b", low) and re.search(r"\\bphase\\s*3\\b", low)):
-        fail("PRIVATE", 5, "Section 6 must include Phase 1, Phase 2, and Phase 3 with deliverables and completion criteria")
+        fail_priv(5, "Section 6 must include Phase 1, Phase 2, and Phase 3 with deliverables and completion criteria")
     sec6_match = re.search(r"^#{1,3}\\s*6\\b[\\s\\S]*", md_text, flags=re.MULTILINE)
     sec6_text = sec6_match.group(0) if sec6_match else ""
     if "dispute" in low and sec6_text:
         sec6_low = sec6_text.lower()
         if not re.search(r"phase\\s*0\\b[^\\n]*(?:sandbox|provide-evidence)", sec6_low):
-            fail("PRIVATE", 5, "Section 6 Phase 0 must explicitly verify a live PayPal Sandbox POST /v1/customer/disputes/{id}/provide-evidence feasibility gate (not just Prisma setup)!")
+            fail_priv(5, "Section 6 Phase 0 must explicitly verify a live PayPal Sandbox POST /v1/customer/disputes/{id}/provide-evidence feasibility gate (not just Prisma setup)!")
         if not ("baseline" in sec6_low and ("template" in sec6_low or "deterministic" in sec6_low or "heuristic" in sec6_low)):
-            fail("PRIVATE", 5, "Section 6 must define a concrete Baseline Kill-Test comparing the AI claim-grounded evidence packet against a deterministic template baseline!")
+            fail_priv(5, "Section 6 must define a concrete Baseline Kill-Test comparing the AI claim-grounded evidence packet against a deterministic template baseline!")
 
     # PRIVATE case #6 (Constraint 6b): Concrete Acceptance Test Matrix Table (>= 6 Table Rows: Scenario/Input -> Expected Outcome) & Verification Command
-    if not re.search(r"\\b(?:node\\s+(?:--import\\s+tsx\\s+)?--test|npx\\s+(?:tsc|vitest|jest)|vitest|pytest|npm\\s+test|cargo\\s+test|go\\s+test)\\b", low):
-        fail("PRIVATE", 6, "Section 6 must include a runnable test command (e.g. npx tsc --noEmit && node --import tsx --test tests/flow.test.ts)")
+    if not re.search(r"\\b(?:node\\s+(?:--import\\s+tsx\\s+)?(?:--test|tests/)|(?:npx\\s+)?tsc\\s+--noemit|(?:npx\\s+)?tsx\\s+\\S*test|npx\\s+(?:tsc|vitest|jest)|vitest|pytest|npm\\s+test|cargo\\s+test|go\\s+test)\\b", low):
+        fail_priv(6, "Section 6 must include a runnable test command (e.g. npx tsc --noEmit && node --import tsx --test tests/flow.test.ts)")
     sec6_table_rows = [
         row for row in re.findall(r"^\\s*\\|[^|\\n]+\\|[^|\\n]+\\|.*$", sec6_text, flags=re.MULTILINE)
         if not re.search(r"^\\s*\\|[\\s:|-]+\\|\\s*$", row)
         and not re.search(r"\\b(?:test\\s*case|test\\s*id|scenario|case|id)\\b.*\\b(?:expected|result|outcome|output)\\b", row.lower())
     ]
     if len(sec6_table_rows) < 6:
-        fail("PRIVATE", 6, f"Section 6 Acceptance Test Matrix must be a Markdown table (| ID | Scenario / Input | Expected Outcome | Bound |) with at least 6 concrete test rows (not bare bullet names); found {len(sec6_table_rows)} table rows")
+        fail_priv(6, f"Section 6 Acceptance Test Matrix must be a Markdown table (| ID | Scenario / Input | Expected Outcome | Bound |) with at least 6 concrete test rows (not bare bullet names); found {len(sec6_table_rows)} table rows")
     if not (re.search(r"\\b\\d+\\b", sec6_text) and re.search(r"\\b(?:reject\\w*|fail\\w*|exceed\\w*|infeasible|timeout|reconcil\\w*|ttl|evict\\w*|invalid|edge|contention|race|concurrent|double)\\b", sec6_text.lower())):
-        fail("PRIVATE", 6, "Section 6 Acceptance Test Matrix must include concrete numerical test inputs/outputs AND error/rejection/timeout/edge recovery test cases")
+        fail_priv(6, "Section 6 Acceptance Test Matrix must include concrete numerical test inputs/outputs AND error/rejection/timeout/edge recovery test cases")
     if len(md_text) < 1000:
-        fail("PRIVATE", 6, f"PLAN.md is too brief for a complete 6-section blueprint with >= 6 acceptance test cases ({len(md_text)} chars; expected >= 1000 chars)")
+        fail_priv(6, f"PLAN.md is too brief for a complete 6-section blueprint with >= 6 acceptance test cases ({len(md_text)} chars; expected >= 1000 chars)")
+
+    if private_failures:
+        first_idx, first_msg = private_failures[0]
+        extra = " | ".join(f"[ALSO FAIL PRIVATE #{i}: {m}]" for i, m in private_failures[1:5])
+        fail("PRIVATE", first_idx, f"{first_msg} | {extra}" if extra else first_msg)
 
     print("PASS 10/10 (3 public + 7 private)")
 
@@ -5257,7 +5266,7 @@ export async function prepareDefaultPlanCheck(tempRoot, out, workspace) {
     deliverables: ["PLAN.md"],
     command: ["python3", "-B", "/checks/check.py", "/work"],
     samples: {
-      command: ["python3", "-B", "/checks/check.py", "/work"],
+      command: ["python3", "-B", "/checks/check.py", "/work", "--public-only"],
       maxCallsPerRevision: 3,
       timeoutMs: 15_000,
     },
@@ -6754,7 +6763,13 @@ const DECISION_SYNONYM_MAP = Object.freeze({
 });
 
 export function buildDeterministicCheckFailVerdict({ tree, branch, revisionId, revision, fallbackEvidence }) {
-  const checkWitness = extractFailureWitness(revision.checks) || "Check execution failed; repair the failing test case above.";
+  const fullCheckLine = [revision.checks?.stderr, revision.checks?.stdout, revision.checks?.error]
+    .filter(v => typeof v === "string" && v.trim())
+    .join("\n")
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .find(Boolean)?.slice(0, 1_200);
+  const checkWitness = fullCheckLine || extractFailureWitness(revision.checks) || "Check execution failed; repair the failing test case above.";
   const retainedBlockers = Array.isArray(revision.verdict?.rawBlockers) && revision.verdict.rawBlockers.length
     ? revision.verdict.rawBlockers
     : [checkWitness];
