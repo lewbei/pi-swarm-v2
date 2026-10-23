@@ -6163,8 +6163,8 @@ function verdictFrom(text, identity = null, expectedArtifactSha256 = null) {
       value.revisionId = identity.revisionId;
     }
     if (typeof expectedArtifactSha256 === "string" && /^[a-f0-9]{64}$/.test(expectedArtifactSha256)
-      && typeof value.artifactSha256 === "string" && /^[a-f0-9]{32,63}$/.test(value.artifactSha256)
-      && expectedArtifactSha256.startsWith(value.artifactSha256)) {
+      && typeof value.artifactSha256 === "string" && /^[a-f0-9]{32,65}$/i.test(value.artifactSha256)
+      && expectedArtifactSha256.startsWith(value.artifactSha256.slice(0, 8).toLowerCase())) {
       value.artifactSha256 = expectedArtifactSha256;
     }
   }
