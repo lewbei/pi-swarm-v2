@@ -5108,16 +5108,18 @@ def main():
     if not re.search(r"\\b(?:reserved\\w*|spent\\w*|capacity|expiresat\\w*|ttl\\w*|limit\\w*|budget\\w*|balance\\w*|amount\\w*|escrow\\w*|refund\\w*|threshold\\w*|minor)\\b", low):
         fail_priv(0, "Section 2 must define explicit state capacity/reservation/amountMinor fields (e.g. amountMinor, disputedMinor, recoveredMinor, or capacity/expiresAtMs)")
     if "dispute" in low:
-        if re.search(r"\\b(?:paypal\\s+api\\s+v2|disputes?\\s+api\\s+v2|disputes?\\s+v2)\\b", low) or "provide-evidence" not in low:
-            fail_priv(0, "Section 1 must specify PayPal Disputes API v1 (POST /v1/customer/disputes/{id}/provide-evidence), NOT PayPal API v2!")
+        sec1_match = re.search(r"^#{1,3}\\s*1\\b[\\s\\S]*?(?=^#{1,3}\\s*2\\b|\\Z)", md_text, flags=re.MULTILINE)
+        sec1_low = sec1_match.group(0).lower() if sec1_match else low
+        if re.search(r"\\b(?:paypal\\s+api\\s+v2|disputes?\\s+api\\s+v2|disputes?\\s+v2|v1/v2)\\b", low) or "provide-evidence" not in sec1_low or "skip locked" not in sec1_low:
+            fail_priv(0, "Section 1 must explicitly specify PayPal Disputes API v1 (POST /v1/customer/disputes/{id}/provide-evidence, NOT v2 or v1/v2) and PostgreSQL FOR UPDATE SKIP LOCKED job queue!")
         if re.search(r"\\b(?:charback|arbitation|pre_arbitation)\\b", low):
             fail_priv(0, "Invalid PayPal lifecycleStage enum spelling (CHARBACK / ARBITATION)! Use exact PayPal values: INQUIRY | CHARGEBACK | PRE_ARBITRATION | ARBITRATION")
         missing_enums = [req_enum.upper() for req_enum in ["inquiry", "chargeback", "pre_arbitration", "arbitration", "waiting_for_seller_response", "waiting_for_buyer_response", "under_review", "resolved"] if not re.search(r"\\b" + re.escape(req_enum) + r"\\b", low)]
         if missing_enums:
             fail_priv(0, f"Section 2 Dispute schema is missing exact standalone PayPal enum member(s) {missing_enums} (lifecycleStage requires INQUIRY | CHARGEBACK | PRE_ARBITRATION | ARBITRATION)!")
-        missing_sec2_models = [req_f for req_f in ["currencyscale", "sourcerecordid", "transactionid", "evidencetype", "approvedcontenthash", "reviewerid", "leaseuntil", "submissionattempt"] if req_f not in low]
+        missing_sec2_models = [req_f for req_f in ["amountminor", "disputedminor", "recoveredminor", "currencyscale", "sourcerecordid", "transactionid", "evidencetype", "verified", "approvedcontenthash", "reviewerid", "leaseuntil", "submissionattempt"] if req_f not in low]
         if missing_sec2_models:
-            fail_priv(0, f"Section 2 is missing required schema field(s)/model(s) {missing_sec2_models} (Dispute requires currencyScale; EvidenceRecord requires sourceRecordId, transactionId, evidenceType; DraftApproval requires approvedContentHash, reviewerId; Job requires leaseUntil, fencingToken; outbound idempotency requires SubmissionAttempt)!")
+            fail_priv(0, f"Section 2 is missing required schema field(s)/model(s) {missing_sec2_models} (Dispute requires amountMinor, disputedMinor, recoveredMinor, currencyScale; EvidenceRecord requires sourceRecordId, transactionId, evidenceType, verified; DraftApproval requires approvedContentHash, reviewerId; Job requires leaseUntil, fencingToken; outbound idempotency requires SubmissionAttempt)!")
 
     # PRIVATE case #1 (Constraint 3): Structured Return Contracts, Provenance/Signature Verification & Idempotent Job Queue
     if re.search(r"(?:capture\\w*|createOrder|reconcile\\w*|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|(?:void|boolean)\\b)", md_text):
@@ -5228,7 +5230,7 @@ def main():
             fail_priv(5, "Section 6 must define a concrete Baseline Kill-Test comparing the AI claim-grounded evidence packet against a deterministic template baseline!")
 
     # PRIVATE case #6 (Constraint 6b): Concrete Acceptance Test Matrix Table (>= 6 Table Rows: Scenario/Input -> Expected Outcome) & Verification Command
-    if not re.search(r"\\b(?:node\\s+(?:--import\\s+tsx\\s+)?(?:--test|tests/)|(?:npx\\s+)?tsc\\s+--noemit|(?:npx\\s+)?tsx\\s+\\S*test|npx\\s+(?:tsc|vitest|jest)|vitest|pytest|npm\\s+test|cargo\\s+test|go\\s+test)\\b", low):
+    if not re.search(r"\\b(?:node\\s+(?:--import\\s+tsx\\s+)?(?:--test\\s+\\S+|tests/\\S+)|npx\\s+(?:vitest|jest)|vitest|pytest|npm\\s+test|cargo\\s+test|go\\s+test)\\b", low) or "--test/" in low:
         fail_priv(6, "Section 6 must include a runnable test command (e.g. npx tsc --noEmit && node --import tsx --test tests/flow.test.ts)")
     sec6_table_rows = [
         row for row in re.findall(r"^\\s*\\|[^|\\n]+\\|[^|\\n]+\\|.*$", sec6_text, flags=re.MULTILINE)
