@@ -5149,8 +5149,8 @@ def main():
         fail("PRIVATE", 5, "Section 6 must include Phase 1, Phase 2, and Phase 3 with deliverables and completion criteria")
 
     # PRIVATE case #6 (Constraint 6b): Concrete Acceptance Test Matrix (>= 6 Test Cases: Numerical Input -> Expected Result) & Verification Command
-    if not re.search(r"\\b(?:node --test|pytest|npm test|cargo test|go test)\\b", low):
-        fail("PRIVATE", 6, "Section 6 must include a runnable test command (e.g. node --test tests/flow.test.mjs)")
+    if not re.search(r"\\b(?:node\\s+(?:--import\\s+tsx\\s+)?--test|npx\\s+(?:tsc|vitest|jest)|vitest|pytest|npm\\s+test|cargo\\s+test|go\\s+test)\\b", low):
+        fail("PRIVATE", 6, "Section 6 must include a runnable test command (e.g. npx tsc --noEmit && node --import tsx --test tests/flow.test.ts)")
     sec6_match = re.search(r"^#{1,3}\\s*6\\b[\\s\\S]*", md_text, flags=re.MULTILINE)
     sec6_text = sec6_match.group(0) if sec6_match else ""
     sec6_table_rows = [
