@@ -5109,11 +5109,11 @@ def main():
         if re.search(r"\\b(?:charback|arbitation|pre_arbitation)\\b", low):
             fail("PRIVATE", 0, "Invalid PayPal lifecycleStage enum spelling (CHARBACK / ARBITATION)! Use exact PayPal values: INQUIRY | CHARGEBACK | PRE_ARBITRATION | ARBITRATION")
         for req_enum in ["inquiry", "chargeback", "pre_arbitration", "arbitration", "waiting_for_seller_response", "waiting_for_buyer_response", "under_review", "resolved"]:
-            if req_enum not in low:
-                fail("PRIVATE", 0, f"Section 2 Dispute schema is missing exact PayPal enum member '{req_enum.upper()}'!")
-        for req_sec2_field in ["sourcerecordid", "transactionid", "evidencetype", "approvedcontenthash", "reviewerid", "leaseuntil", "submissionattempt"]:
+            if not re.search(r"\\b" + re.escape(req_enum) + r"\\b", low):
+                fail("PRIVATE", 0, f"Section 2 Dispute schema is missing exact standalone PayPal enum member '{req_enum.upper()}' (lifecycleStage requires INQUIRY | CHARGEBACK | PRE_ARBITRATION | ARBITRATION)!")
+        for req_sec2_field in ["currencyscale", "sourcerecordid", "transactionid", "evidencetype", "approvedcontenthash", "reviewerid", "leaseuntil", "submissionattempt"]:
             if req_sec2_field not in low:
-                fail("PRIVATE", 0, f"Section 2 is missing required schema field/model '{req_sec2_field}' (EvidenceRecord requires sourceRecordId, transactionId, evidenceType; DraftApproval requires approvedContentHash, reviewerId; Job requires leaseUntil, fencingToken; outbound idempotency requires SubmissionAttempt)!")
+                fail("PRIVATE", 0, f"Section 2 is missing required schema field/model '{req_sec2_field}' (Dispute requires currencyScale; EvidenceRecord requires sourceRecordId, transactionId, evidenceType; DraftApproval requires approvedContentHash, reviewerId; Job requires leaseUntil, fencingToken; outbound idempotency requires SubmissionAttempt)!")
 
     # PRIVATE case #1 (Constraint 3): Structured Return Contracts, Provenance/Signature Verification & Idempotent Job Queue
     if re.search(r"(?:capture\\w*|createOrder|reconcile\\w*|validate\\w*|verify\\w*)\\s*\\([^)]*\\)\\s*:\\s*(?:Promise\\s*<\\s*(?:void|boolean)\\s*>|(?:void|boolean)\\b)", md_text):
@@ -5152,8 +5152,8 @@ def main():
         if re.search(r"flagged\\s+by\\s+ai|ai[-\\s]?flagged", low):
             fail("PRIVATE", 2, "unsupportedClaims must be validated deterministically by comparing structuredClaimsJson against verified EvidenceRecord source fields, NOT 'flagged by AI'!")
         sec4_low = sec4_text.lower()
-        if not ("deadline" in sec4_low and ("approvedrevision" in sec4_low or "currentdraft" in sec4_low or "contenthash" in sec4_low) and ("hateoas" in sec4_low or "provide-evidence" in sec4_low)):
-            fail("PRIVATE", 2, "Section 4 must explicitly include Pre-Submission Checks (externalStatus === 'WAITING_FOR_SELLER_RESPONSE', HATEOAS 'provide-evidence' link present, now < responseDeadline, and approvedRevisionId === currentDraftRevisionId) alongside the Eligibility Gate and Per-Entity Invariant!")
+        if not ("unsupportedclaims" in sec4_low and "provenancevalid" in sec4_low and "deadline" in sec4_low and ("approvedrevision" in sec4_low or "currentdraft" in sec4_low or "contenthash" in sec4_low) and ("hateoas" in sec4_low or "provide-evidence" in sec4_low)):
+            fail("PRIVATE", 2, "Section 4 must explicitly include BOTH the Claim-Grounded Eligibility Gate (unsupportedClaims.length === 0 && provenanceValid && complete) AND Pre-Submission Checks (externalStatus === 'WAITING_FOR_SELLER_RESPONSE', HATEOAS 'provide-evidence' link in hateoasLinks, now < responseDeadline, and approvedRevisionId === currentDraftRevisionId) alongside the Per-Entity Invariant!")
 
     # PRIVATE case #3 (Constraint 5): 5-Column Executable State Dispatch Table, Correct Approval Order & Dual-State Separation
     five_col_rows = re.findall(r"^\\s*\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|[^|\\n]+\\|", md_text, flags=re.MULTILINE)
@@ -5257,7 +5257,7 @@ export async function prepareDefaultPlanCheck(tempRoot, out, workspace) {
     deliverables: ["PLAN.md"],
     command: ["python3", "-B", "/checks/check.py", "/work"],
     samples: {
-      command: ["python3", "-B", "/checks/check.py", "/work", "--public-only"],
+      command: ["python3", "-B", "/checks/check.py", "/work"],
       maxCallsPerRevision: 3,
       timeoutMs: 15_000,
     },
