@@ -5130,10 +5130,12 @@ def main():
         fail("PRIVATE", 3, f"Section 5 must include a 5-column Markdown State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) with at least 3 rows; found {len(five_col_rows)} 5-column rows")
     if re.search(r"\\|\\s*\\W?approve\\w*(?:\\(\\))?\\W?\\s*\\|\\s*\\W?awaiting_?approval\\W?\\s*\\|", low):
         fail("PRIVATE", 3, "Approval state transition is reversed (approveDraft -> AWAITING_APPROVAL)! Approving a draft must transition FROM AWAITING_APPROVAL TO APPROVED (binding an immutable draftRevisionId)")
+    if re.search(r"\\|\\s*\\W?awaiting_?resolution\\W?\\s*\\|[^\\n]*\\|\\s*\\W?submission_unknown\\W?\\s*\\|", low):
+        fail("PRIVATE", 3, "Invalid state transition AWAITING_RESOLUTION -> SUBMISSION_UNKNOWN! SUBMISSION_UNKNOWN occurs when the submission HTTP request itself times out during SUBMITTING/APPROVED; a confirmed submission in AWAITING_RESOLUTION waits for provider resolution.")
     if re.search(r"\\|\\s*\\W?submitted\\W?\\s*\\|[^\\n]*\\|\\s*\\W?(?:won|lost|won/lost)\\W?\\s*\\|", low) and not re.search(r"\\b(?:awaiting_?resolution|external_?state|lifecycle_?stage)\\b", low):
         fail("PRIVATE", 3, "State machine conflates submission with resolution (SUBMITTED -> WON/LOST)! Separate internalWorkflowState (e.g. SUBMITTED_AWAITING_RESOLUTION / SUBMISSION_UNKNOWN) from external provider state")
 
-    # PRIVATE case #4 (Constraint 5b): Cross-Section Symbol Referential Integrity (Section 5 Action Fns must be declared in Section 3/4)
+    # PRIVATE case #4 (Constraint 5b): Cross-Section Symbol Referential Integrity (Section 5 Action Fns in Sec 3/4, Section 4 Fields in Sec 2/3)
     sec5_match = re.search(r"^#{1,3}\\s*5\\b[\\s\\S]*?(?=^#{1,3}\\s*6\\b|\\Z)", md_text, flags=re.MULTILINE)
     if sec5_match:
         sec5_text = sec5_match.group(0)
@@ -5143,6 +5145,14 @@ def main():
         undeclared = [fn for fn in sorted(sec5_fns) if not re.search(r"\\b" + re.escape(fn) + r"\\b", pre_sec5_text)]
         if undeclared:
             fail("PRIVATE", 4, f"Section 5 State Dispatch Table invokes function(s) {undeclared} that are not declared in Section 3 or Section 4! Every dispatched function must be defined in Section 3.")
+    sec4_match = re.search(r"^#{1,3}\\s*4\\b[\\s\\S]*?(?=^#{1,3}\\s*5\\b|\\Z)", md_text, flags=re.MULTILINE)
+    if sec4_match:
+        sec4_text = sec4_match.group(0)
+        pre_sec4_text = md_text[:sec4_match.start()]
+        sec4_camel_ids = set(re.findall(r"\\b[a-z]+(?:[A-Z][a-z0-9]+)+\\b", sec4_text))
+        missing_sec2_fields = [fid for fid in sorted(sec4_camel_ids) if not re.search(r"\\b" + re.escape(fid) + r"\\b", pre_sec4_text)]
+        if missing_sec2_fields:
+            fail("PRIVATE", 4, f"Section 4 rules/invariants reference field(s) {missing_sec2_fields} that are NOT defined in Section 2 or Section 3! Every schema field used in Section 4 must be declared in Section 2.")
 
     # PRIVATE case #5 (Constraint 6a): Phased Build Order (Phase 1..3 with Completion Criteria) & Qualified Complexity/Latency Bounds
     if not (re.search(r"\\bo\\s*\\([^)]+\\)", low) or re.search(r"\\b\\d+\\s*(?:ms|s|sec|mb|gb|kb|rpm|tps)\\b", low) or re.search(r"\\$\\d+", md_text)):
@@ -5150,7 +5160,7 @@ def main():
     if not (re.search(r"\\bphase\\s*1\\b", low) and re.search(r"\\bphase\\s*2\\b", low) and re.search(r"\\bphase\\s*3\\b", low)):
         fail("PRIVATE", 5, "Section 6 must include Phase 1, Phase 2, and Phase 3 with deliverables and completion criteria")
 
-    # PRIVATE case #6 (Constraint 6b): Concrete Acceptance Test Matrix (>= 6 Test Cases: Numerical Input -> Expected Result) & Verification Command
+    # PRIVATE case #6 (Constraint 6b): Concrete Acceptance Test Matrix Table (>= 6 Table Rows: Scenario/Input -> Expected Outcome) & Verification Command
     if not re.search(r"\\b(?:node\\s+(?:--import\\s+tsx\\s+)?--test|npx\\s+(?:tsc|vitest|jest)|vitest|pytest|npm\\s+test|cargo\\s+test|go\\s+test)\\b", low):
         fail("PRIVATE", 6, "Section 6 must include a runnable test command (e.g. npx tsc --noEmit && node --import tsx --test tests/flow.test.ts)")
     sec6_match = re.search(r"^#{1,3}\\s*6\\b[\\s\\S]*", md_text, flags=re.MULTILINE)
@@ -5158,15 +5168,10 @@ def main():
     sec6_table_rows = [
         row for row in re.findall(r"^\\s*\\|[^|\\n]+\\|[^|\\n]+\\|.*$", sec6_text, flags=re.MULTILINE)
         if not re.search(r"^\\s*\\|[\\s:|-]+\\|\\s*$", row)
-        and not re.search(r"\\b(?:test\\s*case|test\\s*id|scenario|case)\\b.*\\b(?:expected|result|output)\\b", row.lower())
+        and not re.search(r"\\b(?:test\\s*case|test\\s*id|scenario|case|id)\\b.*\\b(?:expected|result|outcome|output)\\b", row.lower())
     ]
-    sec6_test_bullets = [
-        b for b in re.findall(r"^\\s*(?:[-*]|\\d+\\.)\\s+.+$", sec6_text, flags=re.MULTILINE)
-        if not re.search(r"^\\s*(?:[-*]|\\d+\\.)\\s*\\**(?:phase\\s*[1234]|test\\s*command|command|bounds?|complexity|deliverable)\\b", b.lower())
-    ]
-    total_sec6_tests = max(len(sec6_table_rows), len(sec6_test_bullets))
-    if total_sec6_tests < 6:
-        fail("PRIVATE", 6, f"Section 6 Acceptance Test Matrix has only {total_sec6_tests} test cases; expected >= 6 concrete test cases covering: (T1) Happy Path, (T2) Mathematical Invariant Violation, (T3) Boundary/Tie-Breaker, (T4) Invalid Input Guard, (T5) Concurrency/Idempotency Race, and (T6) Timeout/Failure Recovery")
+    if len(sec6_table_rows) < 6:
+        fail("PRIVATE", 6, f"Section 6 Acceptance Test Matrix must be a Markdown table (| ID | Scenario / Input | Expected Outcome | Bound |) with at least 6 concrete test rows (not bare bullet names); found {len(sec6_table_rows)} table rows")
     if not (re.search(r"\\b\\d+\\b", sec6_text) and re.search(r"\\b(?:reject\\w*|fail\\w*|exceed\\w*|infeasible|timeout|reconcil\\w*|ttl|evict\\w*|invalid|edge|contention|race|concurrent|double)\\b", sec6_text.lower())):
         fail("PRIVATE", 6, "Section 6 Acceptance Test Matrix must include concrete numerical test inputs/outputs AND error/rejection/timeout/edge recovery test cases")
     if len(md_text) < 1000:
