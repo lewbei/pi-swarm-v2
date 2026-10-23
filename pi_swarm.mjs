@@ -3183,6 +3183,10 @@ export function determineAdaptiveBranchCount(report, tree, previousTrees = [], p
   switch (true) {
     case !isPlanMode && maxSpr >= 0.65:
       return { branchCount: 1, branchIds: BRANCH_IDS.slice(0, 1), reason: `high_partial_spr_${maxSpr.toFixed(2)}_surgical_1_branch` };
+    case isPlanMode && maxSpr >= 0.42: {
+      const count = Math.min(2, BRANCH_COUNT);
+      return { branchCount: count, branchIds: BRANCH_IDS.slice(0, count), reason: `plan_high_partial_spr_${maxSpr.toFixed(2)}_2_branches` };
+    }
     case failCount === 1:
       return { branchCount: 1, branchIds: BRANCH_IDS.slice(0, 1), reason: "single_converged_failure_1_branch" };
     case !isPlanMode && maxSpr >= 0.20: {
@@ -5516,6 +5520,73 @@ export function computeTerminalRsiReward(revision, checkConfig = null) {
   return { s, passedChecks, totalChecks, divisor, fdr, spr, failureStage };
 }
 
+export function parsePlanRubricScores(evidenceLines = []) {
+  const text = Array.isArray(evidenceLines) ? evidenceLines.join("\n") : String(evidenceLines ?? "");
+  const dimScores = {};
+  for (const match of text.matchAll(/\bS([1-6])(?:_[A-Za-z_]+)?\s*[:=]\s*(\d+(?:\.\d+)?)\s*\/\s*10\b/gi)) {
+    const dim = `S${match[1]}`;
+    const val = Math.max(0, Math.min(10, Number(match[2])));
+    if (Number.isFinite(val)) dimScores[dim] = val;
+  }
+  const dims = Object.keys(dimScores).sort();
+  if (dims.length === 0) return null;
+  const values = dims.map(k => dimScores[k]);
+  const meanScore = Number((values.reduce((a, b) => a + b, 0) / values.length).toFixed(4));
+  const minScore = Math.min(...values);
+  const lowDimensions = dims.filter(k => dimScores[k] < 8).map(k => `${k}=${dimScores[k]}/10`);
+  const judgeFactor = Number((0.6 * (meanScore / 10) + 0.4 * (minScore / 10)).toFixed(4));
+  return { dimScores, parsedCount: dims.length, meanScore, minScore, lowDimensions, judgeFactor };
+}
+
+export function computePlanModeSprReward(baseSprReward, verdict, checksStatus, parentSpr = null) {
+  if (!baseSprReward) return baseSprReward;
+  const rubric = parsePlanRubricScores(verdict?.evidence);
+  const isCheckPass = checksStatus === "PASS";
+  const isJudgeAccept = verdict?.decision === "ACCEPT" && (!rubric || rubric.minScore >= 8);
+  const sPlan = isCheckPass && isJudgeAccept ? 1 : 0;
+  const passed = Number(baseSprReward.passedChecks ?? 0);
+  const divisor = Number(baseSprReward.divisor ?? 10) || 10;
+  const structTerm = passed / (passed + divisor);
+  if (!rubric) {
+    if (isCheckPass && !isJudgeAccept) {
+      const spr = 0.85;
+      const deltaSpr = typeof parentSpr === "number" ? Number((spr - parentSpr).toFixed(4)) : null;
+      return {
+        ...baseSprReward,
+        s: 0,
+        spr,
+        deltaSpr,
+        failureStage: "llm_judge_reject",
+        trialOutcome: "LLM_JUDGE_REJECT",
+      };
+    }
+    return baseSprReward;
+  }
+  const structPassRejectBonus = isCheckPass && sPlan === 0 ? 0.35 : 0;
+  const spr = Number((sPlan + 0.6 * structTerm + 0.2 * rubric.judgeFactor + structPassRejectBonus).toFixed(4));
+  const deltaSpr = typeof parentSpr === "number" ? Number((spr - parentSpr).toFixed(4)) : null;
+  const failureStage = sPlan === 1
+    ? "passed"
+    : (isCheckPass ? "llm_judge_reject" : baseSprReward.failureStage);
+  const trialOutcome = sPlan === 1
+    ? "SOLVED_CHECKS"
+    : (isCheckPass ? "LLM_JUDGE_REJECT" : classifySprTrialOutcome("FAIL", parentSpr, deltaSpr));
+  return {
+    ...baseSprReward,
+    s: sPlan,
+    spr,
+    deltaSpr,
+    failureStage,
+    trialOutcome,
+    planRubric: {
+      scores: rubric.dimScores,
+      meanScore: rubric.meanScore,
+      minScore: rubric.minScore,
+      judgeFactor: rubric.judgeFactor,
+    },
+  };
+}
+
 export function computeUnifiedTreeObjective(tree, report = null, { lambdaBatch = 0.05, lambdaCall = 0.05, maxExpectedCalls = 40 } = {}) {
   const branches = Array.isArray(tree?.branches) ? tree.branches : [];
   let bestSpr = 0;
@@ -7301,6 +7372,19 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       revision.error = [revision.error, "verifier: " + error.message].filter(Boolean).join("; ");
     }
   }
+  if (useHarness2RsiPostCheck && report.config?.runMode === "plan" && revision.verdict?.decision === "ACCEPT") {
+    const rubric = parsePlanRubricScores(revision.verdict.evidence);
+    if (rubric && rubric.minScore < 8) {
+      revision.verdict = {
+        ...revision.verdict,
+        decision: "REJECT",
+        blockers: [
+          ...(Array.isArray(revision.verdict.blockers) ? revision.verdict.blockers : []),
+          `Rubric bottleneck gate failed: dimension(s) ${rubric.lowDimensions.join(", ")} scored < 8/10; upgrade those sections in PLAN.md`,
+        ],
+      };
+    }
+  }
   revision.verifierRecord = {
     identity: { treeId: tree.id, branchId: branch.id, revisionId: id },
     artifactSha256: revision.artifactSha256,
@@ -7311,15 +7395,13 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     status: revision.verifierStatus,
     attemptLabels: revision.verifierAttempts.map(attempt => attempt.label),
   };
-  if (useHarness2RsiPostCheck && report.config?.runMode === "plan" && revision.sprReward
-    && revision.checks?.status === "PASS" && revision.verdict?.decision === "REJECT") {
-    revision.sprReward = {
-      ...revision.sprReward,
-      s: 0,
-      spr: 0.85,
-      failureStage: "llm_judge_reject",
-      trialOutcome: "LLM_JUDGE_REJECT",
-    };
+  if (useHarness2RsiPostCheck && report.config?.runMode === "plan" && revision.sprReward) {
+    revision.sprReward = computePlanModeSprReward(
+      revision.sprReward,
+      revision.verdict,
+      revision.checks?.status,
+      revision.sprReward.parentSpr ?? null
+    );
   }
 
   try {

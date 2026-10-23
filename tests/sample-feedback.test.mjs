@@ -6,9 +6,11 @@ import path from "node:path";
 import { test } from "node:test";
 import {
   classifyTaskDomain,
+  computePlanModeSprReward,
   computeTerminalRsiReward,
   determineAdaptiveBranchCount,
   parseBranchPlan,
+  parsePlanRubricScores,
   recordVerifiedExperience,
   retrieveDomainExperience,
   screenRunbookLeakage,
@@ -390,6 +392,23 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.equal(cargoRev.passedChecks, 14);
   assert.equal(cargoRev.totalChecks, 16);
   assert.equal(cargoRev.failureStage, "cargo_partial");
+
+  // Planning RSI Dual-Gate Bottleneck-Aware Equation (R_Plan-SPR)
+  const parsedRubric = parsePlanRubricScores(["Rubric [S1=9/10, S2=9/10, S3=9/10, S4=9/10, S5=6/10, S6=9/10] missing timeout"]);
+  assert.equal(parsedRubric.minScore, 6);
+  assert.deepEqual(parsedRubric.lowDimensions, ["S5=6/10"]);
+  const baseFail6 = { s: 0, passedChecks: 6, totalChecks: 10, divisor: 10, fdr: 0.6, spr: 0.375, failureStage: "private_counterexample" };
+  const planFailHighRubric = computePlanModeSprReward(baseFail6, { decision: "REJECT", evidence: ["Rubric [S1=9/10, S2=9/10, S3=9/10, S4=9/10, S5=6/10, S6=9/10]"] }, "FAIL");
+  const planFailLowRubric = computePlanModeSprReward(baseFail6, { decision: "REJECT", evidence: ["Rubric [S1=4/10, S2=4/10, S3=0/10, S4=4/10, S5=4/10, S6=0/10]"] }, "FAIL");
+  assert.ok(planFailHighRubric.spr > planFailLowRubric.spr, "R_Plan-SPR differentiates same-check-stage revisions by 6-dimension rubric quality");
+  assert.ok(planFailHighRubric.spr < 0.5, "Failed check revisions remain strictly < 0.5");
+  const basePass10 = { s: 1, passedChecks: 10, totalChecks: 10, divisor: 10, fdr: 1, spr: 1.5, failureStage: "passed" };
+  const planPassBottleneckFail = computePlanModeSprReward(basePass10, { decision: "ACCEPT", evidence: ["Rubric [S1=10/10, S2=10/10, S3=7/10, S4=10/10, S5=10/10, S6=10/10]"] }, "PASS");
+  assert.equal(planPassBottleneckFail.s, 0, "Any rubric dimension < 8/10 forces s_plan = 0 even if verdict says ACCEPT");
+  assert.ok(planPassBottleneckFail.spr < 1.0 && planPassBottleneckFail.spr >= 0.65);
+  const planPassJointAccept = computePlanModeSprReward(basePass10, { decision: "ACCEPT", evidence: ["Rubric [S1=10/10, S2=10/10, S3=10/10, S4=10/10, S5=10/10, S6=10/10]"] }, "PASS");
+  assert.equal(planPassJointAccept.s, 1);
+  assert.equal(planPassJointAccept.spr, 1.5);
 
   // Phase 3: Cross-process persistent NIM rate window
   const { createNimHttpLimiterBroker, loadPersistedNimWindowState } = await import("../pi_swarm.mjs");
