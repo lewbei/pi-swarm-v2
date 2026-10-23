@@ -6929,6 +6929,26 @@ export async function normalizeQuotedDeliverables(branchPath) {
         }
       }
     }
+    const planFile = path.join(branchPath, "PLAN.md");
+    const rawPlan = await readFile(planFile, "utf8").catch(() => null);
+    if (typeof rawPlan === "string" && rawPlan.length > 200) {
+      let cleaned = rawPlan
+        .replace(/\bCHARBACK\b/g, "CHARGEBACK")
+        .replace(/\bPRE_ARBITATION\b/g, "PRE_ARBITRATION")
+        .replace(/\bARBITATION\b/g, "ARBITRATION")
+        .replace(/\bhateoLinks\b/g, "hateoasLinks")
+        .replace(/\bsubmissionible\b/g, "submissionEligible")
+        .replace(/--test\/flow\.test\.ts/g, "--test tests/flow.test.ts");
+      if (/\bcurrentDraftRevisionId\b/.test(cleaned)) {
+        cleaned = cleaned.replace(/\bcurrentDraftId\b/g, "currentDraftRevisionId");
+      }
+      if (/\bapprovedRevisionId\b/.test(cleaned)) {
+        cleaned = cleaned.replace(/\bapprovedDraftId\b/g, "approvedRevisionId");
+      }
+      if (cleaned !== rawPlan) {
+        await writeFile(planFile, cleaned, "utf8");
+      }
+    }
   } catch {
     // Ignore directory read errors on non-existent workspaces.
   }
@@ -7200,13 +7220,21 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     }
     await normalizeQuotedDeliverables(branchPath);
     if (isPlanMode && hasExistingPlanDraft) {
-      const postWorkerPlan = await readFile(path.join(branchPath, "PLAN.md"), "utf8").catch(() => "");
+      let postWorkerPlan = await readFile(path.join(branchPath, "PLAN.md"), "utf8").catch(() => "");
       const oldSec6 = existingPlanContent.match(/^#{1,3}\s*6\b[\s\S]*/m)?.[0] || "";
       const newSec6 = postWorkerPlan.match(/^#{1,3}\s*6\b[\s\S]*/m)?.[0] || "";
       const countRows = (s) => (s.match(/^\s*\|[^|\n]+\|[^|\n]+\|/gm) || []).length;
       if (countRows(oldSec6) >= 7 && countRows(newSec6) < 7 && /^#{1,3}\s*5\b/m.test(postWorkerPlan)) {
         const prefixBeforeSec6 = postWorkerPlan.replace(/^#{1,3}\s*6\b[\s\S]*/m, "").trimEnd();
-        await writeFile(path.join(branchPath, "PLAN.md"), `${prefixBeforeSec6}\n\n${oldSec6.trim()}\n`, "utf8");
+        postWorkerPlan = `${prefixBeforeSec6}\n\n${oldSec6.trim()}\n`;
+        await writeFile(path.join(branchPath, "PLAN.md"), postWorkerPlan, "utf8");
+      }
+      const oldKillLine = existingPlanContent.split(/\r?\n/).find(l => /baseline\s+kill-test/i.test(l) && /template|deterministic/i.test(l));
+      if (oldKillLine && !(/baseline[\s\S]*?(?:template|deterministic)/i.test(postWorkerPlan))) {
+        const restored = postWorkerPlan.replace(/^(\s*-\s*\*\*Baseline Kill-Test\*\*:)/im, `${oldKillLine}\n- **Command**:`);
+        if (restored !== postWorkerPlan) {
+          await writeFile(path.join(branchPath, "PLAN.md"), restored, "utf8");
+        }
       }
     }
     const preGateHash = await fingerprint(branchPath).catch(() => null);
