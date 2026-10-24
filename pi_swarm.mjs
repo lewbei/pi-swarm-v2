@@ -5122,9 +5122,11 @@ def main():
         missing_sec2_models = [req_f for req_f in ["amountminor", "disputedminor", "recoveredminor", "currencyscale", "sourcerecordid", "transactionid", "evidencetype", "verified", "approvedcontenthash", "reviewerid", "leaseuntil", "retrycount", "submissionattempt"] if req_f not in low]
         if missing_sec2_models:
             fail_priv(0, f"Section 2 is missing required schema field(s)/model(s) {missing_sec2_models} (Dispute requires amountMinor, disputedMinor, recoveredMinor, currencyScale; EvidenceRecord requires disputeId, sourceRecordId, transactionId, evidenceType, verified; DraftApproval requires approvedContentHash, reviewerId; Job requires leaseUntil, retryCount, fencingToken: Int; outbound idempotency requires SubmissionAttempt)!")
-        if not re.search(r"evidencerecord[\\s\\S]{0,400}?disputeid", sec2_low):
+        ev_block = re.search(r"evidencerecord\\b[\\s\\S]*?(?=\\b(?:draftrevision|draftapproval|submissionattempt|webhookevent|job|model\\s+\\w+)\\b|\\Z)", sec2_low)
+        if not ev_block or "disputeid" not in ev_block.group(0):
             fail_priv(0, "Section 2 EvidenceRecord must include foreign key 'disputeId' linking each evidence record to its Dispute!")
-        if not re.search(r"submissionattempt[\\s\\S]{0,400}?unknown", sec2_low):
+        sub_block = re.search(r"submissionattempt\\b[\\s\\S]*?(?=\\b(?:webhookevent|job|draftrevision|draftapproval|evidencerecord|model\\s+\\w+)\\b|\\Z)", sec2_low)
+        if not sub_block or "unknown" not in sub_block.group(0):
             fail_priv(0, "Section 2 SubmissionAttempt.attemptState must include SUBMITTING (or IN_FLIGHT) and UNKNOWN states (e.g. SUBMITTING|ACCEPTED|REJECTED|UNKNOWN) to represent ambiguous in-flight transmissions!")
         if re.search(r"fencingtoken\\s*:\\s*string\\b", sec2_low):
             fail_priv(0, "Section 2 Job.fencingToken must be a monotonic integer (Int / BigInt / number), NOT String!")
