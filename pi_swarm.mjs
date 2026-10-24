@@ -5170,7 +5170,7 @@ def main():
         if re.search(r"flagged\\s+by\\s+ai|ai[-\\s]?flagged", low):
             fail_priv(2, "unsupportedClaims must be validated deterministically by comparing structuredClaimsJson against verified EvidenceRecord source fields, NOT 'flagged by AI'!")
         sec4_low = sec4_text.lower()
-        if not ("unsupportedclaims" in sec4_low and "provenancevalid" in sec4_low and "deadline" in sec4_low and ("approvedrevision" in sec4_low or "currentdraft" in sec4_low or "contenthash" in sec4_low) and ("hateoas" in sec4_low or "provide-evidence" in sec4_low)):
+        if not ("unsupportedclaims" in sec4_low and "provenancevalid" in sec4_low and "waiting_for_seller_response" in sec4_low and "deadline" in sec4_low and ("approvedrevision" in sec4_low or "currentdraft" in sec4_low or "contenthash" in sec4_low) and ("hateoas" in sec4_low or "provide-evidence" in sec4_low)):
             fail_priv(2, "Section 4 must explicitly include BOTH the Claim-Grounded Eligibility Gate (unsupportedClaims.length === 0 && provenanceValid && complete) AND Pre-Submission Checks (externalStatus === 'WAITING_FOR_SELLER_RESPONSE', HATEOAS 'provide-evidence' link in hateoasLinks, now < responseDeadline, and approvedRevisionId === currentDraftRevisionId) alongside the Per-Entity Invariant!")
 
     # PRIVATE case #3 (Constraint 5): 5-Column Executable State Dispatch Table, Correct Approval Order & Dual-State Separation
@@ -5191,8 +5191,10 @@ def main():
             fail_priv(3, "Section 5 State Dispatch Table must explicitly include AWAITING_APPROVAL -> approveDraft -> APPROVED and the SUBMISSION_UNKNOWN timeout state/fallback!")
         if "(updates)" in sec5_low:
             fail_priv(3, "Section 5 State Dispatch Table must specify concrete Next State values (not placeholder '(Updates)')!")
-        if not re.search(r"^\\s*\\|\\s*\\W*submission_unknown\\W*\\s*\\|[^\\n]*\\breconcilesubmission\\b", sec5_low, flags=re.MULTILINE):
-            fail_priv(3, "Invalid transition for reconcileSubmission in Section 5! reconcileSubmission resolves uncertain outbound submission FROM state SUBMISSION_UNKNOWN -> SUBMITTED_AWAITING_RESOLUTION (or APPROVED if not received), NOT from SUBMITTED_AWAITING_RESOLUTION -> RESOLVED!")
+        if not re.search(r"^\\s*\\|\\s*\\W*submission_unknown\\W*\\s*\\|[^\\n]*\\breconcilesubmission\\b[^\\n]*\\|\\s*\\W*submitted_await\\w*\\W*\\s*\\|[^\\n]*\\bapproved\\b", sec5_low, flags=re.MULTILINE):
+            fail_priv(3, "Invalid transition for reconcileSubmission in Section 5! The SUBMISSION_UNKNOWN row must dispatch reconcileSubmission with Next State = SUBMITTED_AWAITING_RESOLUTION and Fallback/Recovery = APPROVED (if not received), NOT '-'!")
+        if not re.search(r"^\\s*\\|\\s*\\W*approved\\W*\\s*\\|[^\\n]*\\bsubmitevidence\\b[^\\n]*\\|[^\\n]*submission_unknown", sec5_low, flags=re.MULTILINE):
+            fail_priv(3, "In Section 5, the APPROVED -> submitEvidence row must specify SUBMISSION_UNKNOWN as the timeout fallback!")
         if re.search(r"^\\s*\\|\\s*\\W*submitted\\w*\\W*\\s*\\|[^\\n]*\\breconcilesubmission\\b", sec5_low, flags=re.MULTILINE):
             fail_priv(3, "Do NOT dispatch reconcileSubmission from SUBMITTED_AWAITING_RESOLUTION in Section 5! Final RESOLVED transition from SUBMITTED_AWAITING_RESOLUTION is triggered by processWebhook (PayPal resolution webhook), whereas reconcileSubmission is ONLY for SUBMISSION_UNKNOWN!")
         if re.search(r"approved\\s+if\\s+(?:confirmed|verified|received)\\b", sec5_low):
