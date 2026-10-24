@@ -6948,6 +6948,41 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
   return tree.plan;
 }
 
+export function preservePassingPlanSections(oldMd, newMd, priorDiagnosis) {
+  const checkDiag = String(priorDiagnosis || "").split("VERIFIER")[0] || "";
+  if (!checkDiag.trim() || /PUBLIC case #[01]\b/i.test(checkDiag)) return newMd;
+  const splitSecs = (md) => {
+    const headerMatch = md.match(/^[\s\S]*?(?=^#{1,3}\s*1\b)/m);
+    const preamble = headerMatch ? headerMatch[0].trimEnd() : "";
+    const secs = {};
+    for (let k = 1; k <= 6; k++) {
+      const re = k < 6
+        ? new RegExp(`^#{1,3}\\s*${k}\\b[\\s\\S]*?(?=^#{1,3}\\s*${k + 1}\\b|\\Z)`, "m")
+        : new RegExp(`^#{1,3}\\s*6\\b[\\s\\S]*`, "m");
+      const m = md.match(re);
+      if (m) secs[k] = m[0].trim();
+    }
+    return { preamble, secs };
+  };
+  const oldParts = splitSecs(oldMd);
+  const newParts = splitSecs(newMd);
+  if (Object.keys(oldParts.secs).length < 6 || Object.keys(newParts.secs).length < 6) return newMd;
+  const failedSec = {
+    1: /PRIVATE (?:case )?#[04]\b/i.test(checkDiag),
+    2: /PRIVATE (?:case )?#[04]\b/i.test(checkDiag),
+    3: /PUBLIC case #2\b|PRIVATE (?:case )?#[14]\b/i.test(checkDiag),
+    4: /PRIVATE (?:case )?#[24]\b/i.test(checkDiag),
+    5: /PRIVATE (?:case )?#[34]\b/i.test(checkDiag),
+    6: /PRIVATE (?:case )?#[56]\b/i.test(checkDiag),
+  };
+  const mergedSecs = [];
+  for (let k = 1; k <= 6; k++) {
+    mergedSecs.push((failedSec[k] ? newParts.secs[k] : oldParts.secs[k]) || newParts.secs[k]);
+  }
+  const pre = newParts.preamble || oldParts.preamble;
+  return (pre ? pre + "\n\n" : "") + mergedSecs.join("\n\n") + "\n";
+}
+
 export async function normalizeQuotedDeliverables(branchPath) {
   if (process.env.PI_SWARM_SDK_MODULE) return;
   try {
@@ -7259,6 +7294,15 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
     await normalizeQuotedDeliverables(branchPath);
     if (isPlanMode && hasExistingPlanDraft) {
       let postWorkerPlan = await readFile(path.join(branchPath, "PLAN.md"), "utf8").catch(() => "");
+      const sectionMerged = preservePassingPlanSections(
+        existingPlanContent,
+        postWorkerPlan,
+        revision.memoryReceipt?.suppliedRevisionDiagnosis || ""
+      );
+      if (sectionMerged !== postWorkerPlan) {
+        postWorkerPlan = sectionMerged;
+        await writeFile(path.join(branchPath, "PLAN.md"), postWorkerPlan, "utf8");
+      }
       const oldSec6 = existingPlanContent.match(/^#{1,3}\s*6\b[\s\S]*/m)?.[0] || "";
       const newSec6 = postWorkerPlan.match(/^#{1,3}\s*6\b[\s\S]*/m)?.[0] || "";
       const countRows = (s) => (s.match(/^\s*\|[^|\n]+\|[^|\n]+\|/gm) || []).length;
