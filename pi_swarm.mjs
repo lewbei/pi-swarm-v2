@@ -5193,6 +5193,8 @@ def main():
             fail_priv(3, "Section 5 State Dispatch Table must specify concrete Next State values (not placeholder '(Updates)')!")
         if not re.search(r"^\\s*\\|\\s*\\W*submission_unknown\\W*\\s*\\|[^\\n]*\\breconcilesubmission\\b", sec5_low, flags=re.MULTILINE):
             fail_priv(3, "Invalid transition for reconcileSubmission in Section 5! reconcileSubmission resolves uncertain outbound submission FROM state SUBMISSION_UNKNOWN -> SUBMITTED_AWAITING_RESOLUTION (or APPROVED if not received), NOT from SUBMITTED_AWAITING_RESOLUTION -> RESOLVED!")
+        if re.search(r"^\\s*\\|\\s*\\W*submitted\\w*\\W*\\s*\\|[^\\n]*\\breconcilesubmission\\b", sec5_low, flags=re.MULTILINE):
+            fail_priv(3, "Do NOT dispatch reconcileSubmission from SUBMITTED_AWAITING_RESOLUTION in Section 5! Final RESOLVED transition from SUBMITTED_AWAITING_RESOLUTION is triggered by processWebhook (PayPal resolution webhook), whereas reconcileSubmission is ONLY for SUBMISSION_UNKNOWN!")
         if re.search(r"approved\\s+if\\s+(?:confirmed|verified|received)\\b", sec5_low):
             fail_priv(3, "Invalid fallback on SUBMISSION_UNKNOWN row in Section 5! Confirmed receipt transitions to SUBMITTED_AWAITING_RESOLUTION; fallback to APPROVED only occurs if PayPal confirms evidence was NOT received ('APPROVED if not received')!")
         sec5_data_rows = [
@@ -6638,35 +6640,57 @@ export async function summarizePriorTreesForPlanner(previousTrees, report, useHa
       if (reason) priorOutcomeOmitted.push({ treeId: previous.id, branchId: branch.id, revisionId: terminal?.id || null, reason });
       else {
         if (terminal) {
-          const sprObj = terminal.sprReward || computeTerminalRsiReward(terminal, report.check);
-          if (!bestSprBranch || sprObj.spr > bestSprBranch.spr) {
-            let codeExcerpt = null;
-            const passedPublicSamples = sprObj.spr >= 0.15 || String(sprObj.failureStage || "").startsWith("private_");
-            if (useHarness2Rsi && passedPublicSamples && terminal.workspace) {
-              const candidateExcerptFiles = report?.config?.runMode === "plan"
-                ? ["PLAN.md", "PLAN.json", "solution.py"]
-                : ["solution.py", "PLAN.md"];
-              for (const fname of candidateExcerptFiles) {
-                try {
-                  const rawSol = await readFile(path.join(terminal.workspace, fname), "utf8");
-                  if (rawSol.trim()) {
-                    codeExcerpt = redact(rawSol.trim()).slice(0, 2_400);
-                    break;
-                  }
-                } catch {}
+          const isPlanMode = report?.config?.runMode === "plan";
+          const candidateRevs = isPlanMode && Array.isArray(branch.revisions) && branch.revisions.length > 0
+            ? branch.revisions
+            : [terminal];
+          for (const candRev of candidateRevs) {
+            if (!candRev) continue;
+            const sprObj = candRev.sprReward || computeTerminalRsiReward(candRev, report.check);
+            const isBetter = !bestSprBranch
+              || (isPlanMode
+                ? ((sprObj.passedChecks ?? 0) > (bestSprBranch.passedChecks ?? 0)
+                  || ((sprObj.passedChecks ?? 0) === (bestSprBranch.passedChecks ?? 0) && sprObj.spr > bestSprBranch.spr))
+                : sprObj.spr > bestSprBranch.spr);
+            if (isBetter) {
+              let codeExcerpt = null;
+              const passedPublicSamples = sprObj.spr >= 0.15 || String(sprObj.failureStage || "").startsWith("private_");
+              if (useHarness2Rsi && passedPublicSamples && candRev.workspace) {
+                const candidateExcerptFiles = isPlanMode
+                  ? ["PLAN.md", "PLAN.json", "solution.py"]
+                  : ["solution.py", "PLAN.md"];
+                const maxExcerptLen = isPlanMode ? 6_000 : 2_400;
+                for (const fname of candidateExcerptFiles) {
+                  try {
+                    const rawSol = await readFile(path.join(candRev.workspace, fname), "utf8");
+                    if (rawSol.trim()) {
+                      codeExcerpt = redact(rawSol.trim()).slice(0, maxExcerptLen);
+                      break;
+                    }
+                  } catch {}
+                }
               }
-            }
-            bestSprBranch = {
-              treeId: previous.id,
-              branchId: branch.id,
-              revisionId: terminal.id,
-              spr: sprObj.spr,
-              passedChecks: sprObj.passedChecks,
-              failureStage: sprObj.failureStage,
-              ...(codeExcerpt ? { codeExcerpt } : {}),
-            };
-            if (!overallBestPriorBranch || sprObj.spr > overallBestPriorBranch.spr) {
-              overallBestPriorBranch = bestSprBranch;
+              const checkFailSummary = candRev.checks?.status === "FAIL"
+                ? redact([candRev.checks.stderr, candRev.checks.stdout, candRev.checks.error].filter(Boolean).join("\n").trim()).slice(0, 1_000)
+                : null;
+              bestSprBranch = {
+                treeId: previous.id,
+                branchId: branch.id,
+                revisionId: candRev.id,
+                spr: sprObj.spr,
+                passedChecks: sprObj.passedChecks,
+                failureStage: sprObj.failureStage,
+                ...(codeExcerpt ? { codeExcerpt } : {}),
+                ...(checkFailSummary ? { checkFailSummary } : {}),
+              };
+              const isOverallBetter = !overallBestPriorBranch
+                || (isPlanMode
+                  ? ((bestSprBranch.passedChecks ?? 0) > (overallBestPriorBranch.passedChecks ?? 0)
+                    || ((bestSprBranch.passedChecks ?? 0) === (overallBestPriorBranch.passedChecks ?? 0) && bestSprBranch.spr > overallBestPriorBranch.spr))
+                  : bestSprBranch.spr > overallBestPriorBranch.spr);
+              if (isOverallBetter) {
+                overallBestPriorBranch = bestSprBranch;
+              }
             }
           }
         }
@@ -6830,6 +6854,7 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
       experienceLibraryDomain: domainExperience?.domain || null,
     };
     tree.bestPriorPlanExcerpt = overallBestPriorBranch?.codeExcerpt || null;
+    tree.bestPriorPlanCheckError = overallBestPriorBranch?.checkFailSummary || null;
     await log.event(label, { type: "tree_replan_diagnostics", ...tree.replanDiagnostics });
   }
   const projection = await retrievePlannerMemory(report, tree, task);
@@ -7179,7 +7204,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       : (hasExistingPlanDraft
           ? [`CURRENT PLAN.MD FROM ${parentRevisionId} IN WORKSPACE (SURGICAL UPGRADE ONLY — preserve 100% of its valid sections, schemas, files, contracts, and test rows; NEVER shorten or delete valid sections! Fix every BLOCKER and CHECK EVIDENCE error in YOUR PRIOR REVISION DIAGNOSIS and write the complete upgraded PLAN.md):`, existingPlanContent.slice(0, 6_000)]
           : (isPlanMode && tree.bestPriorPlanExcerpt
-              ? [`PRIOR TREE PLAN.MD TO UPGRADE AND DEEPEN IN ${tree.id} (preserve strengths and resolve all prior verifier critiques):`, tree.bestPriorPlanExcerpt]
+              ? [`PRIOR TREE PLAN.MD TO UPGRADE AND DEEPEN IN ${tree.id} (preserve 100% of its valid sections, models, contracts, state rows, and test rows; ${tree.bestPriorPlanCheckError ? `surgically fix this exact remaining check counterexample: ${tree.bestPriorPlanCheckError}` : "resolve all prior verifier critiques"}):`, tree.bestPriorPlanExcerpt]
               : []));
     const workerPrompt = [
       "You are an independent coding worker for a fixed swarm branch.",
