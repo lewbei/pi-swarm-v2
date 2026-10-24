@@ -9,6 +9,7 @@ import {
   computePlanModeSprReward,
   computeTerminalRsiReward,
   determineAdaptiveBranchCount,
+  exactVerdictFrom,
   parseBranchPlan,
   parsePlanRubricScores,
   recordVerifiedExperience,
@@ -409,6 +410,36 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   const planPassJointAccept = computePlanModeSprReward(basePass10, { decision: "ACCEPT", evidence: ["Rubric [S1=10/10, S2=10/10, S3=10/10, S4=10/10, S5=10/10, S6=10/10]"] }, "PASS");
   assert.equal(planPassJointAccept.s, 1);
   assert.equal(planPassJointAccept.spr, 1.5);
+
+  // Verifier SHA-256 256-bit identity integrity tests (4 cases):
+  const expectedHash = "4ca5d66e635c57c9d7b46da80d32ba916298ca07139122d7139287c4078dbf66";
+  const targetId = { treeId: "T2", branchId: "A", revisionId: "A2" };
+  const makeVerdictText = (treeId, hash) => [
+    "DECISION: ACCEPT",
+    `TREE: ${treeId}`,
+    "BRANCH: A",
+    "REVISION: A2",
+    `ARTIFACT_SHA256: ${hash}`,
+    "EVIDENCE: Rubric [S1=10/10, S2=10/10, S3=10/10, S4=10/10, S5=10/10, S6=10/10] Complete",
+    "BLOCKER: None",
+    "END_REVIEW",
+  ].join("\n");
+  // Case 1: Correct 64-character hash -> Accept identity
+  const vExact = exactVerdictFrom(makeVerdictText("T2", expectedHash), targetId, expectedHash);
+  assert.equal(vExact.decision, "ACCEPT");
+  assert.equal(Boolean(vExact.formatError), false);
+  // Case 2: Correct first 8 characters, incorrect remaining 56 -> Reject identity
+  const vPrefixOnly = exactVerdictFrom(makeVerdictText("T2", "4ca5d66e" + "0".repeat(56)), targetId, expectedHash);
+  assert.equal(vPrefixOnly.decision, "UNKNOWN");
+  assert.equal(vPrefixOnly.formatError, true);
+  // Case 3: Corrupted 58-character hash from T2/A/A2 -> Malformed review; retry metadata
+  const vCorrupted58 = exactVerdictFrom(makeVerdictText("T2", "4ca5d66e63557c9d7b46da80d32ba916298ca07139122d713928c40db6"), targetId, expectedHash);
+  assert.equal(vCorrupted58.decision, "UNKNOWN");
+  assert.equal(vCorrupted58.formatError, true);
+  // Case 4: Correct hash but incorrect artifact/request identifier -> Reject association
+  const vWrongTree = exactVerdictFrom(makeVerdictText("T1", expectedHash), targetId, expectedHash);
+  assert.equal(vWrongTree.decision, "UNKNOWN");
+  assert.equal(vWrongTree.formatError, true);
 
   // Phase 3: Cross-process persistent NIM rate window
   const { createNimHttpLimiterBroker, loadPersistedNimWindowState } = await import("../pi_swarm.mjs");
