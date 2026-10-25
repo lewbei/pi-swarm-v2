@@ -5110,18 +5110,22 @@ def main():
     if "dispute" in low:
         sec1_match = re.search(r"^#{1,3}\\s*1\\b[\\s\\S]*?(?=^#{1,3}\\s*2\\b|\\Z)", md_text, flags=re.MULTILINE)
         sec1_low = sec1_match.group(0).lower() if sec1_match else low
-        if re.search(r"\\b(?:paypal\\s+api\\s+v2|disputes?\\s+api\\s+v2|disputes?\\s+v2|v1/v2)\\b", low) or "provide-evidence" not in low or not ("skip locked" in low or ("leaseuntil" in sec1_low and "fencingtoken" in sec1_low)):
-            fail_priv(0, "Section 1 must explicitly specify PayPal Disputes API v1 (POST /v1/customer/disputes/{id}/provide-evidence, NOT v2 or v1/v2) and lease-based PostgreSQL job queue (FOR UPDATE SKIP LOCKED / leaseUntil + fencingToken)!")
+        if re.search(r"\\b(?:paypal\\s+api\\s+v2|disputes?\\s+api\\s+v2|disputes?\\s+v2|v1/v2|paypal\\s+sdk)\\b", low) or "provide-evidence" not in low or not ("skip locked" in low or ("leaseuntil" in sec1_low and "fencingtoken" in sec1_low)):
+            fail_priv(0, "Section 1 must explicitly specify typed fetch + OAuth2 for PayPal Disputes REST API v1 (POST /v1/customer/disputes/{id}/provide-evidence, NOT PayPal SDK or API v2) and lease-based PostgreSQL job queue (FOR UPDATE SKIP LOCKED / leaseUntil + fencingToken)!")
         if re.search(r"\\b(?:charback|arbitation|pre_arbitation)\\b", low):
             fail_priv(0, "Invalid PayPal lifecycleStage enum spelling (CHARBACK / ARBITATION)! Use exact PayPal values: INQUIRY | CHARGEBACK | PRE_ARBITRATION | ARBITRATION")
         missing_enums = [req_enum.upper() for req_enum in ["inquiry", "chargeback", "pre_arbitration", "arbitration", "waiting_for_seller_response", "waiting_for_buyer_response", "under_review", "resolved"] if not re.search(r"\\b" + re.escape(req_enum) + r"\\b", low)]
         if missing_enums:
             fail_priv(0, f"Section 2 Dispute schema is missing exact standalone PayPal enum member(s) {missing_enums} (lifecycleStage requires INQUIRY | CHARGEBACK | PRE_ARBITRATION | ARBITRATION)!")
+        if not (re.search(r"\\bresolved_buyer_favou?r\\b", low) and re.search(r"\\bresolved_seller_favou?r\\b", low)):
+            fail_priv(0, "Section 2 Dispute.rawOutcomeCode must use exact PayPal outcome codes RESOLVED_BUYER_FAVOUR | RESOLVED_SELLER_FAVOUR | RESOLVED_WITH_PAYOUT | CANCELED_BY_BUYER | ACCEPTED | DENIED | NONE (not shortened RESOLVED_BUYER / RESOLVED_SELLER)!")
         sec2_match = re.search(r"^#{1,3}\\s*2\\b[\\s\\S]*?(?=^#{1,3}\\s*3\\b|\\Z)", md_text, flags=re.MULTILINE)
         sec2_low = sec2_match.group(0).lower() if sec2_match else low
-        missing_sec2_models = [req_f for req_f in ["amountminor", "disputedminor", "recoveredminor", "currencyscale", "sourcerecordid", "transactionid", "evidencetype", "verified", "approvedcontenthash", "reviewerid", "leaseuntil", "retrycount", "submissionattempt"] if req_f not in low]
+        missing_sec2_models = [req_f for req_f in ["amountminor", "disputedminor", "recoveredminor", "currency", "currencyscale", "sourcerecordid", "transactionid", "evidencetype", "verified", "approvedcontenthash", "reviewerid", "leaseuntil", "retrycount", "submissionattempt"] if not re.search(r"\\b" + re.escape(req_f) + r"\\b", low)]
         if missing_sec2_models:
-            fail_priv(0, f"Section 2 is missing required schema field(s)/model(s) {missing_sec2_models} (Dispute requires amountMinor, disputedMinor, recoveredMinor, currencyScale; EvidenceRecord requires disputeId, sourceRecordId, transactionId, evidenceType, verified; DraftApproval requires approvedContentHash, reviewerId; Job requires leaseUntil, retryCount, fencingToken: Int; outbound idempotency requires SubmissionAttempt)!")
+            fail_priv(0, f"Section 2 is missing required schema field(s)/model(s) {missing_sec2_models} (Dispute requires amountMinor, disputedMinor, recoveredMinor, currency: String, currencyScale: Int; EvidenceRecord requires disputeId, sourceRecordId, transactionId, evidenceType, verified; DraftApproval requires approvedContentHash, reviewerId; Job requires leaseUntil, retryCount, fencingToken: Int; outbound idempotency requires SubmissionAttempt)!")
+        if re.search(r"currencyscale\\s*:\\s*string\\b", sec2_low):
+            fail_priv(0, "Section 2 Dispute.currencyScale must be Int (number of decimal places, e.g. 2 for USD, 0 for JPY), and currency must be String (ISO 4217 code)—do not type currencyScale as String!")
         ev_block = re.search(r"evidencerecord\\b[\\s\\S]*?(?=\\b(?:draftrevision|draftapproval|submissionattempt|webhookevent|job|model\\s+\\w+)\\b|\\Z)", sec2_low)
         if not ev_block or "disputeid" not in ev_block.group(0):
             fail_priv(0, "Section 2 EvidenceRecord must include foreign key 'disputeId' linking each evidence record to its Dispute!")
@@ -5255,8 +5259,9 @@ def main():
         if not re.search(r"^\\s*\\|[\\s:|-]+\\|\\s*$", row)
         and not re.search(r"\\b(?:test\\s*case|test\\s*id|scenario|case|id)\\b.*\\b(?:expected|result|outcome|output)\\b", row.lower())
     ]
-    if len(sec6_table_rows) < 6:
-        fail_priv(6, f"Section 6 Acceptance Test Matrix must be a Markdown table (| ID | Scenario / Input | Expected Outcome | Bound |) with at least 6 concrete test rows (not bare bullet names); found {len(sec6_table_rows)} table rows")
+    min_test_rows = 8 if "dispute" in low else 6
+    if len(sec6_table_rows) < min_test_rows:
+        fail_priv(6, f"Section 6 Acceptance Test Matrix must be a Markdown table (| ID | Scenario / Input | Expected Outcome | Bound |) with at least {min_test_rows} concrete test rows (T1..T10, not bare bullet names); found {len(sec6_table_rows)} table rows")
     if "dispute" in low and re.search(r"^\\s*\\|\\s*t1\\b[^\\n]*<\\s*1s\\b", sec6_text.lower(), flags=re.MULTILINE):
         fail_priv(6, "Section 6 T1 webhook ingestion bound must match the p95 < 500ms requirement (not '< 1s')!")
     if not (re.search(r"\\b\\d+\\b", sec6_text) and re.search(r"\\b(?:reject\\w*|fail\\w*|exceed\\w*|infeasible|timeout|reconcil\\w*|ttl|evict\\w*|invalid|edge|contention|race|concurrent|double)\\b", sec6_text.lower())):
