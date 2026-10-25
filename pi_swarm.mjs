@@ -5271,8 +5271,23 @@ def main():
 
     if private_failures:
         first_idx, first_msg = private_failures[0]
-        extra = " | ".join(f"[ALSO FAIL PRIVATE #{i}: {m}]" for i, m in private_failures[1:5])
-        fail("PRIVATE", first_idx, f"{first_msg} | {extra}" if extra else first_msg)
+        failed_priv_cases = sorted({i for i, _ in private_failures})
+        passed_priv_count = 7 - len(failed_priv_cases)
+        seen_idx = {first_idx}
+        primary_per_case = []
+        secondary = []
+        for i, m in private_failures[1:]:
+            if i not in seen_idx:
+                seen_idx.add(i)
+                primary_per_case.append((i, m))
+            else:
+                secondary.append((i, m))
+        ordered_extra = (primary_per_case + secondary)[:5]
+        extra = " | ".join(f"[ALSO FAIL PRIVATE #{i}: {m}]" for i, m in ordered_extra)
+        failed_cases_csv = ",".join(str(i) for i in failed_priv_cases)
+        summary_tag = f"[FAILED_PRIVATE_CASES={failed_cases_csv}; PLAN_PRIVATE_PASSED={passed_priv_count}/7; SUBFAILS={len(private_failures)}]"
+        full_msg = f"{first_msg} | {extra} {summary_tag}" if extra else f"{first_msg} {summary_tag}"
+        fail("PRIVATE", first_idx, full_msg)
 
     print("PASS 10/10 (3 public + 7 private)")
 
@@ -5402,11 +5417,15 @@ const TEST_OUTPUT_PARSERS = Object.freeze([
     parse({ combined, revision }) {
       const m = /\bFAIL\s+on\s+PRIVATE\s+case\s+#(\d+)/i.exec(combined);
       if (!m) return null;
-      const privIdx = Number.parseInt(m[1], 10) || 0;
+      const planPrivMatch = /\[FAILED_PRIVATE_CASES=[0-9,]*;\s*PLAN_PRIVATE_PASSED=(\d+)\/7;\s*SUBFAILS=(\d+)\]/i.exec(combined);
+      const privIdx = planPrivMatch
+        ? (Number.parseInt(planPrivMatch[1], 10) || 0)
+        : (Number.parseInt(m[1], 10) || 0);
       const samplePassed = Array.isArray(revision?.sampleChecks) && revision.sampleChecks.some(c => c?.status === "PASS") ? 3 : 2;
       return {
         passedChecks: samplePassed + privIdx,
-        totalChecks: null,
+        totalChecks: planPrivMatch ? 10 : null,
+        ...(planPrivMatch ? { subFails: Number.parseInt(planPrivMatch[2], 10) || 1 } : {}),
         failureStage: /TimeLimitExceeded|Cumulative runtime/i.test(combined) ? "private_tle" : "private_counterexample",
       };
     },
@@ -5599,7 +5618,10 @@ export function computePlanModeSprReward(baseSprReward, verdict, checksStatus, p
     return baseSprReward;
   }
   const structPassRejectBonus = isCheckPass && sPlan === 0 ? 0.35 : 0;
-  const spr = Number((sPlan + 0.6 * structTerm + 0.2 * rubric.judgeFactor + structPassRejectBonus).toFixed(4));
+  const subFailPenalty = !isCheckPass && Number(baseSprReward.subFails) > 1
+    ? Math.min(0.04, (Number(baseSprReward.subFails) - 1) * 0.005)
+    : 0;
+  const spr = Number(Math.max(0, sPlan + 0.6 * structTerm + 0.2 * rubric.judgeFactor + structPassRejectBonus - subFailPenalty).toFixed(4));
   const deltaSpr = typeof parentSpr === "number" ? Number((spr - parentSpr).toFixed(4)) : null;
   const failureStage = sPlan === 1
     ? "passed"
@@ -6654,11 +6676,15 @@ export async function summarizePriorTreesForPlanner(previousTrees, report, useHa
           for (const candRev of candidateRevs) {
             if (!candRev) continue;
             const sprObj = candRev.sprReward || computeTerminalRsiReward(candRev, report.check);
+            const isPlanBetter = (a, b) => {
+              const pa = a.passedChecks ?? 0, pb = b.passedChecks ?? 0;
+              if (pa !== pb) return pa > pb;
+              const sa = a.subFails ?? 99, sb = b.subFails ?? 99;
+              if (sa !== sb) return sa < sb;
+              return a.spr > b.spr;
+            };
             const isBetter = !bestSprBranch
-              || (isPlanMode
-                ? ((sprObj.passedChecks ?? 0) > (bestSprBranch.passedChecks ?? 0)
-                  || ((sprObj.passedChecks ?? 0) === (bestSprBranch.passedChecks ?? 0) && sprObj.spr > bestSprBranch.spr))
-                : sprObj.spr > bestSprBranch.spr);
+              || (isPlanMode ? isPlanBetter(sprObj, bestSprBranch) : sprObj.spr > bestSprBranch.spr);
             if (isBetter) {
               let codeExcerpt = null;
               const passedPublicSamples = sprObj.spr >= 0.15 || String(sprObj.failureStage || "").startsWith("private_");
@@ -6686,15 +6712,13 @@ export async function summarizePriorTreesForPlanner(previousTrees, report, useHa
                 revisionId: candRev.id,
                 spr: sprObj.spr,
                 passedChecks: sprObj.passedChecks,
+                ...(typeof sprObj.subFails === "number" ? { subFails: sprObj.subFails } : {}),
                 failureStage: sprObj.failureStage,
                 ...(codeExcerpt ? { codeExcerpt } : {}),
                 ...(checkFailSummary ? { checkFailSummary } : {}),
               };
               const isOverallBetter = !overallBestPriorBranch
-                || (isPlanMode
-                  ? ((bestSprBranch.passedChecks ?? 0) > (overallBestPriorBranch.passedChecks ?? 0)
-                    || ((bestSprBranch.passedChecks ?? 0) === (overallBestPriorBranch.passedChecks ?? 0) && bestSprBranch.spr > overallBestPriorBranch.spr))
-                  : bestSprBranch.spr > overallBestPriorBranch.spr);
+                || (isPlanMode ? isPlanBetter(bestSprBranch, overallBestPriorBranch) : bestSprBranch.spr > overallBestPriorBranch.spr);
               if (isOverallBetter) {
                 overallBestPriorBranch = bestSprBranch;
               }
@@ -6888,7 +6912,7 @@ async function planTree(task, baseline, report, log, tree, previousTrees) {
   const isPlanMode = report.config?.runMode === "plan";
   const planArchetype = isPlanMode ? classifyPlanArchetype(task) : null;
   const planModePlannerInstruction = isPlanMode
-    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), you are the Principal Systems Architect. ${planArchetype.plannerDirective} In assignment.strategy (as a single string), specify: (a) MVP Scope (including manual approval UI in-scope), Verifiable Positioning, Concrete Tech Stack (typed Node.js fetch + OAuth2 for PayPal Disputes REST API v1 POST /v1/customer/disputes/{id}/provide-evidence, PostgreSQL FOR UPDATE SKIP LOCKED job queue with leaseUntil + fencingToken, AG Grid), and Measurable Constraints (p95 < 500ms local cached-cert webhook ingestion, < 512MB peak RSS per worker, lease-based concurrency without open DB transactions during LLM calls), (b) Dual-State & Relational Schemas (Dispute with id, paypalDisputeId, externalStatus: OPEN|WAITING_FOR_SELLER_RESPONSE|WAITING_FOR_BUYER_RESPONSE|UNDER_REVIEW|RESOLVED, lifecycleStage: INQUIRY|CHARGEBACK|PRE_ARBITRATION|ARBITRATION, rawOutcomeCode: RESOLVED_BUYER_FAVOUR|RESOLVED_SELLER_FAVOUR|RESOLVED_WITH_PAYOUT|CANCELED_BY_BUYER|ACCEPTED|DENIED|NONE, hateoasLinks, responseDeadline, workflowState, currentDraftRevisionId, approvedRevisionId, amountMinor, disputedMinor, recoveredMinor, currency, currencyScale; EvidenceRecord with id, disputeId, sourceSystem, sourceRecordId, transactionId, evidenceType, snapshotLocation, contentHash, capturedAt, verified; DraftRevision with id, disputeId, structuredClaimsJson, unsupportedClaims, provenanceValid, contentHash, status; DraftApproval with id, draftRevisionId, approvedContentHash, reviewerId, approvedAt; SubmissionAttempt with id, disputeId, approvedRevisionId, idempotencyKey, attemptState: SUBMITTING|ACCEPTED|REJECTED|UNKNOWN; WebhookEvent with paypalEventId; Job with id, disputeId, leaseUntil, retryCount, fencingToken: Int (monotonic), status: PENDING|PROCESSING|COMPLETED|FAILED), and (c) Full-Stack Files (prisma/schema.prisma, src/paypal/client.ts, src/worker.ts, src/guardrails.ts, src/api.ts, src/ui/App.tsx, tests/flow.test.ts) + Revision-Bound Contracts returning structured outcome objects (NEVER Promise<void> or boolean: processWebhook(rawBody: Buffer, headers): Promise<{ ok: boolean, eventId: string, duplicate: boolean }>, evaluateEvidence(disputeId, draftRevisionId): Promise<{ complete: boolean, provenanceValid: boolean, unsupportedClaims: string[], submissionEligible: boolean, reasons: string[] }>, approveDraft(disputeId, draftRevisionId, expectedContentHash, session: AuthSession): Promise<{ ok: boolean, approvedRevisionId?: string, reason?: string }>, submitEvidence(disputeId, approvedRevisionId, fencingToken: number): Promise<{ status: 'ACCEPTED'|'REJECTED'|'UNKNOWN', providerReceiptId?: string, reason?: string }>, reconcileSubmission(disputeId, approvedRevisionId): Promise<{ status: 'CONFIRMED'|'NOT_FOUND'|'PENDING', externalStatus: string }>) + Per-Entity Invariant (0 <= recoveredMinor <= disputedMinor) where EVERY field used in Section 4 is declared in Section 2. In assignment.instruction (as a single string), instruct workers to call write IMMEDIATELY to create a 6-section PLAN.md (${planArchetype.sectionsText}) where Section 4 includes HATEOAS provide-evidence check + responseDeadline + approvedRevisionId === currentDraftRevisionId, Section 5's 5-column table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) has 6 rows (INGESTED -> processWebhook -> GATHERING_EVIDENCE, GATHERING_EVIDENCE -> evaluateEvidence -> AWAITING_APPROVAL, AWAITING_APPROVAL -> approveDraft -> APPROVED, APPROVED -> submitEvidence -> SUBMITTED_AWAITING_RESOLUTION with SUBMISSION_UNKNOWN on timeout, SUBMISSION_UNKNOWN -> reconcileSubmission -> SUBMITTED_AWAITING_RESOLUTION with APPROVED if not received, and SUBMITTED_AWAITING_RESOLUTION -> processWebhook -> RESOLVED), and Section 6 includes Phase 0 (live PayPal Sandbox provide-evidence feasibility check) through Phase 4, an explicit bullet "- Baseline Kill-Test: compare AI claim-grounded packet against deterministic template baseline", the runnable test command (npx tsc --noEmit && node --import tsx --test tests/flow.test.ts), and a 4-column Markdown Table (| ID | Scenario / Input | Expected Outcome | Bound |) for T1..T10, then call run_samples.`
+    ? ` Because this run is in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}), you are the Principal Systems Architect. ${planArchetype.plannerDirective} Keep assignment.strategy and assignment.instruction concise and complete (under 1,200 chars each so no section is truncated!): in assignment.strategy, outline the end-to-end architecture across all 6 sections (typed Node.js fetch + OAuth2 for PayPal Disputes REST API v1 POST /v1/customer/disputes/{id}/provide-evidence, PostgreSQL FOR UPDATE SKIP LOCKED job queue with leaseUntil + monotonic integer fencingToken, AG Grid manual approval UI, scale-aware minor-unit schemas with SubmissionAttempt for outbound idempotency, deterministic claim grounding against EvidenceRecord snapshots, and HATEOAS provide-evidence + deadline + revision-hash pre-submission gates). In assignment.instruction, instruct workers to write a substantive, well-structured 6-section PLAN.md (${planArchetype.sectionsText}) where Section 3 defines typed contracts (processWebhook, evaluateEvidence, approveDraft with expectedContentHash and session: AuthSession, submitEvidence with fencingToken: number, reconcileSubmission), Section 5's 5-column table dispatches all 6 rows (INGESTED -> processWebhook -> GATHERING_EVIDENCE, GATHERING_EVIDENCE -> evaluateEvidence -> AWAITING_APPROVAL, AWAITING_APPROVAL -> approveDraft -> APPROVED, APPROVED -> submitEvidence -> SUBMITTED_AWAITING_RESOLUTION with SUBMISSION_UNKNOWN timeout fallback, SUBMISSION_UNKNOWN -> reconcileSubmission -> SUBMITTED_AWAITING_RESOLUTION with APPROVED if not received fallback, and SUBMITTED_AWAITING_RESOLUTION -> processWebhook -> RESOLVED), and Section 6 includes Phase 0 (live PayPal Sandbox provide-evidence feasibility gate) through Phase 4, the Baseline Kill-Test vs deterministic templates, npx tsc --noEmit && node --import tsx --test tests/flow.test.ts, and a 10-row T1..T10 table.`
     : "";
   const plannerTools = (isPlanMode && useHarness2Rsi && !process.env.PI_SWARM_SDK_MODULE) ? [] : PI_TOOLS.planner;
   const initialPrompt =
@@ -6957,28 +6981,38 @@ export function preservePassingPlanSections(oldMd, newMd, priorDiagnosis) {
   const checkDiag = String(priorDiagnosis || "").split("VERIFIER")[0] || "";
   if (!checkDiag.trim() || /PUBLIC case #[01]\b/i.test(checkDiag)) return newMd;
   const splitSecs = (md) => {
-    const headerMatch = md.match(/^[\s\S]*?(?=^#{1,3}\s*1\b)/m);
-    const preamble = headerMatch ? headerMatch[0].trimEnd() : "";
+    const text = String(md || "");
+    const matches = [...text.matchAll(/^#{1,3}\s*([1-6])\b[^\n]*/gm)];
+    if (matches.length < 6) return { preamble: "", secs: {} };
+    const preamble = text.slice(0, matches[0].index).trimEnd();
     const secs = {};
-    for (let k = 1; k <= 6; k++) {
-      const re = k < 6
-        ? new RegExp(`^#{1,3}\\s*${k}\\b[\\s\\S]*?(?=^#{1,3}\\s*${k + 1}\\b|\\Z)`, "m")
-        : new RegExp(`^#{1,3}\\s*6\\b[\\s\\S]*`, "m");
-      const m = md.match(re);
-      if (m) secs[k] = m[0].trim();
+    for (let i = 0; i < matches.length; i++) {
+      const k = Number(matches[i][1]);
+      const start = matches[i].index;
+      const end = i + 1 < matches.length ? matches[i + 1].index : text.length;
+      if (!secs[k]) secs[k] = text.slice(start, end).trim();
     }
     return { preamble, secs };
   };
   const oldParts = splitSecs(oldMd);
   const newParts = splitSecs(newMd);
   if (Object.keys(oldParts.secs).length < 6 || Object.keys(newParts.secs).length < 6) return newMd;
+  const failedCasesMatch = /\[FAILED_PRIVATE_CASES=([0-9,]+);/i.exec(checkDiag);
+  const failedCaseSet = new Set(
+    failedCasesMatch
+      ? failedCasesMatch[1].split(",").map(s => Number.parseInt(s.trim(), 10)).filter(Number.isFinite)
+      : [...checkDiag.matchAll(/PRIVATE (?:case )?#(\d+)\b/gi)].map(m => Number.parseInt(m[1], 10))
+  );
+  const hasPriv0 = failedCaseSet.has(0);
+  const sec1Explicit = /\bSection 1\b/i.test(checkDiag);
+  const sec2Explicit = /\bSection 2\b|lifecycleStage|enum syntax/i.test(checkDiag);
   const failedSec = {
-    1: /PRIVATE (?:case )?#[04]\b/i.test(checkDiag),
-    2: /PRIVATE (?:case )?#[04]\b/i.test(checkDiag),
-    3: /PUBLIC case #2\b|PRIVATE (?:case )?#[14]\b/i.test(checkDiag),
-    4: /PRIVATE (?:case )?#[24]\b/i.test(checkDiag),
-    5: /PRIVATE (?:case )?#[34]\b/i.test(checkDiag),
-    6: /PRIVATE (?:case )?#[56]\b/i.test(checkDiag),
+    1: sec1Explicit || (hasPriv0 && !sec2Explicit) || failedCaseSet.has(4),
+    2: sec2Explicit || (hasPriv0 && !sec1Explicit) || failedCaseSet.has(4),
+    3: /PUBLIC case #2\b|\bSection 3\b/i.test(checkDiag) || failedCaseSet.has(1) || failedCaseSet.has(4),
+    4: /\bSection 4\b/i.test(checkDiag) || failedCaseSet.has(2) || failedCaseSet.has(4),
+    5: /\bSection 5\b/i.test(checkDiag) || failedCaseSet.has(3) || failedCaseSet.has(4),
+    6: /\bSection 6\b/i.test(checkDiag) || failedCaseSet.has(5) || failedCaseSet.has(6),
   };
   const mergedSecs = [];
   for (let k = 1; k <= 6; k++) {
@@ -7000,7 +7034,7 @@ export async function normalizeQuotedDeliverables(branchPath) {
         const quotedContent = await readFile(quotedFile, "utf8").catch(() => null);
         if (typeof quotedContent === "string" && quotedContent.trim().length > 0) {
           const existingContent = await readFile(cleanFile, "utf8").catch(() => "");
-          if (quotedContent.length >= existingContent.length) {
+          if (quotedContent.trim().length >= Math.min(200, existingContent.trim().length)) {
             await writeFile(cleanFile, quotedContent, "utf8");
           }
           await rm(quotedFile, { force: true });
@@ -7012,8 +7046,10 @@ export async function normalizeQuotedDeliverables(branchPath) {
     if (typeof rawPlan === "string" && rawPlan.length > 200) {
       let cleaned = rawPlan
         .replace(/\bCHARBACK\b/g, "CHARGEBACK")
-        .replace(/\bPRE_ARBITATION\b/g, "PRE_ARBITRATION")
+        .replace(/\bPRE_(?:ARBITATION|AR+ATION|RATION)\b/g, "PRE_ARBITRATION")
         .replace(/\bARBITATION\b/g, "ARBITRATION")
+        .replace(/\b(?<!_)WAITING_APPROVAL\b/g, "AWAITING_APPROVAL")
+        .replace(/\bSUBMITTED_WAITING_RESOLUTION\b/g, "SUBMITTED_AWAITING_RESOLUTION")
         .replace(/\bhateoLinks\b/g, "hateoasLinks")
         .replace(/\bsubmissionible\b/g, "submissionEligible")
         .replace(/--test\/flow\.test\.ts/g, "--test tests/flow.test.ts");
@@ -7116,7 +7152,7 @@ export async function runPostWorkerSampleGate({
       `PUBLIC SAMPLE CHECK FAILED ON YOUR CURRENT ${targetLabel}:`,
       sampleErrText || "Public sample check failed (exitCode " + lastSample.exitCode + ").",
       isPlanMode
-        ? `WARNING: PLAN.md failed the 6-section check above! Call write({"path":"PLAN.md","content":"..."}) IMMEDIATELY (use Markdown tables and single-backtick inline code, NO triple-backtick fences inside write) with a 75-to-120 line 6-Section Markdown Engineering Blueprint (2,200 to 4,200 chars total) containing all 6 ## headings (${planArchetype?.sectionsText || "## 1..## 6"}): (1) MVP Scope (including manual approval UI in-scope), Verifiable Positioning, Concrete Tech Stack / Frameworks (typed Node.js fetch + OAuth2 for PayPal Disputes REST API v1 POST /v1/customer/disputes/{id}/provide-evidence, PostgreSQL FOR UPDATE SKIP LOCKED job queue with leaseUntil + fencingToken, AG Grid), Measurable Constraints (p95 < 500ms local cached-cert webhook verification, < 512MB peak RSS per worker, lease-based concurrency without open DB transactions during LLM calls), and Data-flow arrows (A -> B -> C), (2) Dual-State & Relational Schemas (Dispute with id, paypalDisputeId, externalStatus: OPEN|WAITING_FOR_SELLER_RESPONSE|WAITING_FOR_BUYER_RESPONSE|UNDER_REVIEW|RESOLVED, lifecycleStage: INQUIRY|CHARGEBACK|PRE_ARBITRATION|ARBITRATION, rawOutcomeCode: RESOLVED_BUYER_FAVOUR|RESOLVED_SELLER_FAVOUR|RESOLVED_WITH_PAYOUT|CANCELED_BY_BUYER|ACCEPTED|DENIED|NONE, hateoasLinks, responseDeadline, workflowState, currentDraftRevisionId, approvedRevisionId, amountMinor, disputedMinor, recoveredMinor, currency, currencyScale; EvidenceRecord with id, disputeId, sourceSystem, sourceRecordId, transactionId, evidenceType, snapshotLocation, contentHash, capturedAt, verified; DraftRevision with id, disputeId, structuredClaimsJson, unsupportedClaims, provenanceValid, contentHash, status; DraftApproval with id, draftRevisionId, approvedContentHash, reviewerId, approvedAt; SubmissionAttempt with id, disputeId, approvedRevisionId, idempotencyKey, attemptState: SUBMITTING|ACCEPTED|REJECTED|UNKNOWN; WebhookEvent with paypalEventId; Job with id, disputeId, leaseUntil, retryCount, fencingToken: Int (monotonic), status: PENDING|PROCESSING|COMPLETED|FAILED), (3) Full-Stack Files (including prisma/schema.prisma and src/ui/App.tsx) + Revision-Bound Function Signatures returning structured outcome objects (NEVER Promise<void> or boolean: processWebhook(rawBody: Buffer, headers): Promise<{ ok: boolean, eventId: string, duplicate: boolean }>, evaluateEvidence(disputeId, draftRevisionId): Promise<{ complete: boolean, provenanceValid: boolean, unsupportedClaims: string[], submissionEligible: boolean, reasons: string[] }>, approveDraft(disputeId, draftRevisionId, expectedContentHash, session: AuthSession): Promise<{ ok: boolean, approvedRevisionId?: string, reason?: string }>, submitEvidence(disputeId, approvedRevisionId, fencingToken: number): Promise<{ status: 'ACCEPTED'|'REJECTED'|'UNKNOWN', providerReceiptId?: string, reason?: string }>, reconcileSubmission(disputeId, approvedRevisionId): Promise<{ status: 'CONFIRMED'|'NOT_FOUND'|'PENDING', externalStatus: string }>), (4) Claim-Grounded Eligibility Gate (unsupportedClaims.length === 0 && provenanceValid && complete deterministically validated against EvidenceRecord—NEVER say flagged by AI or use any float threshold!) + Pre-Submission Checks (externalStatus === 'WAITING_FOR_SELLER_RESPONSE', HATEOAS 'provide-evidence' link present in hateoasLinks, now < responseDeadline, approvedRevisionId === currentDraftRevisionId) + Per-Entity Invariant (0 <= recoveredMinor <= disputedMinor) where EVERY camelCase field in Section 4 is declared in Section 2, (5) 5-column Markdown State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) with 6 rows (INGESTED -> processWebhook -> GATHERING_EVIDENCE, GATHERING_EVIDENCE -> evaluateEvidence -> AWAITING_APPROVAL, AWAITING_APPROVAL -> approveDraft -> APPROVED, APPROVED -> submitEvidence -> SUBMITTED_AWAITING_RESOLUTION with SUBMISSION_UNKNOWN on timeout, SUBMISSION_UNKNOWN -> reconcileSubmission -> SUBMITTED_AWAITING_RESOLUTION with APPROVED if not received, and SUBMITTED_AWAITING_RESOLUTION -> processWebhook -> RESOLVED), and (6) Phase 0 (live PayPal Sandbox POST /v1/customer/disputes/{id}/provide-evidence feasibility check) through Phase 4 build sequence + an explicit bullet "- Baseline Kill-Test: compare AI claim-grounded packet against deterministic template baseline" + runnable test command (npx tsc --noEmit && node --import tsx --test tests/flow.test.ts) + a 4-column Markdown Table (| ID | Scenario / Input | Expected Outcome | Bound |) for T1..T10, then call run_samples({}).`
+        ? `WARNING: PLAN.md failed the 6-section check above! Call write({"path":"PLAN.md","content":"..."}) IMMEDIATELY (use Markdown tables and single-backtick inline code, NO triple-backtick fences inside write) with a substantive, well-explained 6-Section Markdown Engineering Blueprint containing all 6 ## headings (${planArchetype?.sectionsText || "## 1..## 6"}): (1) MVP Scope (including manual approval UI in-scope), Verifiable Positioning, Concrete Tech Stack / Frameworks (typed Node.js fetch + OAuth2 for PayPal Disputes REST API v1 POST /v1/customer/disputes/{id}/provide-evidence—do NOT write PayPal SDK or API v2—PostgreSQL FOR UPDATE SKIP LOCKED job queue with leaseUntil + fencingToken, AG Grid), Measurable Constraints (p95 < 500ms local cached-cert webhook verification, < 512MB peak RSS per worker, lease-based concurrency without open DB transactions during LLM calls), and Data-flow arrows (A -> B -> C), (2) Dual-State & Relational Schemas (Dispute with id, paypalDisputeId, externalStatus: OPEN|WAITING_FOR_SELLER_RESPONSE|WAITING_FOR_BUYER_RESPONSE|UNDER_REVIEW|RESOLVED, lifecycleStage: INQUIRY|CHARGEBACK|PRE_ARBITRATION|ARBITRATION, rawOutcomeCode: RESOLVED_BUYER_FAVOUR|RESOLVED_SELLER_FAVOUR|RESOLVED_WITH_PAYOUT|CANCELED_BY_BUYER|ACCEPTED|DENIED|NONE, hateoasLinks, responseDeadline, workflowState, currentDraftRevisionId, approvedRevisionId, amountMinor: Int, disputedMinor: Int, recoveredMinor: Int, currency: String, currencyScale: Int; EvidenceRecord with id, disputeId, sourceSystem, sourceRecordId, transactionId, evidenceType, snapshotLocation, contentHash, capturedAt, verified; DraftRevision with id, disputeId, structuredClaimsJson, unsupportedClaims, provenanceValid, contentHash, status; DraftApproval with id, draftRevisionId, approvedContentHash, reviewerId, approvedAt; SubmissionAttempt with id, disputeId, approvedRevisionId, idempotencyKey, attemptState: SUBMITTING|ACCEPTED|REJECTED|UNKNOWN; WebhookEvent with paypalEventId; Job with id, disputeId, leaseUntil, retryCount, fencingToken: Int (monotonic), status: PENDING|PROCESSING|COMPLETED|FAILED), (3) Full-Stack Files (including prisma/schema.prisma and src/ui/App.tsx) + Revision-Bound Function Signatures returning structured outcome objects (NEVER Promise<void> or boolean: processWebhook(rawBody: Buffer, headers): Promise<{ ok: boolean, eventId: string, duplicate: boolean }>, evaluateEvidence(disputeId, draftRevisionId): Promise<{ complete: boolean, provenanceValid: boolean, unsupportedClaims: string[], submissionEligible: boolean, reasons: string[] }>, approveDraft(disputeId, draftRevisionId, expectedContentHash, session: AuthSession): Promise<{ ok: boolean, approvedRevisionId?: string, reason?: string }>, submitEvidence(disputeId, approvedRevisionId, fencingToken: number): Promise<{ status: 'ACCEPTED'|'REJECTED'|'UNKNOWN', providerReceiptId?: string, reason?: string }>, reconcileSubmission(disputeId, approvedRevisionId): Promise<{ status: 'CONFIRMED'|'NOT_FOUND'|'PENDING', externalStatus: string }>), (4) Claim-Grounded Eligibility Gate (unsupportedClaims.length === 0 && provenanceValid && complete deterministically validated against EvidenceRecord—NEVER say flagged by AI or use any float threshold!) + Pre-Submission Checks (externalStatus === 'WAITING_FOR_SELLER_RESPONSE', HATEOAS 'provide-evidence' link present in hateoasLinks, now < responseDeadline, approvedRevisionId === currentDraftRevisionId) + Per-Entity Invariant (0 <= recoveredMinor <= disputedMinor) where EVERY camelCase field in Section 4 is declared in Section 2, (5) 5-column Markdown State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) with these exact 6 rows: (i) INGESTED | Webhook verified | processWebhook | GATHERING_EVIDENCE | Requeue job, (ii) GATHERING_EVIDENCE | Evidence ready | evaluateEvidence | AWAITING_APPROVAL | Flag missing records, (iii) AWAITING_APPROVAL | Merchant review | approveDraft | APPROVED | Reject revision, (iv) APPROVED | Pre-submission gate pass | submitEvidence | SUBMITTED_AWAITING_RESOLUTION | SUBMISSION_UNKNOWN, (v) SUBMISSION_UNKNOWN | Timeout poll | reconcileSubmission | SUBMITTED_AWAITING_RESOLUTION | APPROVED (if not received), (vi) SUBMITTED_AWAITING_RESOLUTION | Resolution webhook | processWebhook | RESOLVED | Log & alert, and (6) Phase 0 (live PayPal Sandbox POST /v1/customer/disputes/{id}/provide-evidence feasibility check) through Phase 4 build sequence + an explicit bullet "- Baseline Kill-Test: compare AI claim-grounded packet against deterministic template baseline" + runnable test command (npx tsc --noEmit && node --import tsx --test tests/flow.test.ts) + a 4-column Markdown Table (| ID | Scenario / Input | Expected Outcome | Bound |) for T1..T10, then call run_samples({}).`
         : "Fix solution.py now using the write tool (keep solution.py concise executable code without long # comment blocks), call run_samples({}) to verify that public samples PASS, and ensure answer.txt is present.",
     ].join("\n");
     try {
@@ -7239,7 +7275,7 @@ async function runRevision({ tree, branch, expansion, parent, baseline, task, pl
       : "";
     const hasExistingPlanDraft = isPlanMode && existingPlanContent.trim().length > 200;
     const sampleInstructionLine = isPlanMode
-      ? `You are running in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}). ${hasExistingPlanDraft ? `You are in revision ${id} upgrading your prior PLAN.md from ${parentRevisionId} (supplied below). PREFER calling edit({"path":"PLAN.md","oldString":"...","newString":"..."}) to surgically patch ONLY the lines/sections reported in YOUR PRIOR REVISION DIAGNOSIS so 100% of your valid sections, models, contracts, state rows, and test rows stay intact!` : `Call write({"path":"PLAN.md","content":"..."}) IMMEDIATELY on your first turn (do NOT call read first, do NOT write long thoughts, and do NOT put triple-backtick code fences inside write—use compact 1-line bullets for Section 2 models, Markdown tables, and single-backtick inline code!) with a 75-to-110 line 6-Section Markdown Engineering Blueprint (2,200 to 4,200 chars total).`} Include all 6 ## sections: (${planArchetype.sectionsText}), covering: (1) MVP Scope (including manual approval UI in-scope), Verifiable Positioning, Concrete Tech Stack / Frameworks (typed Node.js fetch + OAuth2 for PayPal Disputes REST API v1 POST /v1/customer/disputes/{id}/provide-evidence, PostgreSQL FOR UPDATE SKIP LOCKED job queue with leaseUntil + fencingToken, AG Grid), Measurable Constraints (p95 < 500ms local cached-cert webhook verification, < 512MB peak RSS per worker, lease-based concurrency without open DB transactions during LLM calls), and Data-flow arrows (A -> B -> C), (2) Dual-State & Relational Schemas as 7 compact 1-line bullets (NO multi-line prisma blocks: Dispute with id, paypalDisputeId, externalStatus: OPEN|WAITING_FOR_SELLER_RESPONSE|WAITING_FOR_BUYER_RESPONSE|UNDER_REVIEW|RESOLVED, lifecycleStage: INQUIRY|CHARGEBACK|PRE_ARBITRATION|ARBITRATION, rawOutcomeCode: RESOLVED_BUYER_FAVOUR|RESOLVED_SELLER_FAVOUR|RESOLVED_WITH_PAYOUT|CANCELED_BY_BUYER|ACCEPTED|DENIED|NONE, hateoasLinks, responseDeadline, workflowState, currentDraftRevisionId, approvedRevisionId, amountMinor, disputedMinor, recoveredMinor, currency, currencyScale; EvidenceRecord with id, disputeId, sourceSystem, sourceRecordId, transactionId, evidenceType, snapshotLocation, contentHash, capturedAt, verified; DraftRevision with id, disputeId, structuredClaimsJson, unsupportedClaims, provenanceValid, contentHash, status; DraftApproval with id, draftRevisionId, approvedContentHash, reviewerId, approvedAt; SubmissionAttempt with id, disputeId, approvedRevisionId, idempotencyKey, attemptState: SUBMITTING|ACCEPTED|REJECTED|UNKNOWN; WebhookEvent with paypalEventId; Job with id, disputeId, leaseUntil, retryCount, fencingToken: Int (monotonic), status: PENDING|PROCESSING|COMPLETED|FAILED), (3) Full-Stack Files (including prisma/schema.prisma and src/ui/App.tsx) + Revision-Bound Function Signatures returning structured outcome objects (NEVER Promise<void> or boolean: processWebhook(rawBody: Buffer, headers): Promise<{ ok: boolean, eventId: string, duplicate: boolean }>, evaluateEvidence(disputeId, draftRevisionId): Promise<{ complete: boolean, provenanceValid: boolean, unsupportedClaims: string[], submissionEligible: boolean, reasons: string[] }>, approveDraft(disputeId, draftRevisionId, expectedContentHash, session: AuthSession): Promise<{ ok: boolean, approvedRevisionId?: string, reason?: string }>, submitEvidence(disputeId, approvedRevisionId, fencingToken: number): Promise<{ status: 'ACCEPTED'|'REJECTED'|'UNKNOWN', providerReceiptId?: string, reason?: string }>, reconcileSubmission(disputeId, approvedRevisionId): Promise<{ status: 'CONFIRMED'|'NOT_FOUND'|'PENDING', externalStatus: string }>), (4) Claim-Grounded Eligibility Gate (unsupportedClaims.length === 0 && provenanceValid && complete deterministically validated against EvidenceRecord—NEVER say flagged by AI or use any float threshold!) + Pre-Submission Checks (externalStatus === 'WAITING_FOR_SELLER_RESPONSE', HATEOAS 'provide-evidence' link present in hateoasLinks, now < responseDeadline, approvedRevisionId === currentDraftRevisionId) + Per-Entity Invariant (0 <= recoveredMinor <= disputedMinor) where EVERY camelCase field in Section 4 is declared in Section 2, (5) 5-column Markdown State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) with 6 rows (INGESTED -> processWebhook -> GATHERING_EVIDENCE, GATHERING_EVIDENCE -> evaluateEvidence -> AWAITING_APPROVAL, AWAITING_APPROVAL -> approveDraft -> APPROVED, APPROVED -> submitEvidence -> SUBMITTED_AWAITING_RESOLUTION with SUBMISSION_UNKNOWN on timeout, SUBMISSION_UNKNOWN -> reconcileSubmission -> SUBMITTED_AWAITING_RESOLUTION with APPROVED if not received, and SUBMITTED_AWAITING_RESOLUTION -> processWebhook -> RESOLVED), and (6) Phase 0 (live PayPal Sandbox POST /v1/customer/disputes/{id}/provide-evidence feasibility check) through Phase 4 build sequence + an explicit bullet "- Baseline Kill-Test: compare AI claim-grounded packet against deterministic template baseline" + runnable test command (npx tsc --noEmit && node --import tsx --test tests/flow.test.ts) + a 4-column Markdown Table (| ID | Scenario / Input | Expected Outcome | Bound |) for T1..T10. Then call run_samples({}).`
+      ? `You are running in PLANNING RSI MODE (--mode plan, archetype=${planArchetype.archetype}). ${hasExistingPlanDraft ? `You are in revision ${id} upgrading your prior PLAN.md from ${parentRevisionId} (supplied below). PREFER calling edit({"path":"PLAN.md","oldString":"...","newString":"..."}) to surgically patch ONLY the lines/sections reported in YOUR PRIOR REVISION DIAGNOSIS so 100% of your valid sections, models, contracts, state rows, and test rows stay intact!` : `Call write({"path":"PLAN.md","content":"..."}) IMMEDIATELY on your first turn (do NOT call read first, do NOT write long thoughts, and do NOT put triple-backtick code fences inside write—use Markdown tables and single-backtick inline code!) with a substantive, well-explained 6-Section Markdown Engineering Blueprint.`} Include all 6 ## sections: (${planArchetype.sectionsText}), covering: (1) MVP Scope (including manual approval UI in-scope), Verifiable Positioning, Concrete Tech Stack / Frameworks (typed Node.js fetch + OAuth2 for PayPal Disputes REST API v1 POST /v1/customer/disputes/{id}/provide-evidence—do NOT write PayPal SDK or API v2—PostgreSQL FOR UPDATE SKIP LOCKED job queue with leaseUntil + fencingToken, AG Grid), Measurable Constraints (p95 < 500ms local cached-cert webhook verification, < 512MB peak RSS per worker, lease-based concurrency without open DB transactions during LLM calls), and Data-flow arrows (A -> B -> C), (2) Dual-State & Relational Schemas (NO triple-backtick prisma blocks: Dispute with id, paypalDisputeId, externalStatus: OPEN|WAITING_FOR_SELLER_RESPONSE|WAITING_FOR_BUYER_RESPONSE|UNDER_REVIEW|RESOLVED, lifecycleStage: INQUIRY|CHARGEBACK|PRE_ARBITRATION|ARBITRATION, rawOutcomeCode: RESOLVED_BUYER_FAVOUR|RESOLVED_SELLER_FAVOUR|RESOLVED_WITH_PAYOUT|CANCELED_BY_BUYER|ACCEPTED|DENIED|NONE, hateoasLinks, responseDeadline, workflowState, currentDraftRevisionId, approvedRevisionId, amountMinor: Int, disputedMinor: Int, recoveredMinor: Int, currency: String, currencyScale: Int; EvidenceRecord with id, disputeId, sourceSystem, sourceRecordId, transactionId, evidenceType, snapshotLocation, contentHash, capturedAt, verified; DraftRevision with id, disputeId, structuredClaimsJson, unsupportedClaims, provenanceValid, contentHash, status; DraftApproval with id, draftRevisionId, approvedContentHash, reviewerId, approvedAt; SubmissionAttempt with id, disputeId, approvedRevisionId, idempotencyKey, attemptState: SUBMITTING|ACCEPTED|REJECTED|UNKNOWN; WebhookEvent with paypalEventId; Job with id, disputeId, leaseUntil, retryCount, fencingToken: Int (monotonic), status: PENDING|PROCESSING|COMPLETED|FAILED), (3) Full-Stack Files (including prisma/schema.prisma and src/ui/App.tsx) + Revision-Bound Function Signatures returning structured outcome objects (NEVER Promise<void> or boolean: processWebhook(rawBody: Buffer, headers): Promise<{ ok: boolean, eventId: string, duplicate: boolean }>, evaluateEvidence(disputeId, draftRevisionId): Promise<{ complete: boolean, provenanceValid: boolean, unsupportedClaims: string[], submissionEligible: boolean, reasons: string[] }>, approveDraft(disputeId, draftRevisionId, expectedContentHash, session: AuthSession): Promise<{ ok: boolean, approvedRevisionId?: string, reason?: string }>, submitEvidence(disputeId, approvedRevisionId, fencingToken: number): Promise<{ status: 'ACCEPTED'|'REJECTED'|'UNKNOWN', providerReceiptId?: string, reason?: string }>, reconcileSubmission(disputeId, approvedRevisionId): Promise<{ status: 'CONFIRMED'|'NOT_FOUND'|'PENDING', externalStatus: string }>), (4) Claim-Grounded Eligibility Gate (unsupportedClaims.length === 0 && provenanceValid && complete deterministically validated against EvidenceRecord—NEVER say flagged by AI or use any float threshold!) + Pre-Submission Checks (externalStatus === 'WAITING_FOR_SELLER_RESPONSE', HATEOAS 'provide-evidence' link present in hateoasLinks, now < responseDeadline, approvedRevisionId === currentDraftRevisionId) + Per-Entity Invariant (0 <= recoveredMinor <= disputedMinor) where EVERY camelCase field in Section 4 is declared in Section 2, (5) 5-column Markdown State Dispatch Table (| State | Trigger/Guard | Action Fn | Next State | Fallback/Recovery |) with these exact 6 rows: (i) INGESTED | Webhook verified | processWebhook | GATHERING_EVIDENCE | Requeue job, (ii) GATHERING_EVIDENCE | Evidence ready | evaluateEvidence | AWAITING_APPROVAL | Flag missing records, (iii) AWAITING_APPROVAL | Merchant review | approveDraft | APPROVED | Reject revision, (iv) APPROVED | Pre-submission gate pass | submitEvidence | SUBMITTED_AWAITING_RESOLUTION | SUBMISSION_UNKNOWN, (v) SUBMISSION_UNKNOWN | Timeout poll | reconcileSubmission | SUBMITTED_AWAITING_RESOLUTION | APPROVED (if not received), (vi) SUBMITTED_AWAITING_RESOLUTION | Resolution webhook | processWebhook | RESOLVED | Log & alert, and (6) Phase 0 (live PayPal Sandbox POST /v1/customer/disputes/{id}/provide-evidence feasibility check) through Phase 4 build sequence + an explicit bullet "- Baseline Kill-Test: compare AI claim-grounded packet against deterministic template baseline" + runnable test command (npx tsc --noEmit && node --import tsx --test tests/flow.test.ts) + a 4-column Markdown Table (| ID | Scenario / Input | Expected Outcome | Bound |) for T1..T10. Then call run_samples({}).`
       : `You MUST call run_samples({}) after writing solution.py to test your code against the public sample cases in Docker before finishing (at most ${report.check?.samples?.maxCallsPerRevision ?? 3} calls). If run_samples reports a FAIL counterexample, exception, or timeout, fix solution.py (and optionally pass customStdin to test small N=1..3 boundary cases) before finishing. Write clean, modular Python 3.11+ control flow (early-return guard clauses, lookup dicts/tables or match-case instead of deep if/elif ladders, and concise executable code without long # comment essays).`;
     const suppliedPlanLines = report.suppliedPlan?.content
       ? ["VERIFIED MASTER PLAN FROM PLANNING RSI MODE:", report.suppliedPlan.content]
