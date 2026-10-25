@@ -5565,14 +5565,14 @@ export function computeTerminalRsiReward(revision, checkConfig = null) {
     parsed = rule.parse(ctx);
     if (parsed) break;
   }
-  const { passedChecks = 0, totalChecks = null, failureStage = status === "PASS" ? "passed" : "unknown" } = parsed ?? {};
+  const { passedChecks = 0, totalChecks = null, subFails, failureStage = status === "PASS" ? "passed" : "unknown" } = parsed ?? {};
 
   const divisor = Number.isSafeInteger(totalChecks) && totalChecks > 0
     ? totalChecks
     : Math.max(10, passedChecks + (s === 0 && passedChecks > 0 ? 1 : 0));
   const fdr = Number(Math.min(1, Math.max(passedChecks / divisor, 0)).toFixed(4));
   const spr = Number((s + (passedChecks / (passedChecks + divisor))).toFixed(4));
-  return { s, passedChecks, totalChecks, divisor, fdr, spr, failureStage };
+  return { s, passedChecks, totalChecks, ...(typeof subFails === "number" ? { subFails } : {}), divisor, fdr, spr, failureStage };
 }
 
 export function parsePlanRubricScores(evidenceLines = []) {
