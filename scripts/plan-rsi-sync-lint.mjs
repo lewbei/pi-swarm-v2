@@ -18,6 +18,12 @@ export function checkRuntimeHash(bytes) {
   return { ok: actual === FROZEN_RUNTIME_SHA256, actual, expected: FROZEN_RUNTIME_SHA256 };
 }
 
+// Historical snapshots are different bytes on purpose, so the hash is skipped
+// there. Pointing --source at the repo runtime itself must NOT bypass it.
+export function shouldCheckRuntimeHash(sourcePath, runtime = runtimePath) {
+  return path.resolve(sourcePath) === path.resolve(runtime);
+}
+
 export const LINT_RULES = [
   "R1-mode-isolation", "R2-repair-prompt-parity", "R3-diagnosis-tag",
   "R4-private-case-count", "R5-sec5-stopwords", "R6-model-block-scoping",
@@ -134,7 +140,7 @@ export function lintCli(argv = process.argv.slice(2)) {
   let checkHash = true;
   if (argv.length === 2 && argv[0] === "--source") {
     sourcePath = path.resolve(argv[1]);
-    checkHash = false;
+    checkHash = shouldCheckRuntimeHash(sourcePath);
   } else if (argv.length !== 0) {
     process.stderr.write("Usage: node scripts/plan-rsi-sync-lint.mjs [--source PATH]\n");
     return { exitCode: 2, result: null };
@@ -149,7 +155,8 @@ export function lintCli(argv = process.argv.slice(2)) {
     result.ok = false;
   }
   if (result.ok) {
-    process.stdout.write(`plan-rsi sync lint PASS (${LINT_RULES.length} source rules + frozen-runtime hash) on ${sourcePath}\n`);
+    const hashNote = checkHash ? " + frozen-runtime hash" : " (historical snapshot, hash skipped)";
+    process.stdout.write(`plan-rsi sync lint PASS (${LINT_RULES.length} source rules${hashNote}) on ${sourcePath}\n`);
   } else {
     for (const violation of result.violations) {
       process.stderr.write(`${violation.rule}: ${violation.message}\n`);

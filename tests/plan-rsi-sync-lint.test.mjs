@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkPlanRsiSource, checkRuntimeHash, FROZEN_RUNTIME_SHA256, LINT_RULES } from "../scripts/plan-rsi-sync-lint.mjs";
+import { checkPlanRsiSource, checkRuntimeHash, shouldCheckRuntimeHash, FROZEN_RUNTIME_SHA256, LINT_RULES } from "../scripts/plan-rsi-sync-lint.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const head = readFileSync(path.join(repo, "pi_swarm.mjs"), "utf8");
@@ -109,6 +109,14 @@ test("frozen-runtime guard catches a silent runtime edit", () => {
   const result = checkRuntimeHash(edited);
   assert.equal(result.ok, false);
   assert.notEqual(result.actual, result.expected);
+});
+
+test("--source at the repo runtime cannot bypass the frozen-runtime hash", () => {
+  const runtimePath = path.join(repo, "pi_swarm.mjs");
+  assert.equal(shouldCheckRuntimeHash(runtimePath, runtimePath), true,
+    "pointing --source at the runtime must still hash-check");
+  assert.equal(shouldCheckRuntimeHash("/tmp/opencode/pi-before-025fdf9d.mjs", runtimePath), false,
+    "a genuine historical snapshot must skip the hash");
 });
 
 test("every declared lint rule has a replayable historical fault", () => {
