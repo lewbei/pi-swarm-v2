@@ -1,9 +1,22 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runtimePath = path.join(repo, "pi_swarm.mjs");
+
+// Branch baseline at PR 1 (a76c995). This is the working-tree runtime bytes,
+// not the stale historical baseline 4ec380ac recorded in CLOUD_HANDOFF.md.
+// The pilot contract freezes pi_swarm.mjs; pinning its hash makes that rule
+// executable instead of prose. Update this pin only in a reviewed commit that
+// deliberately authorizes a runtime change, with the reason in that commit.
+export const FROZEN_RUNTIME_SHA256 = "a801739f0ce89a7a3e38d64fc2f3903dbb19dc80cf041b4f8e21432dd4df5bd0";
+
+export function checkRuntimeHash(bytes) {
+  const actual = createHash("sha256").update(bytes).digest("hex");
+  return { ok: actual === FROZEN_RUNTIME_SHA256, actual, expected: FROZEN_RUNTIME_SHA256 };
+}
 
 export const LINT_RULES = [
   "R1-mode-isolation", "R2-repair-prompt-parity", "R3-diagnosis-tag",
@@ -118,15 +131,25 @@ export function checkPlanRsiSource(source) {
 
 export function lintCli(argv = process.argv.slice(2)) {
   let sourcePath = runtimePath;
-  if (argv.length === 2 && argv[0] === "--source") sourcePath = path.resolve(argv[1]);
-  else if (argv.length !== 0) {
+  let checkHash = true;
+  if (argv.length === 2 && argv[0] === "--source") {
+    sourcePath = path.resolve(argv[1]);
+    checkHash = false;
+  } else if (argv.length !== 0) {
     process.stderr.write("Usage: node scripts/plan-rsi-sync-lint.mjs [--source PATH]\n");
     return { exitCode: 2, result: null };
   }
-  const source = readFileSync(sourcePath, "utf8");
+  const bytes = readFileSync(sourcePath);
+  const source = bytes.toString("utf8");
   const result = checkPlanRsiSource(source);
+  const hash = checkHash ? checkRuntimeHash(bytes) : null;
+  if (hash && !hash.ok) {
+    result.violations.unshift({ rule: "R0-frozen-runtime",
+      message: `pi_swarm.mjs sha256 is ${hash.actual}, expected frozen ${FROZEN_RUNTIME_SHA256}; the acceptance pilot contract forbids runtime edits (AGENTS.md, CLOUD_HANDOFF.md, CONTRACT.md). Fix: revert the runtime byte change. Only a separately reviewed commit that intentionally reauthorizes the runtime may update FROZEN_RUNTIME_SHA256 in scripts/plan-rsi-sync-lint.mjs with its reason.` });
+    result.ok = false;
+  }
   if (result.ok) {
-    process.stdout.write(`plan-rsi sync lint PASS (${LINT_RULES.length} rules) on ${sourcePath}\n`);
+    process.stdout.write(`plan-rsi sync lint PASS (${LINT_RULES.length} source rules + frozen-runtime hash) on ${sourcePath}\n`);
   } else {
     for (const violation of result.violations) {
       process.stderr.write(`${violation.rule}: ${violation.message}\n`);

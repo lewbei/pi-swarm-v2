@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkPlanRsiSource, LINT_RULES } from "../scripts/plan-rsi-sync-lint.mjs";
+import { checkPlanRsiSource, checkRuntimeHash, FROZEN_RUNTIME_SHA256, LINT_RULES } from "../scripts/plan-rsi-sync-lint.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const head = readFileSync(path.join(repo, "pi_swarm.mjs"), "utf8");
@@ -95,6 +95,20 @@ test("plan-rsi sync lint passes on the frozen runtime at HEAD", () => {
   assert.equal(result.ok, true);
   assert.ok(result.regions.checker > 1000, "checker region extracted");
   assert.ok(result.regions.preserve > 1000, "preserve region extracted");
+});
+
+test("frozen-runtime guard pins the branch baseline", () => {
+  assert.equal(checkRuntimeHash(head).ok, true, "HEAD runtime bytes must match the pin");
+  assert.equal(checkRuntimeHash(head).expected, FROZEN_RUNTIME_SHA256);
+});
+
+test("frozen-runtime guard catches a silent runtime edit", () => {
+  // A later session appending one byte is exactly the class of change the
+  // acceptance pilot contract forbids; the guard must reject it.
+  const edited = Buffer.from(head + "\n// silent edit\n");
+  const result = checkRuntimeHash(edited);
+  assert.equal(result.ok, false);
+  assert.notEqual(result.actual, result.expected);
 });
 
 test("every declared lint rule has a replayable historical fault", () => {
