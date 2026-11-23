@@ -1644,7 +1644,6 @@ test("local-monitor-branches: normalizeBranchId normalizes canonical branch IDs 
   assert.equal(BRANCH_NAME_MAP["1"], "Branch 1");
   assert.equal(BRANCH_NAME_MAP["4"], "Branch 4");
 
-  // Valid branch variations
   assert.equal(normalizeBranchId("1"), "1");
   assert.equal(normalizeBranchId(1), "1");
   assert.equal(normalizeBranchId("branch-1"), "1");
@@ -1653,7 +1652,6 @@ test("local-monitor-branches: normalizeBranchId normalizes canonical branch IDs 
   assert.equal(normalizeBranchId("b4"), "4");
   assert.equal(normalizeBranchId("BRANCH-4"), "4");
 
-  // Invalid or out-of-range
   assert.equal(normalizeBranchId("0"), null);
   assert.equal(normalizeBranchId("5"), null);
   assert.equal(normalizeBranchId("branch-5"), null);
@@ -1664,60 +1662,50 @@ test("local-monitor-branches: normalizeBranchId normalizes canonical branch IDs 
 });
 
 test("local-monitor-branches: formatVerdictSummary formats structured verdict and fallback strings safely", () => {
-  // Structured object with pass
   const passSummary = formatVerdictSummary({ passed: true, score: 98, testsPassed: 10, testsFailed: 0, reason: "all tests passed" });
   assert.equal(passSummary.status, "pass");
   assert.match(passSummary.summary, /PASS/);
   assert.match(passSummary.summary, /Score: 98/);
   assert.match(passSummary.summary, /10 passed/);
 
-  // Structured object with fail
   const failSummary = formatVerdictSummary({ passed: false, status: "FAIL", blocker: "assertion failed in step 3" });
   assert.equal(failSummary.status, "fail");
   assert.match(failSummary.summary, /FAIL/);
   assert.match(failSummary.summary, /assertion failed/);
 
-  // Structured object with blocked
   const blockedSummary = formatVerdictSummary({ status: "BLOCKED", blocker: "missing tool permission" });
   assert.equal(blockedSummary.status, "blocked");
   assert.match(blockedSummary.summary, /BLOCKED/);
 
-  // Fallback string
   const strPass = formatVerdictSummary("PASS");
   assert.equal(strPass.status, "pass");
   assert.equal(strPass.summary, "PASS");
 
-  // Fallback string with failure
   const strFail = formatVerdictSummary("Error: compile failed");
   assert.equal(strFail.status, "fail");
 
-  // Null/undefined
   const emptySummary = formatVerdictSummary(null);
   assert.equal(emptySummary.status, "unknown");
   assert.equal(emptySummary.summary, "Undecided");
 });
 
 test("local-monitor-branches: extractChampionInfo extracts winner from snapshot and projected run context", () => {
-  // Snapshot with direct champion
   const snap1 = { champion: { branch: "2", reason: "All verifier tests passed", confidence: 0.98 } };
   const champ1 = extractChampionInfo(snap1);
   assert.equal(champ1.branch, "2");
   assert.equal(champ1.isChampion, true);
   assert.equal(champ1.confidence, 0.98);
 
-  // Snapshot with projectedChampion winner
   const snap2 = { projectedChampion: { winner: "branch-3", notes: "optimal score" } };
   const champ2 = extractChampionInfo(snap2);
   assert.equal(champ2.branch, "3");
   assert.equal(champ2.isChampion, true);
 
-  // Snapshot with check winner
   const snap3 = { checks: [{ branch: "4", winner: true, passed: true }] };
   const champ3 = extractChampionInfo(snap3);
   assert.equal(champ3.branch, "4");
   assert.equal(champ3.isChampion, true);
 
-  // Snapshot with undecided champion
   const snap4 = { champion: { branch: null, undecided: true } };
   const champ4 = extractChampionInfo(snap4);
   assert.equal(champ4.branch, null);
@@ -1798,7 +1786,6 @@ test("local-monitor-branches: computeFileDiff, parseGitDiff, and LCS line diff p
   assert.match(html, /diff-line-del/);
   assert.match(html, /validate numbers/);
 
-  // Test git patch diff parsing
   const gitPatch = `diff --git a/file.txt b/file.txt
 --- a/file.txt
 +++ b/file.txt
@@ -1871,7 +1858,6 @@ test("local-monitor-branches: renderBranchCards generates semantic accessible HT
   assert.match(html, /status-badge status-fail/);
   assert.match(html, /rev-chip/);
 
-  // Test DOM mounting via renderBranchCardsToElement
   const container = { innerHTML: "" };
   const mockSnapshot = {
     champion: { branch: "1" },
@@ -1933,11 +1919,9 @@ test("server serves local-monitor-branches.mjs with application/javascript and s
 });
 
 test("local-monitor-replay: indexTimelineSteps orders events chronologically and handles snapshot varieties", () => {
-  // Empty or invalid input
   assert.deepEqual(indexTimelineSteps(null), []);
   assert.deepEqual(indexTimelineSteps({}), []);
 
-  // Events array indexing and chronological sorting
   const snapshotWithEvents = {
     events: [
       { id: "e3", at: "2026-10-10T07:00:30Z", role: "verifier", branchId: "Branch-3", event: "verification_pass", summary: "Verdict PASS" },
@@ -2050,7 +2034,6 @@ test("local-monitor-replay: reconstructStateAtStep reconstructs active state, br
     },
   ];
 
-  // Step 0: only planner step
   const state0 = reconstructStateAtStep(steps, 0);
   assert.equal(state0.currentStep, 0);
   assert.equal(state0.totalSteps, 3);
@@ -2060,7 +2043,6 @@ test("local-monitor-replay: reconstructStateAtStep reconstructs active state, br
   assert.equal(state0.cumulativeCost.requestCount, 1);
   assert.equal(state0.cumulativeCost.toolCallCount, 0);
 
-  // Step 1: worker step on branch 2
   const state1 = reconstructStateAtStep(steps, 1);
   assert.equal(state1.currentStep, 1);
   assert.equal(state1.isAtLiveTail, false);
@@ -2070,7 +2052,6 @@ test("local-monitor-replay: reconstructStateAtStep reconstructs active state, br
   assert.equal(state1.cumulativeCost.toolCallCount, 1);
   assert.equal(state1.branchStates["2"].status, "active");
 
-  // Step 2: final step (live tail)
   const state2 = reconstructStateAtStep(steps, 2);
   assert.equal(state2.currentStep, 2);
   assert.equal(state2.isAtLiveTail, true);
@@ -2079,7 +2060,6 @@ test("local-monitor-replay: reconstructStateAtStep reconstructs active state, br
   assert.equal(state2.cumulativeCost.totalTokens, 250); // 70 + 140 + 40
   assert.equal(state2.branchStates["2"].status, "verified");
 
-  // Index clamping
   const clampedNeg = reconstructStateAtStep(steps, -5);
   assert.equal(clampedNeg.currentStep, 0);
   const clampedExcess = reconstructStateAtStep(steps, 999);
@@ -2104,7 +2084,6 @@ test("local-monitor-replay: createReplayController supports play, pause, step fo
   assert.equal(ctrl.getCurrentStep(), 0);
   assert.equal(ctrl.isPlaying(), false);
 
-  // Step forward
   ctrl.stepForward();
   assert.equal(ctrl.getCurrentStep(), 1);
   assert.equal(lastNotifiedState?.currentStep, 1);
@@ -2117,7 +2096,6 @@ test("local-monitor-replay: createReplayController supports play, pause, step fo
   ctrl.stepForward();
   assert.equal(ctrl.getCurrentStep(), 2);
 
-  // Step backward
   ctrl.stepBackward();
   assert.equal(ctrl.getCurrentStep(), 1);
   assert.equal(lastNotifiedState?.currentStep, 1);
@@ -2129,12 +2107,10 @@ test("local-monitor-replay: createReplayController supports play, pause, step fo
   ctrl.stepBackward();
   assert.equal(ctrl.getCurrentStep(), 0);
 
-  // Seeking via goToStep
   ctrl.goToStep(2);
   assert.equal(ctrl.getCurrentStep(), 2);
   assert.equal(lastNotifiedState?.currentStep, 2);
 
-  // jumpToStart and jumpToLive
   ctrl.jumpToStart();
   assert.equal(ctrl.getCurrentStep(), 0);
   assert.equal(lastNotifiedState?.currentStep, 0);
@@ -2143,7 +2119,6 @@ test("local-monitor-replay: createReplayController supports play, pause, step fo
   assert.equal(ctrl.getCurrentStep(), 2);
   assert.equal(lastNotifiedState?.currentStep, 2);
 
-  // Play and Pause
   ctrl.play();
   assert.equal(ctrl.isPlaying(), true);
   ctrl.pause();
@@ -2162,7 +2137,6 @@ test("local-monitor-conversations: matchesConversationFilter and filterConversat
     { id: "r5", role: "worker", branchId: "3", text: "Alternative payment gateway attempt" },
   ];
 
-  // 1. Role filtering
   const plannerRecords = filterConversationRecords(records, { role: "planner" });
   assert.equal(plannerRecords.length, 1);
   assert.equal(plannerRecords[0].id, "r1");
@@ -2171,7 +2145,6 @@ test("local-monitor-conversations: matchesConversationFilter and filterConversat
   assert.equal(verifierRecords.length, 1);
   assert.equal(verifierRecords[0].id, "r4");
 
-  // 2. Branch filtering
   const branch2Records = filterConversationRecords(records, { branchId: "2" });
   assert.equal(branch2Records.length, 2);
   assert.deepEqual(branch2Records.map(r => r.id), ["r3", "r4"]);
@@ -2180,7 +2153,6 @@ test("local-monitor-conversations: matchesConversationFilter and filterConversat
   const branch2Normalized = filterConversationRecords(records, { branchId: "branch-2" });
   assert.equal(branch2Normalized.length, 2);
 
-  // 3. Text query filtering
   const stripeRecords = filterConversationRecords(records, { query: "stripe" });
   assert.equal(stripeRecords.length, 1);
   assert.equal(stripeRecords[0].id, "r2");
@@ -2193,7 +2165,6 @@ test("local-monitor-conversations: matchesConversationFilter and filterConversat
   assert.equal(toolOutputRecords.length, 1);
   assert.equal(toolOutputRecords[0].id, "r4");
 
-  // 4. Combined filters (AND logic)
   const combinedMatch = filterConversationRecords(records, { role: "worker", branchId: "2", query: "paypal" });
   assert.equal(combinedMatch.length, 1);
   assert.equal(combinedMatch[0].id, "r3");
@@ -2204,7 +2175,6 @@ test("local-monitor-conversations: matchesConversationFilter and filterConversat
   // 5. Empty filters return original records
   assert.equal(filterConversationRecords(records, {}).length, 5);
 
-  // 6. shouldAutoFollow logic
   assert.equal(shouldAutoFollow({ followToggleChecked: true, userHasScrolledUp: false }), true);
   assert.equal(shouldAutoFollow({ followToggleChecked: true, userHasScrolledUp: true }), false);
   assert.equal(shouldAutoFollow({ followToggleChecked: false, userHasScrolledUp: false }), false);
@@ -2228,7 +2198,6 @@ test("local-monitor-export: exportSessionJson serializes snapshot to valid JSON"
   assert.ok(!compactJson.includes("\n"));
   assert.deepEqual(JSON.parse(compactJson), snapshot);
 
-  // Safe with null/undefined
   assert.equal(exportSessionJson(null), "{}");
 });
 
@@ -2280,7 +2249,6 @@ test("server serves local-monitor-replay.mjs and local-monitor-export.mjs with a
 
   const port = server.address().port;
 
-  // 1. GET /local-monitor-replay.mjs
   const getReplay = await fetch(`http://127.0.0.1:${port}/local-monitor-replay.mjs`);
   assert.equal(getReplay.status, 200);
   assert.match(getReplay.headers.get("content-type"), /javascript/);
@@ -2289,13 +2257,11 @@ test("server serves local-monitor-replay.mjs and local-monitor-export.mjs with a
   assert.match(replayBody, /reconstructStateAtStep/);
   assert.match(replayBody, /createReplayController/);
 
-  // HEAD /local-monitor-replay.mjs
   const headReplay = await fetch(`http://127.0.0.1:${port}/local-monitor-replay.mjs`, { method: "HEAD" });
   assert.equal(headReplay.status, 200);
   assert.ok(Number(headReplay.headers.get("content-length")) > 0);
   assert.equal((await headReplay.text()).length, 0);
 
-  // 2. GET /local-monitor-export.mjs
   const getExport = await fetch(`http://127.0.0.1:${port}/local-monitor-export.mjs`);
   assert.equal(getExport.status, 200);
   assert.match(getExport.headers.get("content-type"), /javascript/);
@@ -2304,7 +2270,6 @@ test("server serves local-monitor-replay.mjs and local-monitor-export.mjs with a
   assert.match(exportBody, /generateStaticHtmlBundle/);
   assert.match(exportBody, /triggerDownload/);
 
-  // HEAD /local-monitor-export.mjs
   const headExport = await fetch(`http://127.0.0.1:${port}/local-monitor-export.mjs`, { method: "HEAD" });
   assert.equal(headExport.status, 200);
   assert.ok(Number(headExport.headers.get("content-length")) > 0);
@@ -2491,7 +2456,6 @@ test("regression: replay playback and step-forward survive 2.5s snapshot polling
     run: { runId: "run-he0", status: "SOLVED", trees: [] },
   };
 
-  // Initial render starts at Live (5/5)
   context.__testRender(snapshot);
   assert.equal(getNode("replay-step-label").textContent, "Live (5/5)");
   assert.equal(String(getNode("replay-scrubber").value), "4");
@@ -2508,7 +2472,6 @@ test("regression: replay playback and step-forward survive 2.5s snapshot polling
     }
   };
 
-  // Tick 1 -> Step 2/5
   tickReplay();
   assert.equal(getNode("replay-step-label").textContent, "Step 2/5");
   assert.equal(getNode("detail-position").textContent, "2 / 5");
@@ -2693,7 +2656,6 @@ test("regression: Timeline Event Details and Conversations display both Agent Pr
     },
   };
 
-  // 1. Timeline Event Details: Planner event (Summary & Preview tabs)
   context.__selectEventAndRender(snapshot, "ev-plan", "summary");
   const plannerSummaryText = textOf(getNode("selected-event"));
   assert.match(plannerSummaryText, /Agent Prompt · Benchmark \/ Task Input/);
@@ -2708,7 +2670,6 @@ test("regression: Timeline Event Details and Conversations display both Agent Pr
   assert.match(plannerPreviewText, /Agent Prompt · Benchmark \/ Task Input/);
   assert.match(plannerPreviewText, /Agent Output · 4-Branch Strategy Assignments/);
 
-  // 2. Timeline Event Details: Worker event (Summary & Preview tabs)
   context.__selectEventAndRender(snapshot, "ev-work", "summary");
   const workerSummaryText = textOf(getNode("selected-event"));
   assert.match(workerSummaryText, /Agent Prompt · Input to Worker/);
@@ -2718,7 +2679,6 @@ test("regression: Timeline Event Details and Conversations display both Agent Pr
   assert.match(workerSummaryText, /Agent Output · Generated Workspace Artifacts/);
   assert.match(workerSummaryText, /def has_close_elements\(numbers, threshold\):/);
 
-  // 3. Timeline Event Details: Verifier event
   context.__selectEventAndRender(snapshot, "ev-ver", "summary");
   const verifierSummaryText = textOf(getNode("selected-event"));
   assert.match(verifierSummaryText, /Agent Prompt · Input to Verifier/);
@@ -2727,7 +2687,6 @@ test("regression: Timeline Event Details and Conversations display both Agent Pr
   assert.match(verifierSummaryText, /Agent Output · Full Verifier Response/);
   assert.match(verifierSummaryText, /DECISION: ACCEPT/);
 
-  // 4. Timeline Event Details: Candidate Comparison event
   context.__selectEventAndRender(snapshot, "ev-cmp", "summary");
   const cmpSummaryText = textOf(getNode("selected-event"));
   assert.match(cmpSummaryText, /Agent Prompt · Task & Verified Candidates Under Comparison/);
@@ -2735,7 +2694,6 @@ test("regression: Timeline Event Details and Conversations display both Agent Pr
   assert.match(cmpSummaryText, /Agent Output · Raw Candidate Comparison Response/);
   assert.match(cmpSummaryText, /WINNER: A/);
 
-  // 5. Conversations view: Planner, Worker, and Verifier contexts render Agent Prompt & Agent Output
   context.__selectConversationAndRender(snapshot, "planner");
   await new Promise(resolve => setImmediate(resolve));
   const convPlannerText = textOf(getNode("conversation-history"));
@@ -3272,7 +3230,6 @@ test("T2 and T3 starting memory & findings projection: priorOutcomes, suppliedDi
 
   try {
     const snap = await loadSnapshot({ runDirectory: dir, mode: "live-tail" });
-    // Verify backend projection of T2 and T3 inheritedMemory
     const t2Proj = snap.run.trees[1];
     assert.ok(t2Proj.inheritedMemory, "T2 must have projected inheritedMemory");
     assert.deepEqual(t2Proj.inheritedMemory.fromTrees, ["T1"]);
@@ -3312,7 +3269,6 @@ test("T2 and T3 starting memory & findings projection: priorOutcomes, suppliedDi
     assert.match(cardsHtmlT3, /bitset row transitions/);
     assert.doesNotMatch(cardsHtmlT3, /exact_revision_passed_checks_and_review/);
 
-    // Verify switching to T2
     const modelT2 = buildBranchComparisonModel(snap, { treeId: "T2" });
     assert.equal(modelT2.selectedTreeId, "T2");
     assert.deepEqual(modelT2.branchMap["2"].blockers, ["Python O(n^3) loop exceeds 6s limit"]);
