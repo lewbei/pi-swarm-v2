@@ -1,0 +1,50 @@
+# Enforced lesson rules
+
+Each rule pairs a repeated mistake with what makes it impossible to repeat.
+Nothing here is documentation-only: every row names a check that fails in CI.
+`AGENTS.md` is hash-pinned by `docs/cloud-package.json`, so this table lives in
+a separate file instead of editing that receipt.
+
+Run every gate and its past-bug proof with `node scripts/verify-lesson-gates.mjs`.
+The CI job is `.github/workflows/lesson-gates.yml`.
+
+| Rule | Repeated mistake | What enforces it | Proof it fails on a real past state |
+|---|---|---|---|
+| R0 | `pi_swarm.mjs` edited while the pilot contract freezes it (53 plan-rsi commits each changed it) | frozen-runtime sha256 in `scripts/plan-rsi-sync-lint.mjs` | `tests/plan-rsi-sync-lint.test.mjs` "catches a silent runtime edit" |
+| R1 | plan-mode classifier ran in default `--mode execute` (`5b57a8a`) | `R1-mode-isolation` | inverse of `5b57a8a` replays the fault |
+| R2 | planner format repair dropped the plan rules (`025fdf9d`) | `R2-repair-prompt-parity` | inverse of `025fdf9d` |
+| R3 | check.py did not aggregate every PRIVATE counterexample (`19f8ad0`, `aaa4f7b`) | `R3-diagnosis-tag` | inverse of `19f8ad0` |
+| R4 | passedChecks count disagreed with the /7 denominator (`19f8ad0`) | `R4-private-case-count` | inverse of `19f8ad0` |
+| R5 | English words flagged as undeclared Section 5 functions (`60ab8cff`) | `R5-sec5-stopwords` + e2e replay | inverse of `60ab8cff`, and the real pre-fix checker run in `tests/plan-rsi-checker-conformance.test.mjs` |
+| R6 | disputeId/UNKNOWN checks matched across model blocks (`902ebc3a`) | `R6-model-block-scoping` | inverse of `902ebc3a` |
+| R7 | R2+ blind rewrites dropped passing sections (`e702030`) | `R7-monotonicity-guard` | inverse of `e702030` |
+| R8 | FAILED_PRIVATE_CASES section map lost a section (`19f8ad0`) | `R8-failedsec-map` | inverse of `19f8ad0` |
+| R9 | a checker rule named a function the planner prompt omitted (`8a44644c`, `025fdf9d`) | `R9-checker-prompt-symbols` | inverse of those fixes |
+| S1 | a regressed R2 looped to R3..R6 instead of stagnating (`cdd91d5`) | `verification/stagnation-model.mjs` explicit-state checker | `tests/stagnation-model.test.mjs` replays `cdd91d5` and fails on the pre-fix projection |
+| G1 | offline guard could be pushed off first position, letting a stub hide external calls | `tests/offline-guard-ordering.test.mjs` | scratch break of the guard ordering is caught |
+| C1 | the checker's verdicts were asserted only by reading its regexes, never by running it | `tests/plan-rsi-checker-conformance.test.mjs` runs the real embedded Python checker end-to-end | the pre-`60ab8cff` checker rejects a valid plan |
+
+## Kept, not weakened
+
+Every pre-existing test stays. The tests the investigation called
+"implementation-pinning" are in this repo the guards for pinned Docker config
+digests, parent-directory fsync durability, UTF-8 subprocess byte accounting,
+process-group termination, the four-branch shared-plan policy, and
+fail-closed arithmetic. Removing them would delete security and acceptance
+behavior, which the request excludes and `AGENTS.md` forbids.
+
+## Boundaries
+
+- `pi_swarm.mjs`, `reports/**`, `tests/fixtures/**`, `docs/cloud-package.json`
+  and `AGENTS.md` are untouched. No dependency, CLI, schema, memory, replay or
+  champion-selection change was made.
+- The formal model is a bounded plain-Node explicit-state checker, not TLA+.
+  There is no Java/TLC in this CI, and the frozen contract forbids a new
+  dependency. It covers the branch stagnation loop only; see
+  `.opencode/skills/verify-stagnation/SKILL.md` for its scope.
+- This repo has no database. The e2e test runs the real embedded Python
+  checker in a real Python process against real `PLAN.md` fixtures; the
+  pinned Docker checker remains the acceptance gate and is unchanged.
+- The full `npm test` suite was already red before this work (221 of 1264
+  failing because the pinned Docker image `python@sha256:da047c...` is absent
+  on this host). The new gates need no Docker and pass here and in CI.
