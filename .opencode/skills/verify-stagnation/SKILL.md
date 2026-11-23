@@ -60,6 +60,8 @@ Read every TLA+ result with the pstack `/statechart` skill, which draws invarian
 
 - Covered files and functions: `pi_swarm.mjs` `repeatedProgress`, `progressState`, `highWaterPassedChecks` computation, `progressHistory`, the stagnation and `maxExpansions` gates.
 - Model: `verification/stagnation-model.mjs`. Proof: `tests/stagnation-model.test.mjs`.
-- Bounds: sequences of length 6 over 4 `passedChecks` values; `maxStagnantExpansions = 2`; single branch; other progress-state fields held constant.
-- Left out: worker/verifier execution failures, `UNKNOWN` checks, criteria catalogs, multi-tree replanning, provider retries, and the acceptance/champion gates.
+- Bounds: sequences of length 6 over 4 `passedChecks` values; `maxExpansions = 6`, `maxStagnantExpansions = 2`; single branch; other progress-state fields held constant.
+- The property is parameter-sensitive, not universal. It holds for the runtime-valid pairs `(2,1) (3,1) (3,2) (6,1) (6,2)`, but the fixed projection also fails at `(maxExpansions=2, maxStagnantExpansions=2)`: two expansions cannot both repeat twice. Only claim the invariant inside the documented bounds.
+- The modelled `passedChecks` field enters `progressState` only when `PI_SWARM_SDK_MODULE` is unset and there is no criteria catalog (`pi_swarm.mjs:6255`). Pilot invocations that set `PI_SWARM_SDK_MODULE` omit the field, so the `cdd91d5` fix is moot there. The model covers the ordinary non-SDK path only.
+- Left out: worker/verifier execution failures, `UNKNOWN` checks, criteria catalogs, multi-tree replanning, provider retries, SDK-module runs, and the acceptance/champion gates.
 - Sync commit: `a76c995b89112280e31b674e423b2aed5d9596e0` (the commit that added the lint gate; the model was confirmed against `pi_swarm.mjs` at that commit). Move this forward only after you re-run both commands and confirm the model still describes the current code.

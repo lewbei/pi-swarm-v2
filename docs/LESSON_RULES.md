@@ -24,6 +24,13 @@ The CI job is `.github/workflows/lesson-gates.yml`.
 | G1 | offline guard could be pushed off first position, letting a stub hide external calls | `tests/offline-guard-ordering.test.mjs` | scratch break of the guard ordering is caught |
 | C1 | the checker's verdicts were asserted only by reading its regexes, never by running it | `tests/plan-rsi-checker-conformance.test.mjs` runs the real embedded Python checker end-to-end | the pre-`60ab8cff` checker rejects a valid plan |
 
+## Deletion count
+
+The `/no-comments` step deleted 70 restating comment lines (17 in `public/*.mjs`,
+53 in two test files). Encoding the guard-first constraint deleted 3 more
+comment lines. Total on the branch: 73 removed lines, all comment-only, none
+of them application code.
+
 ## Kept, not weakened
 
 Every pre-existing test stays. The tests the investigation called
