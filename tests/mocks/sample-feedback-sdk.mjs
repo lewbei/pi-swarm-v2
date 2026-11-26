@@ -122,8 +122,12 @@ function verifierReply(prompt) {
   const decision = checkStatus === "PASS" ? "ACCEPT" : checkStatus === "FAIL" ? "REJECT" : "UNKNOWN";
   const mode = process.env.SWARM_SAMPLE_CASE || "feedback";
   const blocker = decision === "REJECT" && ["contradicted", "real-syntax"].includes(mode) ? SYNTAX_BLOCKER : "None";
+  const isPlanMode = /PLANNING RSI MODE/.test(prompt);
+  const evidence = isPlanMode
+    ? "Rubric [S1=9/10, S2=9/10, S3=9/10, S4=9/10, S5=9/10, S6=9/10] PLAN.md satisfies all six sections."
+    : "Current CHECK EVIDENCE determines the execution result.";
   return `DECISION: ${decision}\nTREE: ${tree}\nBRANCH: ${branch}\nREVISION: ${revision}\nARTIFACT_SHA256: ${artifact}\n`
-    + "EVIDENCE: Current CHECK EVIDENCE determines the execution result.\nBLOCKER: " + blocker + "\nEND_REVIEW";
+    + "EVIDENCE: " + evidence + "\nBLOCKER: " + blocker + "\nEND_REVIEW";
 }
 
 export async function createAgentSession(options) {

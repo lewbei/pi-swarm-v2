@@ -209,8 +209,11 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     });
     assert.ok(rec);
     const retrieved = await retrieveDomainExperience(taskText, tmpLib);
-    assert.equal(retrieved.domain, "graphs_trees");
-    assert.match(retrieved.indexExcerpt, /Use 0-1 BFS deque/);
+    assert.equal(retrieved, null, "a task must not retrieve the lesson it produced");
+    const otherGraphTask = "# Count connected components\nTraverse vertices and edges in a graph.";
+    const retrievedOther = await retrieveDomainExperience(otherGraphTask, tmpLib);
+    assert.equal(retrievedOther.domain, "graphs_trees");
+    assert.match(retrievedOther.indexExcerpt, /Use 0-1 BFS deque/);
 
     const lcb5Task = "# Official LiveCodeBench v6 (Hard) Task: LCB/5 (`leetcode:3783`)\nFind shortest path across vertices and edges.";
     await recordVerifiedExperience({
@@ -621,7 +624,8 @@ test("Planning RSI mode (--mode plan --dynamic-tree) runs 10-point Docker plan c
     assert.equal(a1.sampleChecks[1].trialDirection, "IMPROVED");
     assert.equal(a1.checks.status, "PASS");
     assert.match(a1.checks.stdout, /PASS 10\/10 \(3 public \+ 7 private\)/);
-    assert.equal(a1.sprReward.spr, 1.5);
+    assert.equal(a1.sprReward.spr, 1.48, "valid rubric evidence contributes judgeFactor to plan-mode SPR");
+    assert.equal(a1.sprReward.planRubric.minScore, 9);
     assert.equal(a1.sprReward.trialOutcome, "SOLVED_CHECKS");
     assert.equal(a1.acceptanceStatus, "ACCEPTED");
 
