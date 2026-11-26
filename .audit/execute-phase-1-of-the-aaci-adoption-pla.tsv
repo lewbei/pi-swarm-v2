@@ -1,0 +1,6 @@
+date	decision	why	evidence	result
+2026-11-26	Phase 1 opened	Phase 0 gate passed with no new failures; package audit is next	route.py plan selected multi-phase-plan; existing approved plan already contains Phase 1 detail	open
+2026-11-26	Package integrity and reference suites reproduced	Independent audit starts from fresh runs under Node 22.23.1	AACI sha256 -c, verify_preservation, 63/63 pass; IEIF sha256 -c, 77/77 pass; exit 0 for both	measured
+2026-11-26	Mutation corpus delegated	Predeclared mutants must be killed or recorded as survivors	Scripts and logs confined to /tmp/opencode/phase1-mutations; package untouched	started
+2026-11-26	Mutation audit completed: 13 killed, 3 survived	Exit gate requires every survivor to be a named limitation	16 mutants over five classes; ORACLE-3 and RECEIPT-4 are real oracle weaknesses, MANIFEST-3 is an untested defensive guard; findings in .audit/phase1-findings.tsv; package hashes still clean	measured
+2026-11-26	Phase 1 closed	Integrity, reference suites and mutation corpus all executed	No package files changed; three survivors assigned to Phase 4/6 owners with named negative tests	closed

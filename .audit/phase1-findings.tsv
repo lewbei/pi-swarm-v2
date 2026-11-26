@@ -1,0 +1,17 @@
+id	class	mutation	verdict	finding	owner	resolution	proof_command
+ORACLE-1	evaluator	pass=valid.some(PASS) -> valid.length>0	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+ORACLE-2	evaluator	regression gate margin sign flip	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+ORACLE-3	evaluator	success-label/status consistency guard removed	survived	real oracle weakness: FAIL with metrics.success=1 is accepted	Phase 6 IEIF harness	implementation must enforce the guard and add a negative test; frozen package left unchanged	/tmp/opencode/phase1-mutations/corpus.json
+MANIFEST-1	manifest	omitted-mandatory block disabled	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+MANIFEST-2	manifest	empty authoritative mapping allowed	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+MANIFEST-3	manifest	duplicate criterion check removed	survived	untested defensive guard outside the declared fixture space	Phase 4 P01	add duplicate-ID rejection in production implementation and test; record as package coverage gap	/tmp/opencode/phase1-mutations/corpus.json
+RESOURCE-1	resource	breach check removed from fits	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+RESOURCE-2	resource	family ceiling removed	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+RESOURCE-3	resource	UNKNOWN state dropped from free	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+RECEIPT-1	receipt	self-verification check removed	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+RECEIPT-2	receipt	subject equality removed	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+RECEIPT-3	receipt	dependency equality removed	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+RECEIPT-4	receipt	receipt-ID collision check removed	survived	real oracle weakness: conflicting second receipt under one ID is ignored	Phase 6 IEIF harness	implementation must reject duplicate receipt IDs and add a negative test; frozen package left unchanged	/tmp/opencode/phase1-mutations/corpus.json
+EVIDENCE-1	evidence	nonempty premise check removed	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+EVIDENCE-2	evidence	invalidation current flag removal	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
+EVIDENCE-3	evidence	approved-root guard removal	killed	none	-	-	/tmp/opencode/phase1-mutations/results.tsv
