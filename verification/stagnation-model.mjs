@@ -1,11 +1,15 @@
 // Explicit-state model of the branch revision loop in pi_swarm.mjs.
 //
 // Covered code (read these before changing this file):
-//   repeatedProgress(history)          pi_swarm.mjs:6242-6247
-//   progressState(revision)            pi_swarm.mjs:6249-6262
-//   highWaterPassedChecks computation  pi_swarm.mjs:7195-7209
-//   progressHistory.push + cap        pi_swarm.mjs:7735-7736
-//   stagnation / ceiling gate         pi_swarm.mjs:7756-7766
+//   repeatedProgress(history)          pi_swarm.mjs (exported helper)
+//   stagnationState(revision)          the high-water key used by the gate
+//   highWaterPassedChecks computation  pi_swarm.mjs (revision scoring)
+//   stagnationHistory.push + cap       both branch loops
+//   stagnation / ceiling gate          both branch loops
+//
+// progressState now also records currentPassedChecks and progressTrend for
+// diagnostics. The gate deliberately uses stagnationState, so this model still
+// describes the gate projection rather than the richer diagnostic history.
 //
 // The model abstracts checks.status, verdict.decision, worker/verifier status
 // and failureStage as constants. It models the one field commit cdd91d5
@@ -56,23 +60,23 @@ function isNonImproving(sequence) {
 // Returns the terminal status and the expansion at which the branch stopped.
 // Mirrors pi_swarm.mjs:7735-7766 exactly for the modelled state fields.
 export function simulate(sequence, fixed, { maxExpansions = 6, maxStagnantExpansions = 2 } = {}) {
-  const progressHistory = [];
+  const stagnationHistory = [];
   let high = null;
   let stagnantExpansionCount = 0;
   for (let expansion = 1; expansion <= sequence.length && expansion <= maxExpansions; expansion++) {
     high = highWaterOf(high, sequence[expansion - 1]);
-    progressHistory.push(progressState(sequence[expansion - 1], high, fixed));
-    if (progressHistory.length > 8) progressHistory.shift();
-    const repeated = repeatedProgress(progressHistory);
+    stagnationHistory.push(progressState(sequence[expansion - 1], high, fixed));
+    if (stagnationHistory.length > 8) stagnationHistory.shift();
+    const repeated = repeatedProgress(stagnationHistory);
     stagnantExpansionCount = repeated ? stagnantExpansionCount + 1 : 0;
     if (stagnantExpansionCount >= maxStagnantExpansions) {
-      return { status: "STAGNATED", at: expansion, history: [...progressHistory] };
+      return { status: "STAGNATED", at: expansion, history: [...stagnationHistory] };
     }
     if (expansion === maxExpansions) {
-      return { status: "INTERRUPTED", at: expansion, history: [...progressHistory] };
+      return { status: "INTERRUPTED", at: expansion, history: [...stagnationHistory] };
     }
   }
-  return { status: "UNTERMINATED", at: sequence.length, history: [...progressHistory] };
+  return { status: "UNTERMINATED", at: sequence.length, history: [...stagnationHistory] };
 }
 
 // Enumerate every bounded sequence over the alphabet and check the property:
@@ -108,7 +112,7 @@ export function verifyModelSync(source) {
   const required = [
     "for (let period = 1; period <= Math.floor(history.length / 2); period++)",
     "passedChecks: revision.sprReward.highWaterPassedChecks ?? revision.sprReward.passedChecks",
-    "const repeated = repeatedProgress(branch.progressHistory)",
+    "const repeated = repeatedProgress(branch.stagnationHistory)",
     "if (branch.stagnantExpansionCount >= maxStagnantExpansions)",
     "if (expansion === maxExpansions)",
   ];
