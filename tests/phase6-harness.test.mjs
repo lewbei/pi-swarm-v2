@@ -55,6 +55,17 @@ test('claims ledger lint rejects a status stronger than its evidence', () => {
   assert.ok(result.failures.some((f) => f.startsWith('C:')));
 });
 
+test('a single-arm live observation supports LIVE_OBSERVED but not a comparative status', () => {
+  const result = claimsLedgerLint([
+    { claim: 'E1', status: 'LIVE_OBSERVED', evidenceLevel: 'live_single_arm', matched: false },
+    { claim: 'E2', status: 'LIVE_OBSERVED', evidenceLevel: 'contract', matched: false },
+    { claim: 'E3', status: 'COMPARATIVE_SUPPORTED_IN_SCOPE', evidenceLevel: 'live_single_arm', matched: false },
+  ]);
+  assert.equal(result.failures.length, 3);
+  assert.ok(result.failures.some((f) => f.startsWith('E2:')));
+  assert.equal(result.failures.filter((f) => f.startsWith('E3:')).length, 2);
+});
+
 test('coverage lint fails on a missing patch and accepts an explicit scoped omission', () => {
   const cells = {};
   for (const p of ['P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08']) cells[p] = { implementation: 'verification module' };

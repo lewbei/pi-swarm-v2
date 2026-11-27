@@ -19,7 +19,7 @@ export const CLAIM_RANK = Object.freeze({
 });
 
 const EVIDENCE_RANK = Object.freeze({
-  none: 0, contract: 1, matched_live: 2, sealed_pair: 3, sealed_transfer: 4,
+  none: 0, contract: 1, live_single_arm: 2, matched_live: 2, sealed_pair: 3, sealed_transfer: 4,
 });
 
 export class CapabilityRegistry {
