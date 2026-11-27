@@ -11,20 +11,34 @@
     "credentialValid": true
   },
   "substitutionProbe": {
-    "checkedAt": "2026-11-27T01:00:00Z",
+    "checkedAt": "2026-11-27T01:05:00Z",
     "status": "NO_WORKING_ALTERNATIVE",
-    "results": [
-      "google/gemma-3-12b-it -> 403 Authorization failed",
-      "google/gemma-3-4b-it -> 403 Authorization failed",
-      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning -> 403 Authorization failed",
-      "nvidia/nemotron-3.5-lightning-30b-a3b -> 403 Authorization failed",
-      "nvidia/nemotron-3-ultra-550b-a55b -> 403 Authorization failed",
-      "minimaxai/minimax-m3.1-flash -> 403 Authorization failed",
-      "z-ai/glm-5.3-flash -> 403 Authorization failed",
-      "stepfun-ai/step-5-preview -> 403 Authorization failed",
-      "moonshotai/kimi-k3.1-pro -> 403 Authorization failed"
-    ]
+    "modelsListed": 30,
+    "http403": [
+      "google/gemma-3-12b-it",
+      "google/gemma-3-4b-it",
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "minimaxai/minimax-m3.1-flash",
+      "z-ai/glm-5.3-flash",
+      "stepfun-ai/step-5-preview",
+      "moonshotai/kimi-k3.1-pro",
+      "poolside/laguna-xs-2.1",
+      "nvidia/cosmos-reason2-8b",
+      "nvidia/nemotron-3.5-bolt-e4b",
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "mistralai/mistral-large-4-1t-a52b",
+      "nvidia/riva-translate-4b-instruct-v2",
+      "nvidia/ising-calibration-1.5-31b"
+    ],
+    "http410": [
+      "google/diffusiongemma-26b-a4b-it (EOL 2026-11-12)",
+      "openai/gpt-oss-20b",
+      "google/gemma-4-31b-it"
+    ],
+    "diagnosis": "GET /v1/models authenticates (HTTP 200, 30 models) but POST /v1/chat/completions returns 403 Authorization failed for every generation-capable model and 410 for retired ones. This matches the known NVIDIA account-level issue where a personal org lacks Public API Endpoints entitlement. No model selection can restore generation with this credential."
   },
-  "policy": "No model substitution without an explicit decision-log row and a reviewed runtime pin commit. A 403 on every listed chat model means substitution cannot restore a live run with this credential.",
+  "policy": "No model substitution without an explicit decision-log row and a reviewed runtime pin commit. All listed generation models were probed; none is callable with this credential.",
   "evidencePath": "/run/media/lewbei/0A4816F00A4816F0/benchmark_result/live-LCB_0-20261127T005448Z/summary.md"
 }
