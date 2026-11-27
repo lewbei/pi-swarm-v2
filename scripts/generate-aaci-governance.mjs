@@ -7,7 +7,7 @@ const out = process.argv[2] ?? 'reports/2026-11-26-aaci-phase2';
 const module = (path, symbol) => ({ implementation: `${path}#${symbol}` });
 const omitted = (reason) => ({ scopedOmission: reason });
 
-const PHASE7 = 'Phase 7 not executed: no authorised live provider call, private task family or independent sealed oracle';
+const PHASE7 = 'No held-out task family, independent sealed oracle or successful matched-budget comparison; G2 single-arm evidence only';
 
 const patches = {
   P01: module('verification/phase4-manifest.mjs', 'compileManifest'),
@@ -76,6 +76,7 @@ const claims = [
   ['D03', 'Durable store commits event, state and outbox at one point', 'DEVELOPMENT_TESTED', 'contract', 'yes', 'in-scope: Node 22.23.1 crash-injection prototype'],
   ['D04', 'Matched regression gate has zero new failure names or causes', 'DEVELOPMENT_TESTED', 'contract', 'yes', 'in-scope: worktree pair at 5224b8a, 3 environment-blocked fixtures in both arms'],
   ['L04', 'Corrected runtime with Nemotron Bolt produced a verified candidate on LCB_0', 'LIVE_OBSERVED', 'live_single_arm', 'no', 'single arm, exposed task, development Docker oracle; 1 tree, 8 revisions, A2 passed 42/42 checks and verifier ACCEPT; no comparison or capability gain claimed'],
+  ['L05', 'Corrected runtime outperforms the original under matched budget', 'UNRESOLVED', 'none', 'no', 'G3 matched arms both failed at the planner with zero successful calls; comparative claim dropped by pre-registered narrowing rule'],
   ['L01', 'Revised logic solves more unseen tasks than the original', 'UNRESOLVED', 'none', 'no', PHASE7],
   ['L02', 'Cross-task experience improves transfer', 'UNRESOLVED', 'none', 'no', PHASE7],
   ['L03', 'Automatic policy improvement raises capability under equal budget', 'UNRESOLVED', 'none', 'no', PHASE7],
