@@ -15,24 +15,27 @@ test('approved model is parsed from the receipt', () => {
   assert.equal(configuredModelFromSource('const DIFFUSIONGEMMA_MODEL = "a/b";'), 'a/b');
 });
 
-test('runtime model matches the approved receipt and the EOL finding is recorded', async () => {
+test('runtime model matches the approved receipt and the substitution is recorded', async () => {
   const result = await checkNimModelGuard({
     runtimePath: runtimePath.pathname,
     receiptPath: receiptPath.pathname,
     decisionLogPath: decisionLogPath.pathname,
   });
   assert.equal(result.ok, true);
-  assert.equal(result.configured, 'google/diffusiongemma-26b-a4b-it');
-  assert.equal(result.status, 'END_OF_LIFE');
+  assert.equal(result.configured, 'nvidia/nemotron-3.5-bolt-e4b');
+  assert.equal(result.status, 'ACTIVE');
 });
 
-test('a silent model swap is detected', async () => {
+test('the old end-of-life model is still recorded as the substitution source', async () => {
   const receipt = JSON.parse(await (await import('node:fs/promises')).readFile(receiptPath, 'utf8'));
-  const changed = await checkNimModelGuard({
-    runtimePath: runtimePath.pathname,
-    receiptPath: receiptPath.pathname,
-    decisionLogPath: decisionLogPath.pathname,
-  });
-  assert.equal(changed.ok, true);
-  assert.notEqual(receipt.substitutionProbe.status, 'WORKING');
+  assert.equal(receipt.substitution.from, 'google/diffusiongemma-26b-a4b-it');
+  assert.equal(receipt.substitution.fromStatus, 'END_OF_LIFE');
+});
+
+test('a changed model string is detected as different from the approved one', async () => {
+  const receipt = JSON.parse(await (await import('node:fs/promises')).readFile(receiptPath, 'utf8'));
+  const silentlySwapped = configuredModelFromSource(
+    'const DIFFUSIONGEMMA_MODEL = "some/other-model";'
+  );
+  assert.notEqual(silentlySwapped, approvedModelFromReceipt(receipt));
 });

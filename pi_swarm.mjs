@@ -2336,8 +2336,11 @@ const MAX_PLAN_REPAIR_INPUT = 20_000;
 const TIMEOUT_MS = 900_000;
 const { count: BRANCH_COUNT, ids: BRANCH_IDS } = readBranchConfiguration();
 const BRANCH_COUNT_WORD = BRANCH_COUNT === 4 ? "four" : "one";
+// Provider id is retained as the stable NVIDIA NIM transport identifier; the
+// model was substituted after the original reached end of life, with the
+// decision recorded in verification/nim-model-receipt.json.
 const DIFFUSIONGEMMA_PROVIDER = "nvidia-diffusiongemma";
-const DIFFUSIONGEMMA_MODEL = "google/diffusiongemma-26b-a4b-it";
+const DIFFUSIONGEMMA_MODEL = "nvidia/nemotron-3.5-bolt-e4b";
 const PI_TOOLS = {
   planner: ["read", "grep", "find", "ls"],
   worker: ["read", "write", "edit"],
@@ -2454,7 +2457,7 @@ async function configureDiffusionGemma() {
         apiKey: process.env.NVIDIA_API_KEY,
         models: [{
           id: DIFFUSIONGEMMA_MODEL,
-          name: "DiffusionGemma 26B A4B IT",
+          name: "Nemotron 3.5 Bolt E4B",
           reasoning: true,
           input: ["text"],
           contextWindow: 262144,
