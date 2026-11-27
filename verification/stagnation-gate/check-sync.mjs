@@ -20,6 +20,10 @@ if (result.missing.length) {
   lines.push("missing transcribed expressions:");
   for (const expression of result.missing) lines.push(`  ${expression}`);
 }
+if (result.forbiddenPresent.length) {
+  lines.push("forbidden expressions in the gate key:");
+  for (const expression of result.forbiddenPresent) lines.push(`  ${expression}`);
+}
 process.stdout.write(lines.join("\n") + "\n");
 if (!result.ok) {
   process.stderr.write("sync FAILED: reread the covered code before trusting the TLA+ model\n");

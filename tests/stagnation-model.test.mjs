@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { explore, simulate, verifyModelSync, repeatedProgress } from "../verification/stagnation-model.mjs";
+import { stagnationState } from "../pi_swarm.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runtime = readFileSync(path.join(repo, "pi_swarm.mjs"), "utf8");
@@ -37,6 +38,40 @@ test("repeatedProgress matches the runtime algorithm", () => {
 
 test("model stays in sync with the frozen runtime source", () => {
   assert.equal(verifyModelSync(runtime).ok, true, "model transcription must match pi_swarm.mjs");
+});
+
+test("judge-rejection gate key ignores the artifact hash after the fix", () => {
+  const keys = ["a", "b", "c", "d", "e", "f"].map(hash => stagnationState({
+    checks: { status: "PASS", exitCode: null },
+    verdict: { decision: "REJECT" },
+    workerStatus: "SUCCEEDED", verifierStatus: "SUCCEEDED",
+    artifactSha256: hash,
+    sprReward: { passedChecks: 0, highWaterPassedChecks: 0,
+      failureStage: "llm_judge_reject", highWaterStage: "llm_judge_reject" },
+  }));
+  assert.equal(new Set(keys).size, 1, "six judge rejections collapse to one gate key");
+  assert.equal(repeatedProgress(keys), true, "the repeated key stops the branch before the ceiling");
+});
+
+test("reintroducing the artifact hash is caught by the sync gate", () => {
+  const anchor = "          passedChecks: revision.sprReward.highWaterPassedChecks ?? revision.sprReward.passedChecks,\n"
+    + "          failureStage: revision.sprReward.highWaterStage ?? revision.sprReward.failureStage,";
+  const broken = runtime.replace(anchor, anchor
+    + "\n          ...(revision.sprReward.failureStage === \"llm_judge_reject\" ? { reviewedArtifact: revision.artifactSha256 } : {}),");
+  assert.notEqual(broken, runtime, "scratch change must actually alter the source");
+  const result = verifyModelSync(broken);
+  assert.equal(result.ok, false, "sync gate must catch the reintroduced artifact hash");
+  assert.ok(result.forbiddenPresent.some(expression => expression.includes("reviewedArtifact")));
+  assert.equal(verifyModelSync(runtime).ok, true, "gate is back to passing after dropping the scratch change");
+});
+
+test("artifact-key projection holds after the fix and breaks on the live defect", () => {
+  const broken = explore({ fixed: true, artifactKey: true });
+  assert.equal(broken.violated, true, "fresh artifact hashes must break the invariant");
+  assert.equal(broken.shortestCounterexample.status, "INTERRUPTED");
+  assert.equal(broken.shortestCounterexample.at, 6);
+  const fixed = explore({ fixed: true, artifactKey: false });
+  assert.equal(fixed.violated, false, "the removed hash must restore the invariant");
 });
 
 test("scratch break of the high-water fix is caught, then dropped", () => {

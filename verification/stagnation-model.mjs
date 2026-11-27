@@ -34,11 +34,14 @@ export function repeatedProgress(history) {
 
 // fixed=true reproduces pi_swarm.mjs after cdd91d5 (highWaterPassedChecks).
 // fixed=false reproduces the pre-cdd91d5 projection (raw passedChecks).
-export function progressState(passedChecks, highWater, fixed) {
+// artifactKey=true reproduces a second live defect: an llm_judge_reject key
+// that carries a fresh artifact hash on every revision, so no state repeats.
+export function progressState(passedChecks, highWater, fixed, artifactKey = false, artifactId = null) {
   return JSON.stringify({
     checks: "FAIL", exitCode: 1, decision: "REJECT", workerFailed: false, verifierFailed: false,
     passedChecks: fixed ? highWater : passedChecks,
     failureStage: "checks",
+    ...(artifactKey ? { reviewedArtifact: artifactId } : {}),
   });
 }
 
@@ -59,13 +62,14 @@ function isNonImproving(sequence) {
 
 // Returns the terminal status and the expansion at which the branch stopped.
 // Mirrors pi_swarm.mjs:7735-7766 exactly for the modelled state fields.
-export function simulate(sequence, fixed, { maxExpansions = 6, maxStagnantExpansions = 2 } = {}) {
+export function simulate(sequence, fixed, { maxExpansions = 6, maxStagnantExpansions = 2, artifactKey = false } = {}) {
   const stagnationHistory = [];
   let high = null;
   let stagnantExpansionCount = 0;
   for (let expansion = 1; expansion <= sequence.length && expansion <= maxExpansions; expansion++) {
     high = highWaterOf(high, sequence[expansion - 1]);
-    stagnationHistory.push(progressState(sequence[expansion - 1], high, fixed));
+    stagnationHistory.push(progressState(sequence[expansion - 1], high, fixed, artifactKey,
+      artifactKey ? `artifact-${expansion}` : null));
     if (stagnationHistory.length > 8) stagnationHistory.shift();
     const repeated = repeatedProgress(stagnationHistory);
     stagnantExpansionCount = repeated ? stagnantExpansionCount + 1 : 0;
@@ -83,7 +87,7 @@ export function simulate(sequence, fixed, { maxExpansions = 6, maxStagnantExpans
 // a non-improving revision sequence must reach STAGNATED before the expansion
 // ceiling, so a regression cannot extend the branch to R3..R6.
 export function explore({ alphabet = [0, 1, 2, 3], maxExpansions = 6,
-  maxStagnantExpansions = 2, fixed = true } = {}) {
+  maxStagnantExpansions = 2, fixed = true, artifactKey = false } = {}) {
   let checked = 0;
   let shortest = null;
   const sequences = [[]];
@@ -92,7 +96,7 @@ export function explore({ alphabet = [0, 1, 2, 3], maxExpansions = 6,
     if (prefix.length === maxExpansions) {
       checked++;
       if (isNonImproving(prefix)) {
-        const result = simulate(prefix, fixed, { maxExpansions, maxStagnantExpansions });
+        const result = simulate(prefix, fixed, { maxExpansions, maxStagnantExpansions, artifactKey });
         if (result.status !== "STAGNATED" && (!shortest || result.at < shortest.at)) {
           shortest = { sequence: prefix, status: result.status, at: result.at, history: result.history };
         }
@@ -101,7 +105,7 @@ export function explore({ alphabet = [0, 1, 2, 3], maxExpansions = 6,
     }
     for (const value of alphabet) sequences.push([...prefix, value]);
   }
-  return { checked, fixed, maxExpansions, maxStagnantExpansions,
+  return { checked, fixed, artifactKey, maxExpansions, maxStagnantExpansions,
     violated: shortest !== null, shortestCounterexample: shortest };
 }
 
@@ -116,27 +120,38 @@ export function verifyModelSync(source) {
     "if (branch.stagnantExpansionCount >= maxStagnantExpansions)",
     "if (expansion === maxExpansions)",
   ];
+  // A per-revision artifact hash in the gate key makes every llm_judge_reject
+  // revision a new state. The high-water fix cannot work while it is present.
+  const forbidden = ["reviewedArtifact: revision.artifactSha256"];
   const missing = required.filter(expression => !source.includes(expression));
+  const forbiddenPresent = forbidden.filter(expression => source.includes(expression));
   const modelMatches = repeatedProgress.toString().includes(required[0]);
-  return { ok: missing.length === 0 && modelMatches, missing, modelMatches };
+  return { ok: missing.length === 0 && forbiddenPresent.length === 0 && modelMatches,
+    missing, forbiddenPresent, modelMatches };
 }
 
 export function modelCli() {
   const fixed = explore({ fixed: true });
   const buggy = explore({ fixed: false });
+  const artifact = explore({ fixed: true, artifactKey: true });
   const lines = [
     `stagnation model: enumerated ${fixed.checked} non-improving sequences of length ${fixed.maxExpansions}`,
     `fixed projection (post-cdd91d5): ${fixed.violated ? "INVARIANT VIOLATED" : "invariant holds"}`,
     `buggy projection (pre-cdd91d5): ${buggy.violated ? "INVARIANT VIOLATED" : "invariant holds"}`,
+    `artifact projection (reviewedArtifact in gate key): ${artifact.violated ? "INVARIANT VIOLATED" : "invariant holds"}`,
   ];
   if (buggy.shortestCounterexample) {
     lines.push(`shortest counterexample: passedChecks = [${buggy.shortestCounterexample.sequence.join(", ")}]`);
     lines.push(`  terminal ${buggy.shortestCounterexample.status} at expansion ${buggy.shortestCounterexample.at}; this is the R3..R6 loop fixed by cdd91d5`);
   }
+  if (artifact.shortestCounterexample) {
+    lines.push(`artifact counterexample: terminal ${artifact.shortestCounterexample.status} at expansion ${artifact.shortestCounterexample.at}`);
+    lines.push("  every judge rejection carries a fresh artifact hash, so no gate state repeats");
+  }
   process.stdout.write(lines.join("\n") + "\n");
-  const ok = !fixed.violated && buggy.violated;
-  if (!ok) process.stderr.write("model check FAILED: fixed must pass and buggy must fail\n");
-  return { ok, fixed, buggy };
+  const ok = !fixed.violated && buggy.violated && artifact.violated;
+  if (!ok) process.stderr.write("model check FAILED: fixed must pass and both broken projections must fail\n");
+  return { ok, fixed, buggy, artifact };
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {

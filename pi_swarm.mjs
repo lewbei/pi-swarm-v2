@@ -6342,6 +6342,9 @@ function repeatedProgress(history) {
 export function stagnationState(revision) {
   // Stable key for the stagnation gate. The high-water value makes a regression
   // repeat an earlier state, which is the property the branch-loop model proves.
+  // A per-revision artifact hash is deliberately absent: an llm_judge_reject
+  // key carrying a fresh artifact each time makes every revision a new state,
+  // so repeatedProgress never fires and the branch runs to the ceiling.
   return JSON.stringify({ checks: revision.checks.status, exitCode: revision.checks.status === "FAIL" ? revision.checks.exitCode : null,
     decision: revision.verdict.decision, workerFailed: revision.workerStatus === "FAILED",
     verifierFailed: revision.verifierStatus === "FAILED",
@@ -6350,7 +6353,6 @@ export function stagnationState(revision) {
       ? {
           passedChecks: revision.sprReward.highWaterPassedChecks ?? revision.sprReward.passedChecks,
           failureStage: revision.sprReward.highWaterStage ?? revision.sprReward.failureStage,
-          ...(revision.sprReward.failureStage === "llm_judge_reject" ? { reviewedArtifact: revision.artifactSha256 } : {}),
         }
       : {}) });
 }
