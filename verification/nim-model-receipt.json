@@ -1,0 +1,30 @@
+{
+  "provider": "nvidia-diffusiongemma",
+  "approvedModel": "google/diffusiongemma-26b-a4b-it",
+  "status": "END_OF_LIFE",
+  "observed": {
+    "checkedAt": "2026-11-27T00:56:00Z",
+    "modelsEndpointStatus": 200,
+    "modelsAvailable": 30,
+    "chatEndpointStatus": 410,
+    "detail": "The model 'google/diffusiongemma-26b-a4b-it' has reached its end of life on 2026-11-12T09:00:00Z and is no longer available.",
+    "credentialValid": true
+  },
+  "substitutionProbe": {
+    "checkedAt": "2026-11-27T01:00:00Z",
+    "status": "NO_WORKING_ALTERNATIVE",
+    "results": [
+      "google/gemma-3-12b-it -> 403 Authorization failed",
+      "google/gemma-3-4b-it -> 403 Authorization failed",
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning -> 403 Authorization failed",
+      "nvidia/nemotron-3.5-lightning-30b-a3b -> 403 Authorization failed",
+      "nvidia/nemotron-3-ultra-550b-a55b -> 403 Authorization failed",
+      "minimaxai/minimax-m3.1-flash -> 403 Authorization failed",
+      "z-ai/glm-5.3-flash -> 403 Authorization failed",
+      "stepfun-ai/step-5-preview -> 403 Authorization failed",
+      "moonshotai/kimi-k3.1-pro -> 403 Authorization failed"
+    ]
+  },
+  "policy": "No model substitution without an explicit decision-log row and a reviewed runtime pin commit. A 403 on every listed chat model means substitution cannot restore a live run with this credential.",
+  "evidencePath": "/run/media/lewbei/0A4816F00A4816F0/benchmark_result/live-LCB_0-20261127T005448Z/summary.md"
+}
