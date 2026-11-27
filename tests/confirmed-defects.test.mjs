@@ -10,6 +10,7 @@ import {
   determineAdaptiveBranchCount,
   parsePlanRubricScores,
   planModeInstructionForTask,
+  verifierBlockerInstruction,
   classifyPlanArchetype,
   recordVerifiedExperience,
   filterSameTaskExperienceIndex,
@@ -217,6 +218,32 @@ test("ordinary judge and demo tasks are not classified as hackathon products", (
     "algorithmic_solver");
   assert.equal(classifyPlanArchetype("Demo a stable sorting algorithm").archetype, "algorithmic_solver");
   assert.equal(classifyPlanArchetype("Build a PayPal dispute hackathon prototype").archetype, "hackathon_product");
+});
+
+test("generic product words do not select the PayPal hackathon prompt", () => {
+  for (const task of [
+    "Build a pitch deck MVP for a checkout startup",
+    "Design a wallet invoice merchant payment prototype",
+  ]) {
+    assert.notEqual(classifyPlanArchetype(task).archetype, "hackathon_product", task);
+    const planner = planModeInstructionForTask(task, "planner");
+    assert.ok(planner && !/PayPal|PostgreSQL|AG Grid/i.test(planner), task);
+  }
+  assert.equal(classifyPlanArchetype("Build a PayPal dispute hackathon prototype").archetype, "hackathon_product");
+});
+
+test("verifier blocker rule requires exact check evidence before attributing a cause", () => {
+  const rule = verifierBlockerInstruction();
+  assert.match(rule, /exact CHECK EVIDENCE witness/);
+  assert.match(rule, /requirement attribution undetermined/);
+  assert.match(rule, /reasoning-only, not executed/);
+  assert.doesNotMatch(rule, /naming the failed task requirement and/);
+});
+
+test("sample-repair prompt uses the revision's own parent id", async () => {
+  const source = await readFile(new URL("../pi_swarm.mjs", import.meta.url), "utf8");
+  assert.ok(!source.includes("parentRevisionId: parentRevisionId })),"),
+    "sample-repair must not reference an undeclared identifier");
 });
 
 test("reward keeps a spoofed line invalid while a clean fallback stays valid", () => {
