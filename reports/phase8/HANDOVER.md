@@ -15,7 +15,7 @@ Promote the correctness fixes and the governance integration. Do not promote any
 | 4 — core slices | DEVELOPMENT-TESTED | 19 verification tests for P01, P02, P03, P06 and P08; P04/P05/P07 covered by Phase 3 modules |
 | 5 — acceptance surface | DEVELOPMENT-TESTED | 5 tests for statuses, transition guards, user receipt and domain adapters |
 | 6 — evaluation harness | DEVELOPMENT-TESTED | 5 tests for registry, experimental contract, claims and coverage lints |
-| 7 — live evidence | PARTIAL | G2 `LIVE_OBSERVED` on one exposed task; G3 comparative claim dropped; G4/G5/G6 scoped omissions or partial assurance |
+| 7 — live evidence | PARTIAL | G2 `LIVE_OBSERVED` on one exposed task; G3 matched arms both reached `VERIFIED_CANDIDATE` so the comparative claim was dropped by its own rule; G4/G5/G6 scoped omissions or partial assurance |
 | 8 — promotion | COMPLETE with unresolved items retained | This document, coverage map and claims ledger |
 
 ## Promoted changes
