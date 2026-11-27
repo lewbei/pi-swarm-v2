@@ -45,9 +45,10 @@ behavior, which the request excludes and `AGENTS.md` forbids.
 
 ## Boundaries
 
-- `pi_swarm.mjs`, `reports/**`, `tests/fixtures/**`, `docs/cloud-package.json`
-  and `AGENTS.md` are untouched. No dependency, CLI, schema, memory, replay or
-  champion-selection change was made.
+- The artifact-hash fix does change `pi_swarm.mjs`, and this branch adds
+  `reports/phase9/**` and `tests/fixtures/matched-run/**`. No dependency, CLI,
+  schema, memory, replay or champion-selection change was made.
+  `docs/cloud-package.json` and `AGENTS.md` remain untouched.
 - The CI gate is the bounded plain-Node explicit-state checker. A TLA+ model
   also exists under `verification/stagnation-gate/` and is run locally with
   `/statechart`; Java and TLC are not installed in CI. Both cover the branch
@@ -57,4 +58,5 @@ behavior, which the request excludes and `AGENTS.md` forbids.
   pinned Docker checker remains the acceptance gate and is unchanged.
 - The full `npm test` suite was already red before this work (221 of 1264
   failing because the pinned Docker image `python@sha256:da047c...` is absent
-  on this host). The new gates need no Docker and pass here and in CI.
+  on this host). The new gates need no Docker and must pass on a clean
+  checkout, not only in a working tree with installed dependencies.

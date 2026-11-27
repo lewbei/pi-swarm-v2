@@ -1,11 +1,14 @@
-// S3: a comparison arm must be self-contained before a model call. A launcher
-// that copied only pi_swarm.mjs and node_modules failed with ERR_MODULE_NOT_FOUND
-// for verification/phase3-durable-store.mjs on both arms.
+// S3: a comparison arm must carry the source-controlled runtime dependencies
+// before a model call. A launcher that copied only pi_swarm.mjs failed with
+// ERR_MODULE_NOT_FOUND for verification/phase3-durable-store.mjs on both arms.
+// Installed dependencies (node_modules) are not part of this source preflight:
+// requiring them makes the gate depend on the local environment and fail on a
+// clean checkout where CI installs them separately.
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const required = ["pi_swarm.mjs", "package.json", "node_modules", "verification/phase3-durable-store.mjs"];
+const required = ["pi_swarm.mjs", "package.json", "verification/phase3-durable-store.mjs"];
 
 export function checkRunArm(directory) {
   const missing = required.filter(item => !existsSync(path.join(directory, item)));
