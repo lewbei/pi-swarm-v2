@@ -15,6 +15,13 @@ const GATES = [
   { name: "stagnation model proof", args: ["--test", "tests/stagnation-model.test.mjs"] },
   { name: "guard ordering proof", args: ["--test", "tests/offline-guard-ordering.test.mjs"] },
   { name: "checker conformance", args: ["--test", "tests/plan-rsi-checker-conformance.test.mjs"] },
+  { name: "gate key coverage", args: ["verification/stagnation-gate/check-key-fields.mjs"] },
+  { name: "gate key proof", args: ["--test", "tests/gate-key-fields.test.mjs"] },
+  { name: "run arm preflight", args: ["scripts/check-run-arm.mjs"] },
+  { name: "run arm proof", args: ["--test", "tests/run-arm-preflight.test.mjs"] },
+  { name: "matched run validity", args: ["scripts/check-matched-run.mjs",
+    "tests/fixtures/matched-run/valid/arm-old.json", "tests/fixtures/matched-run/valid/arm-new.json"] },
+  { name: "matched run proof", args: ["--test", "tests/matched-run-validity.test.mjs"] },
 ];
 
 let failed = 0;

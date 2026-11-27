@@ -23,6 +23,9 @@ The CI job is `.github/workflows/lesson-gates.yml`.
 | S1 | a regressed R2 looped to R3..R6 instead of stagnating (`cdd91d5`) | `verification/stagnation-model.mjs` explicit-state checker | `tests/stagnation-model.test.mjs` replays `cdd91d5` and fails on the pre-fix projection |
 | G1 | offline guard could be pushed off first position, letting a stub hide external calls | `tests/offline-guard-ordering.test.mjs` | scratch break of the guard ordering is caught |
 | C1 | the checker's verdicts were asserted only by reading its regexes, never by running it | `tests/plan-rsi-checker-conformance.test.mjs` runs the real embedded Python checker end-to-end | the pre-`60ab8cff` checker rejects a valid plan |
+| S2 | a field entered the stagnation gate key while the formal models held it constant, so they proved no bug where one was live | `verification/stagnation-gate/check-key-fields.mjs` against `gate-key-fields.json` | `tests/gate-key-fields.test.mjs` replays the live `reviewedArtifact` field and fails |
+| S3 | a comparison arm was launched without `verification/`, so both arms died on `ERR_MODULE_NOT_FOUND` before any model call | `scripts/check-run-arm.mjs` preflight | `tests/run-arm-preflight.test.mjs` reconstructs the failed launcher layout and fails |
+| S4 | a matched comparison could be read as evidence while one arm ended `FAILED` at the planner | `scripts/check-matched-run.mjs` | `tests/matched-run-validity.test.mjs` feeds the real planner-failure record and fails |
 
 ## Deletion count
 
@@ -45,10 +48,10 @@ behavior, which the request excludes and `AGENTS.md` forbids.
 - `pi_swarm.mjs`, `reports/**`, `tests/fixtures/**`, `docs/cloud-package.json`
   and `AGENTS.md` are untouched. No dependency, CLI, schema, memory, replay or
   champion-selection change was made.
-- The formal model is a bounded plain-Node explicit-state checker, not TLA+.
-  There is no Java/TLC in this CI, and the frozen contract forbids a new
-  dependency. It covers the branch stagnation loop only; see
-  `.opencode/skills/verify-stagnation/SKILL.md` for its scope.
+- The CI gate is the bounded plain-Node explicit-state checker. A TLA+ model
+  also exists under `verification/stagnation-gate/` and is run locally with
+  `/statechart`; Java and TLC are not installed in CI. Both cover the branch
+  stagnation loop only; see `.opencode/skills/verify-stagnation/SKILL.md`.
 - This repo has no database. The e2e test runs the real embedded Python
   checker in a real Python process against real `PLAN.md` fixtures; the
   pinned Docker checker remains the acceptance gate and is unchanged.
