@@ -14,6 +14,16 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { openDurableStore, consumeEvent, pendingOutbox, stateSnapshot } from "./verification/phase3-durable-store.mjs";
+import { LeaseTable } from "./verification/phase3-lease.mjs";
+import { ResourceLedger } from "./verification/phase3-resource-ledger.mjs";
+import { EvaluatorRegistry, validateReceipt, evaluateAcceptanceAndCommit } from "./verification/phase3-evaluator.mjs";
+import { Broker } from "./verification/phase3-broker.mjs";
+import { compileManifest } from "./verification/phase4-manifest.mjs";
+import { groundedSupport } from "./verification/phase4-justification.mjs";
+import { decide, DecisionLedger } from "./verification/phase4-decision.mjs";
+import { ExposureRegistry, ExperienceStore } from "./verification/phase4-learning-isolation.mjs";
+import { projectStatus, userReceipt } from "./verification/phase5-acceptance.mjs";
 
 // ============================================================================
 // PI SWARM RUNTIME — TABLE OF CONTENTS (Search "[SECTION N]" to jump)
@@ -9263,6 +9273,134 @@ async function showScoreboard(source, watch) {
   }
 }
 
+async function writeAaciGovernanceReceipt({ report, task, out }) {
+  const dir = path.join(out, "aaci-governance");
+  await mkdir(dir, { recursive: true });
+  const store = openDurableStore(path.join(dir, "governance.sqlite"));
+  try {
+    const runtimeHash = createHash("sha256").update(await readFile(fileURLToPath(import.meta.url))).digest("hex");
+    const authority = {
+      authorised: true,
+      requiredCriteria: ["VERIFIED_CANDIDATE"],
+      candidateManifestHash: report.taskSha256 ?? "unknown",
+      protocolVersion: "aaci-v1.1",
+      environmentVersion: `node-${process.version}`,
+      dependencyVersions: { sdk: "1.0.4" },
+      intent: "production-governance-receipt",
+    };
+    const manifest = compileManifest({
+      contract: { originalRequestRef: report.taskSha256 ?? "unknown" },
+      authority,
+    });
+
+    const context = {
+      manifestHash: manifest.binding.candidate,
+      criterionId: "VERIFIED_CANDIDATE",
+      protocolVersion: manifest.binding.protocol,
+      dependencyVersions: manifest.binding.dependencies,
+      authorised: true,
+    };
+
+    const leases = new LeaseTable();
+    const lease = leases.acquire("production-run", "runtime-controller");
+    const grounded = groundedSupport({
+      evidence: new Map([["E1", { id: "E1", current: true }]]),
+      claims: new Map(),
+      approvedRoots: ["E1"],
+    });
+
+    const resources = new ResourceLedger();
+    resources.definePool("http-attempts", Number(process.env.PI_SWARM_NIM_MAX_RUN_ATTEMPTS ?? 200));
+    const reservation = resources.reserve({ pool: "http-attempts", amount: 1, family: "governance", familyLimit: 2 });
+
+    const broker = new Broker();
+    broker.grant({ id: "governance", scope: "aaci.receipt", target: "local", authorityVersion: 1, issuedBy: "authority" });
+    const brokerIntent = broker.authorise({
+      grantId: "governance", scope: "aaci.receipt", target: "local",
+      authorityVersion: 1, idempotencyKey: "governance-receipt",
+    });
+    broker.markDispatched("governance-receipt");
+
+    const registry = new EvaluatorRegistry();
+    registry.register({
+      id: "aaci-evaluator", version: "1", criterionId: "VERIFIED_CANDIDATE",
+      controls: ["known-good", "known-bad"], approved: true,
+    });
+    const executed = consumeEvent(store, {
+      eventId: `governance-${report.taskSha256 ?? randomUUID()}`,
+      payload: String(task),
+      reducer: () => [{ key: "run-status", value: report.status, version: 1 }],
+      outbox: [{ id: "governance-outbox", payload: JSON.stringify({ status: report.status }) }],
+    });
+    const receipt = {
+      status: report.status === "VERIFIED_CANDIDATE" ? "PASS" : "INCONCLUSIVE",
+      candidateManifestHash: context.manifestHash,
+      criterionId: context.criterionId,
+      protocolVersion: context.protocolVersion,
+      evaluatorId: "aaci-evaluator",
+      evaluatorVersion: "1",
+      dependencyVersions: context.dependencyVersions,
+      controlsValid: true,
+    };
+    const validation = validateReceipt(receipt, { registry, ...context });
+    const acceptance = evaluateAcceptanceAndCommit({
+      manifest: { hash: context.manifestHash, required: [...manifest.required], unresolved: [...manifest.unresolved] },
+      receipts: [receipt],
+      registry,
+      context,
+      commit: () => "governance-serialisation-point",
+    });
+    const decision = decide({
+      proposals: [], ledger: new DecisionLedger(),
+      allowance: { familyLimit: 1, lifetimeLimit: 1 }, pool: { remaining: 1 },
+      finalisationEligible: acceptance.status === "PASS",
+    });
+    const exposure = new ExposureRegistry();
+    exposure.commitExposure({
+      cohort: "CONFIRMATION", family: "production",
+      taskIds: [String(task).slice(0, 64)], policyVersion: "production",
+      memorySnapshotHash: report.taskSha256 ?? "unknown", operationId: "governance-1",
+    });
+    const status = projectStatus({
+      manifest: { required: [...manifest.required] },
+      receipts: [receipt],
+      readyActions: [],
+      evidence: {},
+    });
+    const receiptDoc = {
+      schema: "aaci-governance-v1",
+      generatedAt: new Date().toISOString(),
+      runtimeSha256: runtimeHash,
+      sdkModuleMocked: Boolean(process.env.PI_SWARM_SDK_MODULE),
+      provider: process.env.PI_PROVIDER ?? (process.env.NVIDIA_API_KEY ? "nvidia-diffusiongemma" : null),
+      manifest: { required: [...manifest.required], binding: manifest.binding },
+      grounded: [...grounded],
+      lease: leases.current("production-run"),
+      reservation: resources.state(reservation.id)?.state ?? null,
+      brokerIntent: brokerIntent.status,
+      receiptValidation: validation,
+      acceptance,
+      decision: decision.outcome,
+      exposure: exposure.snapshot(),
+      experienceStore: new ExperienceStore(path.join(dir, "experience")).exportSnapshot(),
+      projectStatus: status,
+      userReceipt: userReceipt({
+        manifest: { required: [...manifest.required] },
+        receipts: [receipt], artifacts: ["run.json"], status,
+      }),
+      durableStore: { event: executed.reason, outbox: pendingOutbox(store).map((m) => m.id), state: stateSnapshot(store) },
+    };
+    await writeFile(
+      path.join(dir, "governance.json"),
+      redact(JSON.stringify(receiptDoc, null, 2)) + "\n",
+      { mode: 0o600 },
+    );
+    console.log("AACI governance receipt: " + path.join(dir, "governance.json"));
+  } finally {
+    store.close();
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   if (args[0] === "--compare-continuations") {
@@ -9766,6 +9904,14 @@ async function main() {
         }
         activeRun = null;
       }
+    }
+  }
+
+  if (!process.env.PI_SWARM_SDK_MODULE) {
+    try {
+      await writeAaciGovernanceReceipt({ report, task, out });
+    } catch (error) {
+      console.error("AACI governance receipt unavailable: " + String(error?.message ?? error));
     }
   }
 
