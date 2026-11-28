@@ -1,0 +1,8 @@
+date	decision	why	evidence	result
+2026-11-27	Root cause found: missing .env in arm launch cwd	Both failed arms recorded provider:null and model:null; direct provider call from repo cwd returned HTTP 200 with real completion	arm worktrees /tmp/opencode/g3-arms/arm-S and arm-I have no .env; G2 success launched from repo root with .env present	measured
+2026-11-27	Exit predicate set	Figure-it-out requires a falsifiable done check before iteration one	both arms reach >=1 successful model call and terminal status; comparison.json produced; pre-registered narrowing rule applied	defined
+2026-11-27	Scope limited to launcher fix and one G3 stage	Attack-the-premise showed provider headroom was the wrong premise; no runtime change needed	no pi_swarm.mjs edit; env exported from repo .env at launch; frozen pin unchanged	decided
+2026-11-27T04:54:08Z	restart	interrupted G3 fixed stage not resumed; fresh stage started with same preregistration 2591a44
+2026-11-27	Interrupted G3 run not resumed	Project rule forbids resampling interrupted provider calls	g3-fixed2 arm S left RUNNING at restart; fresh stage g3-fixed2 started with key exported	decided
+2026-11-27	g3-fixed2 invalid as a comparison	/tmp arm worktrees were cleared by restarts; both cd calls failed and both arms ran the repo runtime 93f40492 with VERIFIED_CANDIDATE	both run.json record the same runtimeSha; no valid S-vs-I contrast	measured
+2026-11-27	Arms rebuilt on persistent drive	/tmp is volatile across restarts	/run/media/.../g3-arms-persistent holds arm-S e58363df and arm-I 93f40492 with verification modules and linked node_modules; new stage g3-persistent-20261127T050714Z	verified

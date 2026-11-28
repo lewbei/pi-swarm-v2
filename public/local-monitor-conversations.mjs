@@ -66,7 +66,6 @@ function normalizeBranch(id) {
 export function matchesConversationFilter(record, { query = "", role = "", branchId = "" } = {}) {
   if (!record || typeof record !== "object") return false;
 
-  // 1. Role filter
   if (role) {
     const targetRole = String(role).trim().toLowerCase();
     const recordRole = String(record.role ?? record.category ?? record.kind ?? "").trim().toLowerCase();
@@ -75,7 +74,6 @@ export function matchesConversationFilter(record, { query = "", role = "", branc
     }
   }
 
-  // 2. Branch filter
   if (branchId) {
     const targetCanonical = normalizeBranch(branchId);
     const recordCanonical = normalizeBranch(record.branchId ?? record.branch ?? record.arm);
@@ -88,7 +86,6 @@ export function matchesConversationFilter(record, { query = "", role = "", branc
     }
   }
 
-  // 3. Text query filter
   if (query) {
     const q = String(query).trim().toLowerCase();
     if (q) {

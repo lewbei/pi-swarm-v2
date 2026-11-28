@@ -1,0 +1,6 @@
+date	decision	reason	evidence	status
+2026-11-27	Goal: open, merge and close as many PRs as possible under poteto mode	User explicitly authorized PR operations and asked to refer to the approved plan; the plan's remaining step was publishing for independent verification	route.py plan -> babysit; poteto playbooks opening-a-pr, shipping and babysit read	planned
+2026-11-27	Exit predicate	Every opened PR has green checks at the reported head; merged PRs read back as merged with main as base	gh pr checks --watch and gh pr view --json state,mergedAt,baseRefName	planned
+2026-11-27	Scope	Remote branch fix/phase0-regressions and its PR. No runtime bytes, no local test or config change. The external worktree and the user's uncommitted files stay untouched.	git status before push	planned
+2026-11-27	Stop conditions	force-push to shared branches, deploys, data deletion, outbound messages beyond the authorized PR, paid resources, secrets. Merge is authorized by the user's explicit request.	user instruction and global autonomy contract	planned
+2026-11-27	Iteration cap	6	playbook contract	planned

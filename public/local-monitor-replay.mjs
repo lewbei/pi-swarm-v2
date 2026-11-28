@@ -14,9 +14,6 @@ function normalizeBranch(id) {
   return m ? m[1] : null;
 }
 
-/**
- * Normalizes role string to canonical lowercase.
- */
 function normalizeRole(role) {
   if (!role) return "unknown";
   const r = String(role).trim().toLowerCase();
@@ -26,9 +23,6 @@ function normalizeRole(role) {
   return r;
 }
 
-/**
- * Parses timestamp to integer milliseconds, returns 0 if invalid.
- */
 function parseTime(val) {
   if (!val) return 0;
   const t = typeof val === "number" ? val : Date.parse(val);
@@ -139,7 +133,6 @@ export function indexTimelineSteps(snapshot) {
     return a.seq - b.seq;
   });
 
-  // Assign 0-based sequential stepIndex
   return rawSteps.map((step, index) => ({
     stepIndex: index,
     timestamp: step.timestamp,
@@ -181,7 +174,6 @@ export function reconstructStateAtStep(indexedSteps, stepIndex) {
     };
   }
 
-  // Clamp stepIndex
   const maxIndex = indexedSteps.length - 1;
   const clampedIndex = Math.max(0, Math.min(Math.floor(Number(stepIndex) || 0), maxIndex));
   const stepsSlice = indexedSteps.slice(0, clampedIndex + 1);
@@ -191,7 +183,6 @@ export function reconstructStateAtStep(indexedSteps, stepIndex) {
   let activeRole = currentStepRecord.role;
   let activeAttemptId = currentStepRecord.attemptId;
 
-  // If current step record lacks branch/role, scan backward in slice
   if (!activeBranch) {
     for (let i = clampedIndex - 1; i >= 0; i--) {
       if (indexedSteps[i].branchId) {
@@ -209,7 +200,6 @@ export function reconstructStateAtStep(indexedSteps, stepIndex) {
     }
   }
 
-  // Branch states tracking
   const branchStates = {
     "1": { status: "pending", latestRevision: null, activeRole: null, eventCount: 0 },
     "2": { status: "pending", latestRevision: null, activeRole: null, eventCount: 0 },
@@ -238,7 +228,6 @@ export function reconstructStateAtStep(indexedSteps, stepIndex) {
       }
     }
 
-    // Accumulate metrics if present
     if (raw.tokens || raw.usage) {
       const u = raw.tokens ?? raw.usage ?? {};
       promptTokens += Number(u.promptTokens ?? u.prompt ?? 0);
@@ -252,7 +241,6 @@ export function reconstructStateAtStep(indexedSteps, stepIndex) {
       toolCallCount++;
     }
 
-    // Collect messages
     if (step.event === "message" || raw.text || raw.content || raw.messageId) {
       messagesUpToStep.push({
         id: step.attemptId ?? `step-${step.stepIndex}`,

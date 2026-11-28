@@ -121,7 +121,6 @@ export function generateStaticHtmlBundle(snapshot, cssText = "") {
           const branchesDiv = document.getElementById("branches-display");
           const eventsTbody = document.getElementById("events-display");
 
-          // Render Branches
           const branchIds = ["1", "2", "3", "4"];
           const championId = data.champion ?? data.projectedChampion ?? null;
 
@@ -134,7 +133,6 @@ export function generateStaticHtmlBundle(snapshot, cssText = "") {
             branchesDiv.appendChild(card);
           });
 
-          // Render Events
           const events = Array.isArray(data.events) ? data.events : [];
           if (events.length === 0) {
             eventsTbody.innerHTML = "<tr><td colspan='6' style='text-align:center;'>No events in snapshot</td></tr>";

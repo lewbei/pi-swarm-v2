@@ -209,10 +209,12 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     });
     assert.ok(rec);
     const retrieved = await retrieveDomainExperience(taskText, tmpLib);
-    assert.equal(retrieved.domain, "graphs_trees");
-    assert.match(retrieved.indexExcerpt, /Use 0-1 BFS deque/);
+    assert.equal(retrieved, null, "a task must not retrieve the lesson it produced");
+    const otherGraphTask = "# Count connected components\nTraverse vertices and edges in a graph.";
+    const retrievedOther = await retrieveDomainExperience(otherGraphTask, tmpLib);
+    assert.equal(retrievedOther.domain, "graphs_trees");
+    assert.match(retrievedOther.indexExcerpt, /Use 0-1 BFS deque/);
 
-    // Verify self-task LCB/N exclusion guard in retrieveDomainExperience
     const lcb5Task = "# Official LiveCodeBench v6 (Hard) Task: LCB/5 (`leetcode:3783`)\nFind shortest path across vertices and edges.";
     await recordVerifiedExperience({
       libraryRoot: tmpLib,
@@ -244,7 +246,6 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     await rm(tmpLib, { recursive: true, force: true });
   }
 
-  // Test extracted modular helpers: recoverWorkerAfterCompletedWrite, evaluateRevisionSprReward, classifySampleTrialDirection, formatDiffStatusLabel, buildDeterministicCheckFailVerdict
   const {
     recoverWorkerAfterCompletedWrite,
     evaluateRevisionSprReward,
@@ -334,7 +335,6 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.equal(r2Spr.trialOutcome, "IMPROVED_PARTIAL");
   assert.ok(r2Spr.deltaSpr > 0);
 
-  // Adaptive branch count after T1 (T2 and T3)
   assert.equal(determineAdaptiveBranchCount({}, { id: "T1", index: 1 }, []).branchCount, 4);
   assert.equal(
     determineAdaptiveBranchCount({}, { id: "T2", index: 2 }, [], { recommendedBranches: 2 }).branchCount,
@@ -364,7 +364,6 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     "Explicit planner recommendedBranches is respected in T3+",
   );
 
-  // Phase 4: CTRF, pytest, node --test TAP, cargo test, and JUnit XML parsing in computeTerminalRsiReward
   const pytestRev = computeTerminalRsiReward({
     checks: { status: "FAIL", stdout: "=== 3 failed, 12 passed in 0.42s ===\n" },
   });
@@ -394,7 +393,6 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.equal(cargoRev.totalChecks, 16);
   assert.equal(cargoRev.failureStage, "cargo_partial");
 
-  // Planning RSI Dual-Gate Bottleneck-Aware Equation (R_Plan-SPR)
   const parsedRubric = parsePlanRubricScores(["Rubric [S1=9/10, S2=9/10, S3=9/10, S4=9/10, S5=6/10, S6=9/10] missing timeout"]);
   assert.equal(parsedRubric.minScore, 6);
   assert.deepEqual(parsedRubric.lowDimensions, ["S5=6/10"]);
@@ -411,7 +409,6 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.equal(planPassJointAccept.s, 1);
   assert.equal(planPassJointAccept.spr, 1.5);
 
-  // Verifier SHA-256 256-bit identity integrity tests (4 cases):
   const expectedHash = "4ca5d66e635c57c9d7b46da80d32ba916298ca07139122d7139287c4078dbf66";
   const targetId = { treeId: "T2", branchId: "A", revisionId: "A2" };
   const makeVerdictText = (treeId, hash) => [
@@ -441,7 +438,6 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.equal(vWrongTree.decision, "UNKNOWN");
   assert.equal(vWrongTree.formatError, true);
 
-  // Phase 3: Cross-process persistent NIM rate window
   const { createNimHttpLimiterBroker, loadPersistedNimWindowState } = await import("../pi_swarm.mjs");
   const tmpWinDir = await mkdtemp(path.join(os.tmpdir(), "pi-swarm-nim-win-"));
   try {
@@ -488,7 +484,6 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
     await rm(tmpWinDir, { recursive: true, force: true });
   }
 
-  // Unified Tree Objective (Dream-RSI Eq.1 + Terminal-RSI R_SPR)
   const { computeUnifiedTreeObjective } = await import("../pi_swarm.mjs");
   const partialTreeObj = computeUnifiedTreeObjective({
     id: "T1",
@@ -539,7 +534,6 @@ test("Terminal-RSI SPR reward strictly separates failed partial progress (< 1.0)
   assert.equal(solvedTreeObj.bestQuality, 1.0);
   assert.ok(solvedTreeObj.objectiveScore > partialTreeObj.objectiveScore, "Verified tree strictly outscores unverified partial tree");
 
-  // 3-Mode RSI CLI parser, Dynamic Dream-RSI Tree limits & Mode 1 (Planning RSI) default check verification
   const { resolveRunMode, parseExecutionCliArgs, prepareDefaultPlanCheck, readLimits, classifyPlanArchetype } = await import("../pi_swarm.mjs");
   assert.equal(classifyPlanArchetype("Build a winning PayPal AI Hackathon checkout pitch and MVP demo").archetype, "hackathon_product");
   assert.equal(classifyPlanArchetype("Design a REST API and database microservice").archetype, "software_architecture");
@@ -630,7 +624,8 @@ test("Planning RSI mode (--mode plan --dynamic-tree) runs 10-point Docker plan c
     assert.equal(a1.sampleChecks[1].trialDirection, "IMPROVED");
     assert.equal(a1.checks.status, "PASS");
     assert.match(a1.checks.stdout, /PASS 10\/10 \(3 public \+ 7 private\)/);
-    assert.equal(a1.sprReward.spr, 1.5);
+    assert.equal(a1.sprReward.spr, 1.48, "valid rubric evidence contributes judgeFactor to plan-mode SPR");
+    assert.equal(a1.sprReward.planRubric.minScore, 9);
     assert.equal(a1.sprReward.trialOutcome, "SOLVED_CHECKS");
     assert.equal(a1.acceptanceStatus, "ACCEPTED");
 

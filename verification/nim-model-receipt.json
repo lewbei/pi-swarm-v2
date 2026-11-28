@@ -1,0 +1,28 @@
+{
+  "provider": "nvidia-diffusiongemma",
+  "approvedModel": "nvidia/nemotron-3.5-bolt-e4b",
+  "status": "ACTIVE",
+  "substitution": {
+    "authorizedBy": "user instruction: use other nvidia model, then change the api and test again",
+    "decidedAt": "2026-11-27T01:15:00Z",
+    "from": "google/diffusiongemma-26b-a4b-it",
+    "fromStatus": "END_OF_LIFE",
+    "fromDetail": "HTTP 410, retired 2026-11-12T09:00:00Z",
+    "to": "nvidia/nemotron-3.5-bolt-e4b",
+    "reason": "The pinned model was retired and the replacement credential authorizes generation on Nemotron 3.5 Bolt E4B."
+  },
+  "observed": {
+    "checkedAt": "2026-11-27T01:12:00Z",
+    "modelsEndpointStatus": 200,
+    "modelsAvailable": 30,
+    "approvedModelChatStatus": 200,
+    "approvedModelCompletion": "OK",
+    "previousCredential": {
+      "chatStatus": 403,
+      "detail": "Authorization failed on 16 generation-capable models; 3 returned 410 retired"
+    },
+    "credentialValid": true
+  },
+  "policy": "The runtime model may change only with a decision-log row, an updated receipt and a reviewed runtime pin commit. The guard test fails otherwise.",
+  "evidencePath": "/run/media/lewbei/0A4816F00A4816F0/benchmark_result/README.md"
+}

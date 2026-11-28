@@ -85,9 +85,6 @@ const guardImport = `--import=${guardUrl}`;
 const withGuard = options => {
   const child = options || {};
   const env = { ...process.env, ...(child.env || {}) };
-  // Preserve child-specific offline fixtures/preloads. Keep this guard first
-  // so local test stubs can replace fetch while the patched socket/HTTP layers
-  // still reject any attempted external connection.
   const tokens = (env.NODE_OPTIONS || '').trim().split(/\s+/).filter(Boolean);
   const rest = tokens.filter(token => token !== guardImport);
   env.NODE_OPTIONS = [guardImport, ...rest].join(' ');
