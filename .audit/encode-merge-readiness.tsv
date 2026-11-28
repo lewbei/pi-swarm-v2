@@ -1,0 +1,8 @@
+date	decision	reason	evidence	status
+2026-11-27	Goal: encode the merge-readiness lesson structurally	User invoked principle-encode-lessons-in-structure after PR #22 merged with offline still pending; prose said wait for green but the merge command itself did not enforce it	skill loaded; PR #22 merge readback a5eaf6d	planned
+2026-11-27	Exit predicate	scripts/merge-pr.mjs blocks the exact past state with offline pending and permits an open mergeable PR only when every check is completed and successful; all lesson gates pass	tests/merge-readiness.test.mjs and node scripts/verify-lesson-gates.mjs	planned
+2026-11-27	Scope	scripts/merge-pr.mjs, tests/merge-readiness.test.mjs, scripts/verify-lesson-gates.mjs, docs/LESSON_RULES.md, this audit log in a new worktree off origin/main	no change to pi_swarm.mjs or acceptance gates	planned
+2026-11-27	Stop conditions	no push, merge, force-push, deploy, data deletion, outbound message, paid resource or secret	user has not requested a new PR for this gate	planned
+2026-11-27	Structural choice	A wrapper owns the merge call, so an agent cannot bypass the all-green rule by forgetting a prose instruction	checkMergeReadiness rejects pending/failing checks and the CLI calls gh pr merge only after the check passes	verified
+2026-11-27	Merge-readiness gate verified	Structural wrapper blocks the exact pending-offline state and never invokes gh pr merge; all-green control passes	5/5 merge-readiness tests; lesson gates 13/13 passed, exit 0	verified
+2026-11-27	Committed locally only	No new PR was requested for this follow-up gate; push remains an outbound write	branch chore/merge-readiness-gate at b500f0c in /tmp/opencode/merge-readiness-gate	decided

@@ -22,6 +22,7 @@ const GATES = [
   { name: "matched run validity", args: ["scripts/check-matched-run.mjs",
     "tests/fixtures/matched-run/valid/arm-old.json", "tests/fixtures/matched-run/valid/arm-new.json"] },
   { name: "matched run proof", args: ["--test", "tests/matched-run-validity.test.mjs"] },
+  { name: "merge readiness proof", args: ["--test", "tests/merge-readiness.test.mjs"] },
 ];
 
 let failed = 0;
