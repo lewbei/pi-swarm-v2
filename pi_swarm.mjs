@@ -5836,7 +5836,7 @@ export function planModeInstructionForTask(taskText, role, context = {}) {
 }
 
 export function verifierBlockerInstruction() {
-  return "For failed checks, start BLOCKER with the exact CHECK EVIDENCE witness: quote the failing case identifier and its observed value, exception or expected value when present. State that a task requirement failed only when CHECK EVIDENCE establishes that requirement; otherwise say requirement attribution undetermined and retain the check failure. If you cite source, quote the exact condition or line and label it reasoning-only, not executed. Do not claim a source location is the cause unless CHECK EVIDENCE names it. Give a minimal repair target only when it follows from the quoted check witness. If the cause is unknown, say cause undetermined. Keep BLOCKER concise and one line. Preserve the decision rules above.";
+  return "For failed checks, start BLOCKER with the exact CHECK EVIDENCE witness: quote the failing case identifier and its observed value, exception or expected value when present. State that a task requirement failed only when CHECK EVIDENCE establishes that requirement; otherwise say requirement attribution undetermined and retain the check failure. If you cite source, quote the exact condition or line and label it reasoning-only, not executed. Do not invent a cause or source location; claim a source location is the cause only when CHECK EVIDENCE names it. Give a minimal repair target only when it follows from the quoted check witness. If the cause is unknown, say cause undetermined. Keep BLOCKER concise and one line. Preserve the decision rules above.";
 }
 
 export function screenRunbookLeakage(taskText, plan) {

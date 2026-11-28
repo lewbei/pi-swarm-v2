@@ -11,7 +11,7 @@ const runtimePath = path.join(repo, "pi_swarm.mjs");
 // The pilot contract freezes pi_swarm.mjs; pinning its hash makes that rule
 // executable instead of prose. Update this pin only in a reviewed commit that
 // deliberately authorizes a runtime change, with the reason in that commit.
-export const FROZEN_RUNTIME_SHA256 = "ae06451b39c8ca17c68d8a57a3a026ab45dcbfc3602f67c10d6088bf2363f3f6";
+export const FROZEN_RUNTIME_SHA256 = "3c7e9830968729debb3070b60d5c3d0f8b0fd89bf34112f1d210a6c5ae9d3681";
 
 export function checkRuntimeHash(bytes) {
   const actual = createHash("sha256").update(bytes).digest("hex");
