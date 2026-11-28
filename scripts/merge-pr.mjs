@@ -7,7 +7,8 @@ import { spawnSync } from "node:child_process";
 
 export function checkMergeReadiness({ state, mergeable, checks }) {
   const reasons = [];
-  if (state !== "OPEN") reasons.push(`pull request state is ${state}, not OPEN`);
+  const normalizedState = String(state || "").toUpperCase();
+  if (normalizedState !== "OPEN") reasons.push(`pull request state is ${state}, not OPEN`);
   if (mergeable !== true) reasons.push(`pull request mergeable is ${mergeable}, not true`);
   const badChecks = (checks || []).filter(check => check.status !== "completed" || check.conclusion !== "success");
   if (badChecks.length) {
@@ -49,7 +50,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     }
     const landed = JSON.parse(gh(["api", `repos/{owner}/{repo}/pulls/${pr}`]));
     process.stdout.write(`readback: state=${landed.state} merged=${landed.merged} base=${landed.base.ref}\n`);
-    if (!landed.merged || landed.state !== "MERGED" || landed.base.ref !== pull.base.ref) process.exit(1);
+    if (!landed.merged || String(landed.state).toUpperCase() !== "MERGED" || landed.base.ref !== pull.base.ref) process.exit(1);
   } catch (error) {
     process.stderr.write(`merge readiness failed: ${error.message}\n`);
     process.exit(1);

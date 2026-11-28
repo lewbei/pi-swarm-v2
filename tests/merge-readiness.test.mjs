@@ -27,10 +27,12 @@ test("a failing check blocks merge even when the PR is mergeable", () => {
 });
 
 test("all checks green and an open mergeable PR pass the gate", () => {
-  const result = checkMergeReadiness({ state: "OPEN", mergeable: true,
-    checks: [pass("offline"), pass("gates"), pass("Devin Review")] });
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.reasons, []);
+  for (const state of ["OPEN", "open"]) {
+    const result = checkMergeReadiness({ state, mergeable: true,
+      checks: [pass("offline"), pass("gates"), pass("Devin Review")] });
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.reasons, []);
+  }
 });
 
 test("an unmergeable or already closed PR is rejected", () => {
@@ -48,7 +50,7 @@ test("the merge wrapper never calls gh pr merge while offline is pending", () =>
 printf '%s\\n' "$*" >> "${log}"
 case "$1 $2" in
   "api repos/{owner}/{repo}/pulls/22")
-    printf '%s\\n' '{"state":"OPEN","mergeable":true,"head":{"sha":"abc123"},"base":{"ref":"main"}}'
+    printf '%s\\n' '{"state":"open","mergeable":true,"head":{"sha":"abc123"},"base":{"ref":"main"}}'
     ;;
   "api repos/{owner}/{repo}/commits/abc123/check-runs?per_page=100")
     printf '%s\\n' '{"check_runs":[{"name":"offline","status":"in_progress","conclusion":null},{"name":"gates","status":"completed","conclusion":"success"}]}'
