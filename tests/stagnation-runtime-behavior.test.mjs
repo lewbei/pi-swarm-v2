@@ -13,7 +13,8 @@ const outputs = {
   syntaxFailure: { stdout: "SyntaxError: invalid syntax", exitCode: 2 },
   publicFailure: { stdout: "FAIL on PUBLIC case #1", exitCode: 3 },
   pytestPartial: { stdout: "2 passed, 1 failed", exitCode: 4 },
-  pytestImproved: { stdout: "4 passed, 1 failed", exitCode: 5 },
+  pytestEqual: { stdout: "3 passed, 1 failed", exitCode: 5 },
+  pytestImproved: { stdout: "4 passed, 1 failed", exitCode: 6 },
 };
 
 function evaluateSequence(sequence) {
@@ -30,8 +31,8 @@ function evaluateSequence(sequence) {
       verifierStatus: "SUCCEEDED",
       artifactSha256: `artifact-${index + 1}`,
     };
-    revision.sprReward = evaluateRevisionSprReward(revision, branch, index + 1, parentRevisionId);
     branch.revisions.push(revision);
+    revision.sprReward = evaluateRevisionSprReward(revision, branch, index + 1, parentRevisionId);
     revisions.push(revision);
     parentRevisionId = id;
   }
@@ -44,6 +45,14 @@ test("real reward propagation keeps the high-water count and stage across regres
   assert.deepEqual(revisions.map(revision => revision.sprReward.highWaterPassedChecks), [3, 3, 3, 3]);
   assert.deepEqual(revisions.map(revision => revision.sprReward.highWaterStage),
     ["junit_partial", "junit_partial", "junit_partial", "junit_partial"]);
+  assert.equal(new Set(revisions.map(stagnationState)).size, 1);
+});
+
+test("an equal pass count with a different stage does not advance the high-water stage", () => {
+  const revisions = evaluateSequence([outputs.privateFailure, outputs.pytestEqual]);
+  assert.deepEqual(revisions.map(revision => revision.sprReward.highWaterPassedChecks), [3, 3]);
+  assert.deepEqual(revisions.map(revision => revision.sprReward.highWaterStage),
+    ["junit_partial", "junit_partial"]);
   assert.equal(new Set(revisions.map(stagnationState)).size, 1);
 });
 

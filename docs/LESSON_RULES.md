@@ -32,7 +32,7 @@ The CI job is `.github/workflows/lesson-gates.yml`.
 | S8 | regressed partial progress had repeating gate keys but nonrepeating diagnostic keys, so policy evaluation was skipped | `policyOpportunity` uses `stagnationState` for its repetition history | `tests/policy-opportunity.test.mjs` compares a 3-to-2 regression with a repeated-3 control |
 | S9 | a current suite with zero executed assertions was classified `PASS` | the current-engineering classifier requires `pass > 0` | `tests/offline-suite-classifier.test.mjs` feeds all-skipped and all-TODO counts and requires `FAIL` |
 | S10 | free-form NIM decision prose could authorize headers, wrong models, substrings and rejection wording | `verification/nim-model-authorization.json` is a machine-readable `AUTHORIZED` receipt bound to the exact model and runtime SHA-256 | `tests/nim-model-guard.test.mjs` covers wrong model, wrong runtime hash, missing decision, inactive status and runtime/receipt mismatch |
-| S11 | Node reports a callback-less `test("placeholder")` as `pass 1`, so TAP counts cannot prove execution | `scripts/check-test-callbacks.mjs` rejects one-argument `test`/`it` registrations, including named, namespace and assignment aliases, before the offline matrix runs | `tests/test-callback-lint.test.mjs` covers aliases, valid callbacks, skipped options, comments, strings, property `.test`, and multiline calls |
+| S11 | Node reports a callback-less `test("placeholder")` as `pass 1`, so TAP counts cannot prove execution | `scripts/test-callback-guard.cjs` patches `node:test` at runtime and rejects fewer than two arguments, covering aliases, wrappers, re-exports and spread calls by behavior | `tests/test-callback-guard.test.mjs` covers direct, aliased, namespaced, wrapped and CommonJS calls plus valid callbacks, skipped options and spread arguments |
 | S12 | exact source-substring checks survived high-water dataflow mutations | the runtime behavioral harness executes `evaluateRevisionSprReward` and `stagnationState` on regression and improvement sequences | a scratch runtime with `highWaterPassedChecks: baseSpr.passedChecks` keeps static sync green but fails the behavioral harness |
 
 ## Deletion count
@@ -55,7 +55,7 @@ behavior, which the request excludes and `AGENTS.md` forbids.
 
 - The artifact-hash fix changes `pi_swarm.mjs`, and the branch adds
   `reports/phase9-artifact-fix/**` and `tests/fixtures/matched-run/**`. Acorn is
-  a dev-only parser dependency for the callback lint; no production dependency,
+  a dev-only parser dependency for NIM runtime-source parsing; no production dependency,
   CLI, schema, memory, replay or champion-selection change was made.
   `docs/cloud-package.json` and `AGENTS.md` remain untouched.
 - The CI gate is the bounded plain-Node explicit-state checker. A TLA+ model
@@ -67,5 +67,5 @@ behavior, which the request excludes and `AGENTS.md` forbids.
   pinned Docker checker remains the acceptance gate and is unchanged.
 - The full `npm test` suite was already red before this work (221 of 1264
   failing because the pinned Docker image `python@sha256:da047c...` is absent
-  on this host). The new gates need no Docker and must pass on a clean
-  checkout, not only in a working tree with installed dependencies.
+  on this host). The new gates need no Docker. CI installs the locked dev
+  dependencies first, and the gates must pass from that clean installed checkout.

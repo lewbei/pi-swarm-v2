@@ -12,6 +12,7 @@ const GATES = [
   { name: "plan-rsi sync lint", args: ["scripts/plan-rsi-sync-lint.mjs"] },
   { name: "plan-rsi lint proof", args: ["--test", "tests/plan-rsi-sync-lint.test.mjs"] },
   { name: "stagnation model", args: ["verification/stagnation-model.mjs"] },
+  { name: "stagnation sync", args: ["verification/stagnation-gate/check-sync.mjs"] },
   { name: "stagnation model proof", args: ["--test", "tests/stagnation-model.test.mjs"] },
   { name: "stagnation runtime behavior", args: ["--test", "tests/stagnation-runtime-behavior.test.mjs"] },
   { name: "guard ordering proof", args: ["--test", "tests/offline-guard-ordering.test.mjs"] },
@@ -27,8 +28,7 @@ const GATES = [
   { name: "policy opportunity proof", args: ["--test", "tests/policy-opportunity.test.mjs"] },
   { name: "offline classifier proof", args: ["--test", "tests/offline-suite-classifier.test.mjs"] },
   { name: "nim model guard proof", args: ["--test", "tests/nim-model-guard.test.mjs"] },
-  { name: "test callback lint", args: ["scripts/check-test-callbacks.mjs"] },
-  { name: "test callback proof", args: ["--test", "tests/test-callback-lint.test.mjs"] },
+  { name: "test callback guard proof", args: ["--test", "tests/test-callback-guard.test.mjs"] },
 ];
 
 let failed = 0;

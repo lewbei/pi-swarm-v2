@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const guard = path.join(repo, "scripts/test-callback-guard.cjs");
+
+function run(source) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "test-callback-guard-"));
+  try {
+    const fixture = path.join(dir, "fixture.mjs");
+    writeFileSync(fixture, source);
+    return spawnSync(process.execPath, ["--require", guard, fixture], { encoding: "utf8", timeout: 10_000 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("direct, aliased, namespaced and wrapped callback-less registrations fail", () => {
+  for (const source of [
+    'import { test } from "node:test"; test("placeholder");',
+    'import { test as registerTest } from "node:test"; registerTest("placeholder");',
+    'import * as suite from "node:test"; suite.test("placeholder");',
+    'import { test } from "node:test"; const register = (...args) => test(...args); register("placeholder");',
+    'import { createRequire } from "node:module"; const require = createRequire(import.meta.url); const { test: registerTest } = require("node:test"); registerTest("placeholder");',
+  ]) {
+    const result = run(source);
+    assert.notEqual(result.status, 0, source);
+    assert.match(result.stderr, /Callback-less test registration/);
+  }
+});
+
+test("valid callbacks, skipped options and spread arguments pass", () => {
+  for (const source of [
+    'import { test } from "node:test"; test("runs", () => {});',
+    'import { test } from "node:test"; test("skipped", { skip: true });',
+    'import { test } from "node:test"; const args = ["runs", () => {}]; test(...args);',
+  ]) {
+    const result = run(source);
+    assert.equal(result.status, 0, result.stderr);
+  }
+});

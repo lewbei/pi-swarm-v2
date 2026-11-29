@@ -23,9 +23,13 @@ const validAuthorization = {
   fromModel: 'google/diffusiongemma-26b-a4b-it',
   runtimeSha256,
 };
+const validReceipt = {
+  approvedModel: model,
+  status: 'ACTIVE',
+  substitution: { from: 'google/diffusiongemma-26b-a4b-it', to: model, decidedAt: validAuthorization.authorizedAt },
+};
 
-async function guard({ authorization = validAuthorization, receipt = { approvedModel: model, status: 'ACTIVE' },
-  runtime = source } = {}) {
+async function guard({ authorization = validAuthorization, receipt = validReceipt, runtime = source } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'nim-guard-test-'));
   try {
     const runtimePath = path.join(dir, 'runtime.mjs');
@@ -67,6 +71,26 @@ test('the old end-of-life model remains recorded as the substitution source', as
     new URL('../verification/nim-model-receipt.json', import.meta.url), 'utf8'));
   assert.equal(receipt.substitution.from, 'google/diffusiongemma-26b-a4b-it');
   assert.equal(receipt.substitution.fromStatus, 'END_OF_LIFE');
+});
+
+test('the runtime model parser ignores comments and string literals', () => {
+  const spoofed = `// const DIFFUSIONGEMMA_MODEL = "nvidia/approved-model";\n`
+    + 'const note = "const DIFFUSIONGEMMA_MODEL = \\"nvidia/approved-model\\";";\n'
+    + 'const DIFFUSIONGEMMA_MODEL = "nvidia/real-model";\n';
+  assert.equal(configuredModelFromSource(spoofed), 'nvidia/real-model');
+});
+
+test('authorization provenance must match the model receipt', async () => {
+  const invalid = [
+    { ...validAuthorization, authorizedAt: undefined },
+    { ...validAuthorization, authorizedAt: 'not-a-date' },
+    { ...validAuthorization, authorizedAt: '2999-01-01T00:00:00Z' },
+    { ...validAuthorization, authorizedBy: '' },
+    { ...validAuthorization, fromModel: 'nvidia/other-model' },
+  ];
+  for (const authorization of invalid) assert.equal((await guard({ authorization })).ok, false);
+  const mismatched = { ...validReceipt, substitution: { ...validReceipt.substitution, to: 'nvidia/other-model' } };
+  assert.equal((await guard({ receipt: mismatched })).ok, false);
 });
 
 test('a runtime model different from the approved receipt fails', async () => {
