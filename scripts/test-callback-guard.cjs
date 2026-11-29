@@ -32,11 +32,24 @@ const guardedOnly = wrap("only", original.only);
 guardedTest.test = guardedTest;
 guardedTest.it = guardedIt;
 guardedTest.only = guardedOnly;
+guardedIt.test = guardedTest;
+guardedIt.it = guardedIt;
 guardedIt.only = guardedOnly;
+guardedOnly.test = guardedTest;
+guardedOnly.it = guardedIt;
+guardedOnly.only = guardedOnly;
 Object.assign(guardedTest, original);
+Object.assign(guardedIt, original);
+Object.assign(guardedOnly, original);
 guardedTest.test = guardedTest;
 guardedTest.it = guardedIt;
 guardedTest.only = guardedOnly;
+guardedIt.test = guardedTest;
+guardedIt.it = guardedIt;
+guardedIt.only = guardedOnly;
+guardedOnly.test = guardedTest;
+guardedOnly.it = guardedIt;
+guardedOnly.only = guardedOnly;
 
 const originalLoad = Module._load;
 Module._load = function guardedNodeTestLoad(request, parent, isMain) {
