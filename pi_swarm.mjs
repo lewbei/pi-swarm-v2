@@ -2444,7 +2444,7 @@ async function loadDotEnv() {
   }
 }
 
-async function configureDiffusionGemma() {
+export async function configureDiffusionGemma() {
   if (!process.env.NVIDIA_API_KEY || process.env.PI_PROVIDER || process.env.PI_MODEL) return null;
 
   const configDir = await mkdtemp(path.join(tmpdir(), "pi-swarm-model-config-"));

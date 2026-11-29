@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parse } from 'acorn';
 
 export function approvedModelFromReceipt(receipt) {
@@ -34,6 +36,32 @@ export function configuredModelFromSource(source) {
   }
 }
 
+async function configuredModelFromRuntime(runtimePath) {
+  const keys = ["NVIDIA_API_KEY", "PI_PROVIDER", "PI_MODEL", "PI_CODING_AGENT_DIR"];
+  const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  let configDir = null;
+  try {
+    process.env.NVIDIA_API_KEY = "nim-model-guard-probe";
+    delete process.env.PI_PROVIDER;
+    delete process.env.PI_MODEL;
+    const runtime = await import(`${pathToFileURL(runtimePath).href}?nim-model-guard=${Date.now()}`);
+    if (typeof runtime.configureDiffusionGemma !== "function") return null;
+    configDir = await runtime.configureDiffusionGemma();
+    if (!configDir) return null;
+    const config = JSON.parse(await readFile(path.join(configDir, "models.json"), "utf8"));
+    const provider = Object.values(config.providers || {})[0];
+    return provider?.models?.[0]?.id || null;
+  } catch {
+    return null;
+  } finally {
+    if (configDir) await rm(configDir, { recursive: true, force: true }).catch(() => {});
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
+}
+
 export async function checkNimModelGuard({ runtimePath, receiptPath, authorizationPath }) {
   const [source, receiptText, authorizationText] = await Promise.all([
     readFile(runtimePath, 'utf8'),
@@ -43,7 +71,7 @@ export async function checkNimModelGuard({ runtimePath, receiptPath, authorizati
   const receipt = JSON.parse(receiptText);
   const authorization = JSON.parse(authorizationText);
   const approved = approvedModelFromReceipt(receipt);
-  const configured = configuredModelFromSource(source);
+  const configured = await configuredModelFromRuntime(runtimePath);
   const runtimeSha256 = createHash('sha256').update(source).digest('hex');
   if (!configured || !approved) {
     return { ok: false, reason: 'missing configured or approved model', configured, approved };
@@ -71,9 +99,11 @@ export async function checkNimModelGuard({ runtimePath, receiptPath, authorizati
   if (typeof authorization.authorizedBy !== 'string' || !authorization.authorizedBy.trim()) {
     return { ok: false, reason: 'model substitution authorization is missing its authorizer', configured, approved };
   }
-  if (authorization.fromModel !== receipt.substitution?.from
-    || receipt.substitution?.to !== approved
-    || Date.parse(receipt.substitution?.decidedAt) !== timestamp) {
+  if (!receipt.substitution?.from
+    || authorization.fromModel !== receipt.substitution.from
+    || receipt.substitution.to !== approved
+    || authorization.authorizedBy !== receipt.substitution.authorizedBy
+    || Date.parse(receipt.substitution.decidedAt) !== timestamp) {
     return { ok: false, reason: 'model substitution authorization does not match the receipt provenance',
       configured, approved };
   }

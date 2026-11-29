@@ -1,17 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, symlink } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   approvedModelFromReceipt,
   configuredModelFromSource,
   checkNimModelGuard,
 } from '../verification/nim-model-guard.mjs';
 
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const model = 'nvidia/nemotron-3.5-bolt-e4b';
-const source = `const DIFFUSIONGEMMA_MODEL = "${model}";\n`;
+const source = readFileSync(path.join(repo, "pi_swarm.mjs"), "utf8");
 const runtimeSha256 = createHash('sha256').update(source).digest('hex');
 const validAuthorization = {
   schemaVersion: 1,
@@ -26,7 +29,8 @@ const validAuthorization = {
 const validReceipt = {
   approvedModel: model,
   status: 'ACTIVE',
-  substitution: { from: 'google/diffusiongemma-26b-a4b-it', to: model, decidedAt: validAuthorization.authorizedAt },
+  substitution: { from: 'google/diffusiongemma-26b-a4b-it', to: model, decidedAt: validAuthorization.authorizedAt,
+    authorizedBy: validAuthorization.authorizedBy },
 };
 
 async function guard({ authorization = validAuthorization, receipt = validReceipt, runtime = source } = {}) {
@@ -36,6 +40,7 @@ async function guard({ authorization = validAuthorization, receipt = validReceip
     const receiptPath = path.join(dir, 'receipt.json');
     const authorizationPath = path.join(dir, 'authorization.json');
     await writeFile(runtimePath, runtime);
+    await symlink(path.join(repo, "verification"), path.join(dir, "verification"), "dir");
     await writeFile(receiptPath, JSON.stringify(receipt));
     await writeFile(authorizationPath, JSON.stringify(authorization));
     return await checkNimModelGuard({ runtimePath, receiptPath, authorizationPath });
@@ -94,9 +99,29 @@ test('authorization provenance must match the model receipt', async () => {
 });
 
 test('a runtime model different from the approved receipt fails', async () => {
-  const result = await guard({ runtime: 'const DIFFUSIONGEMMA_MODEL = "nvidia/other-model";\n' });
+  const result = await guard({ runtime: source.replaceAll(model, "nvidia/other-model") });
   assert.equal(result.ok, false);
   assert.match(result.reason, /differs/i);
+});
+
+test('the guard observes the model written by the real configuration path', async () => {
+  const mutated = source.replace("id: DIFFUSIONGEMMA_MODEL", 'id: "nvidia/unapproved-model"')
+    .replace("process.env.PI_MODEL = DIFFUSIONGEMMA_MODEL", 'process.env.PI_MODEL = "nvidia/unapproved-model"');
+  const authorization = { ...validAuthorization,
+    runtimeSha256: createHash('sha256').update(mutated).digest('hex') };
+  const result = await guard({ runtime: mutated, authorization });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /differs/i);
+});
+
+test('authorizer and source-model provenance must match the receipt', async () => {
+  const wrongAuthorizer = { ...validReceipt,
+    substitution: { ...validReceipt.substitution, authorizedBy: 'different actor' } };
+  assert.equal((await guard({ receipt: wrongAuthorizer })).ok, false);
+  const missingSource = { ...validReceipt,
+    substitution: { ...validReceipt.substitution, from: undefined } };
+  const authorization = { ...validAuthorization, fromModel: undefined };
+  assert.equal((await guard({ receipt: missingSource, authorization })).ok, false);
 });
 
 test('a missing or non-authorized decision fails', async () => {
