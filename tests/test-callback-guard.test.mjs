@@ -23,6 +23,18 @@ function run(source) {
 test("direct, aliased, namespaced and wrapped callback-less registrations fail", () => {
   for (const source of [
     'import { test } from "node:test"; test("placeholder");',
+    'import { test } from "node:test"; test.test("placeholder");',
+    'import { test } from "node:test"; test.it("placeholder");',
+    'import { test, mock } from "node:test"; const wrapped = mock.fn(test); wrapped("placeholder");',
+    'import { test } from "node:test"; test("placeholder", undefined);',
+    'import { test } from "node:test"; test("placeholder", null);',
+    'import { test } from "node:test"; test("placeholder", {});',
+    'import { test } from "node:test"; test("placeholder", { skip: false });',
+    'import { test } from "node:test"; test("placeholder", 0);',
+    'import { test } from "node:test"; test("placeholder", false);',
+    'import { test } from "node:test"; test("placeholder", "");',
+    'import { test } from "node:test"; test("placeholder", []);',
+    'import { test } from "node:test"; const args = ["placeholder", { skip: false }]; test(...args);',
     'import { test as registerTest } from "node:test"; registerTest("placeholder");',
     'import test from "node:test"; test("placeholder");',
     'import { test, only } from "node:test"; test.only("placeholder");',
@@ -42,6 +54,7 @@ test("valid callbacks, skipped options and spread arguments pass", () => {
     'import { test } from "node:test"; test("runs", () => {});',
     'import { test } from "node:test"; test.only("runs", () => {});',
     'import { test } from "node:test"; test("skipped", { skip: true });',
+    'import { test } from "node:test"; test("todo", { todo: true });',
     'import { test } from "node:test"; const args = ["runs", () => {}]; test(...args);',
   ]) {
     const result = run(source);

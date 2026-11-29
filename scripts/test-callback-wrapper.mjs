@@ -1,8 +1,16 @@
 const original = globalThis[Symbol.for("pi-swarm.node-test-original")];
 
+function missingCallback(args) {
+  if (args.slice(1).some(value => typeof value === "function")) return false;
+  const options = args[1];
+  const explicitSkipOrTodo = args.length === 2 && options && typeof options === "object"
+    && !Array.isArray(options) && (options.skip || options.todo);
+  return !explicitSkipOrTodo;
+}
+
 function wrap(name, fn) {
   const guarded = function callbackRequiredTest(...args) {
-    if (args.length < 2) throw new Error(`Callback-less ${name} registration is not allowed`);
+    if (missingCallback(args)) throw new Error(`Callback-less ${name} registration is not allowed`);
     return fn.apply(this, args);
   };
   Object.assign(guarded, fn);
