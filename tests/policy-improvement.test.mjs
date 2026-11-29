@@ -47,6 +47,7 @@ async function run(scenario = "win", options = {}) {
   if (options.mutation === "runtime") {
     runScript = path.join(outRoot, "runtime-copy.mjs");
     await cp(script, runScript);
+    await cp(path.join(root, "verification"), path.join(outRoot, "verification"), { recursive: true });
   }
   const env = { ...process.env, PI_PROVIDER: "mock", PI_MODEL: "mock",
     PI_SWARM_SDK_MODULE: path.join(root, "tests/mocks/policy-improvement-sdk.mjs"),

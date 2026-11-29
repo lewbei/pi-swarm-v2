@@ -14,7 +14,6 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import { openDurableStore, consumeEvent, pendingOutbox, stateSnapshot } from "./verification/phase3-durable-store.mjs";
 import { LeaseTable } from "./verification/phase3-lease.mjs";
 import { ResourceLedger } from "./verification/phase3-resource-ledger.mjs";
 import { EvaluatorRegistry, validateReceipt, evaluateAcceptanceAndCommit } from "./verification/phase3-evaluator.mjs";
@@ -2719,8 +2718,11 @@ function comparisonResponseResult(response, input, inputSha256) {
   try { value = parseJsonReply(response, true); }
   catch { throw new Error("Comparison response is not valid JSON"); }
   if (!process.env.PI_SWARM_SDK_MODULE && value && typeof value === "object" && !Array.isArray(value)) {
-    if (typeof value.inputSha256 === "string" && value.inputSha256 !== inputSha256
-      && (/^[a-f0-9]{16,64}$/i.test(value.inputSha256) || value.inputSha256 === "the supplied digest")) {
+    const echoed = value.inputSha256;
+    const truncatedEcho = typeof echoed === "string" && /^[a-f0-9]{16,64}$/i.test(echoed)
+      && inputSha256.startsWith(echoed.toLowerCase());
+    if (typeof echoed === "string" && echoed !== inputSha256
+      && (echoed === "the supplied digest" || truncatedEcho)) {
       value.inputSha256 = inputSha256;
     }
   }
@@ -6111,9 +6113,7 @@ export function parseBranchPlan(text) {
     strategy: (typeof normalizedStrategy === "string" && normalizedStrategy.trim())
       ? normalizedStrategy
       : (typeof normalizedInstruction === "string" && normalizedInstruction.trim() ? value.summary : normalizedStrategy),
-    instruction: (typeof normalizedInstruction === "string" && normalizedInstruction.trim())
-      ? normalizedInstruction
-      : normalizedStrategy,
+    instruction: normalizedInstruction,
     focus: rawAssignment.focus === undefined
       ? (Array.isArray(rawAssignment.instruction)
           && rawAssignment.instruction.length > 0
@@ -9283,6 +9283,7 @@ async function showScoreboard(source, watch) {
 }
 
 async function writeAaciGovernanceReceipt({ report, task, out }) {
+  const { openDurableStore, consumeEvent, pendingOutbox, stateSnapshot } = await import("./verification/phase3-durable-store.mjs");
   const dir = path.join(out, "aaci-governance");
   await mkdir(dir, { recursive: true });
   const store = openDurableStore(path.join(dir, "governance.sqlite"));
