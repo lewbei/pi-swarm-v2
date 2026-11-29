@@ -5,12 +5,25 @@
 // command ran. A verbal promise not to merge was not enough.
 import { spawnSync } from "node:child_process";
 
+function latestChecksByName(checks) {
+  const latest = new Map();
+  const stamp = check => Date.parse(check?.started_at || check?.completed_at || "") || 0;
+  const id = check => Number(check?.id) || 0;
+  for (const check of checks || []) {
+    const key = check?.name || "(unnamed)";
+    const current = latest.get(key);
+    if (!current || stamp(check) > stamp(current)
+      || (stamp(check) === stamp(current) && id(check) >= id(current))) latest.set(key, check);
+  }
+  return [...latest.values()];
+}
+
 export function checkMergeReadiness({ state, mergeable, checks }) {
   const reasons = [];
   const normalizedState = String(state || "").toUpperCase();
   if (normalizedState !== "OPEN") reasons.push(`pull request state is ${state}, not OPEN`);
   if (mergeable !== true) reasons.push(`pull request mergeable is ${mergeable}, not true`);
-  const badChecks = (checks || []).filter(check => check.status !== "completed" || check.conclusion !== "success");
+  const badChecks = latestChecksByName(checks).filter(check => check.status !== "completed" || check.conclusion !== "success");
   if (badChecks.length) {
     reasons.push(...badChecks.map(check => `${check.name}: status=${check.status} conclusion=${check.conclusion}`));
   }

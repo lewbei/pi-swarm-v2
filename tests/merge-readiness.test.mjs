@@ -35,6 +35,25 @@ test("all checks green and an open mergeable PR pass the gate", () => {
   }
 });
 
+test("a superseded cancelled check does not block a later successful rerun", () => {
+  const result = checkMergeReadiness({ state: "open", mergeable: true, checks: [
+    { id: 1, name: "offline", status: "completed", conclusion: "cancelled", started_at: "2026-11-28T15:20:33Z" },
+    { id: 2, name: "offline", status: "completed", conclusion: "success", started_at: "2026-11-29T00:47:10Z" },
+    { id: 3, name: "gates", status: "completed", conclusion: "success", started_at: "2026-11-29T00:47:10Z" },
+  ] });
+  assert.equal(result.ok, true, JSON.stringify(result.reasons));
+});
+
+test("a newer pending run overrides an older successful run", () => {
+  const result = checkMergeReadiness({ state: "open", mergeable: true, checks: [
+    { id: 1, name: "offline", status: "completed", conclusion: "success", started_at: "2026-11-28T15:20:33Z" },
+    { id: 2, name: "offline", status: "in_progress", conclusion: null, started_at: "2026-11-29T00:47:10Z" },
+    { id: 3, name: "gates", status: "completed", conclusion: "success", started_at: "2026-11-29T00:47:10Z" },
+  ] });
+  assert.equal(result.ok, false);
+  assert.ok(result.reasons.some(reason => reason.includes("offline: status=in_progress")));
+});
+
 test("an unmergeable or already closed PR is rejected", () => {
   assert.equal(checkMergeReadiness({ state: "OPEN", mergeable: false, checks: [] }).ok, false);
   assert.equal(checkMergeReadiness({ state: "MERGED", mergeable: true, checks: [] }).ok, false);
