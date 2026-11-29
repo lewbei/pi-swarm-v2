@@ -12,7 +12,7 @@ One property, one harm, in plain words:
 - **Property.** A branch whose measured progress never improves past its best earlier value must stagnate before it reaches the expansion ceiling.
 - **Harm if broken.** A regressed R2 revision produces a fresh progress state, so `repeatedProgress` never fires. The branch keeps spending expansions R3..R6 on a problem it already failed and ends `INTERRUPTED` at `maximum_expansions_reached_after_evaluation`. Commit `cdd91d5` fixed exactly this by tracking `highWaterPassedChecks`.
 
-There are two checks. The TLA+ models are authoritative when step ordering or the gate projection is in question. The plain-Node checker is a fast precheck that needs no Java.
+There are three layers. The TLA+ models are authoritative for step ordering. The runtime behavioral harness is authoritative for high-water dataflow because it executes the real reward and gate-key functions. The plain-Node model is the fast projection precheck. All three need to agree.
 
 Four defects are guarded. The first is the pre-`cdd91d5` raw `passedChecks` projection. The second is a per-revision artifact hash: `stagnationState` used to add `reviewedArtifact: revision.artifactSha256` on an `llm_judge_reject`, so six repeated judge rejections produced six different gate keys. The third is a varying nonzero `exitCode`, which made every failed revision a fresh key even when no measured progress changed. The fourth is a varying `failureStage` caused by dropping high-water stage propagation. The artifact hash and exit code were removed from the gate key; artifact, exit-code and stage variations remain negative controls in the Node model.
 
@@ -33,12 +33,13 @@ A real result must show both fixed configs passing all invariants and both buggy
 ```
 node verification/stagnation-model.mjs
 node --test tests/stagnation-model.test.mjs
+node --test tests/stagnation-runtime-behavior.test.mjs
 node verification/stagnation-gate/check-sync.mjs
 ```
 
-All three need only the repo's pinned Node. No Java, TLA+, Docker, Pi SDK, credentials, or network. The CI job `lesson-gates` in `.github/workflows/lesson-gates.yml` runs the first two through `node scripts/verify-lesson-gates.mjs`.
+All four need only the repo's pinned Node. No Java, TLA+, Docker, Pi SDK, credentials, or network. The CI job `lesson-gates` in `.github/workflows/lesson-gates.yml` runs them through `node scripts/verify-lesson-gates.mjs`.
 
-`check-sync.mjs` fails when a transcribed expression disappears from `pi_swarm.mjs`, or when a forbidden expression returns. The forbidden list contains `reviewedArtifact: revision.artifactSha256` and the old `exitCode: revision.checks.status === "FAIL"` key. It reads the repo copy by default and accepts a different path as its first argument. Passing it with a scratch path is how the skill proves the gate can catch a break. The exact demonstration is below under "Prove it before you hand off".
+`check-sync.mjs` is a drift precheck. It fails when a transcribed expression disappears from `pi_swarm.mjs`, or when a forbidden expression returns. It cannot prove dataflow by itself, so the runtime behavioral harness is mandatory. The forbidden list contains `reviewedArtifact: revision.artifactSha256` and the old `exitCode: revision.checks.status === "FAIL"` key. The sync command reads the repo copy by default and accepts a different path as its first argument.
 
 The model CLI prints five projections. `fixed projection ... invariant holds`, `buggy projection ... INVARIANT VIOLATED`, `artifact projection ... INVARIANT VIOLATED`, `exit-code projection ... INVARIANT VIOLATED`, and `stage projection ... INVARIANT VIOLATED`. The last three are guards for the live artifact, exit-code and stage defects. All five must hold for the checker to exit zero.
 
@@ -70,10 +71,10 @@ The models hold `checks.status`, `verdict.decision`, worker/verifier status and 
 
 Follow this once after any change to the covered code:
 
-1. Run all three commands above on the unchanged tree. They must pass.
+1. Run all four commands above on the unchanged tree. They must pass.
 2. Run both authoritative TLA+ models through `/statechart` and confirm the result described above: both fixed configs pass every invariant and both buggy configs break `NoCeilingBeforeStagnation` with the shortest path from Revision 1 to the expansion ceiling ending `INTERRUPTED`.
-3. Prove the sync gate catches each defect on scratch copies outside the repo, in `/tmp/opencode/stagnation-scratch/`. For the raw-key break, replace `passedChecks: revision.sprReward.highWaterPassedChecks ?? revision.sprReward.passedChecks` with `passedChecks: revision.sprReward.passedChecks`. For the predicate break, replace `const improvedHighWater = prevHighWater === null || baseSpr.passedChecks > prevHighWater;` with `const improvedHighWater = true;`. For the count break, replace `prevHighWater` with `baseSpr.passedChecks` in `const highWaterPassedChecks = improvedHighWater ? baseSpr.passedChecks : prevHighWater;`. For the stage break, replace the `highWaterStage` ternary with `const highWaterStage = baseSpr.failureStage;`. For the artifact break, add `...(revision.sprReward.failureStage === "llm_judge_reject" ? { reviewedArtifact: revision.artifactSha256 } : {})` after the `failureStage` line in `stagnationState`. For the exit-code break, add `exitCode: revision.checks.status === "FAIL" ? revision.checks.exitCode : null` to that object. Run `check-sync.mjs` with each scratch path and expect `sync FAILED`, then delete the scratch directory.
-4. Drop the scratch changes. Confirm all three commands pass again.
+3. Prove the sync gate catches each defect on scratch copies outside the repo, in `/tmp/opencode/stagnation-scratch/`. For the raw-key break, replace `passedChecks: revision.sprReward.highWaterPassedChecks ?? revision.sprReward.passedChecks` with `passedChecks: revision.sprReward.passedChecks`. For the predicate break, replace `const improvedHighWater = prevHighWater === null || baseSpr.passedChecks > prevHighWater;` with `const improvedHighWater = true;`. For the count break, replace `prevHighWater` with `baseSpr.passedChecks` in `const highWaterPassedChecks = improvedHighWater ? baseSpr.passedChecks : prevHighWater;`. For the stage-computation break, replace the `highWaterStage` ternary with `const highWaterStage = baseSpr.failureStage;`. For the stage-key break, replace `failureStage: revision.sprReward.highWaterStage ?? revision.sprReward.failureStage` with `failureStage: revision.sprReward.failureStage`. For the artifact break, add `...(revision.sprReward.failureStage === "llm_judge_reject" ? { reviewedArtifact: revision.artifactSha256 } : {})` after the `failureStage` line in `stagnationState`. For the exit-code break, add `exitCode: revision.checks.status === "FAIL" ? revision.checks.exitCode : null` to that object. Run `check-sync.mjs` with each scratch path and expect `sync FAILED`, then delete the scratch directory.
+4. Drop the scratch changes. Confirm all four commands pass again.
 5. Report both counterexamples in code words, not as bare model results.
 
 The `/statechart` skill applies to the TLA+ model, not to the plain-Node checker. The plain-Node checker prints the sequence, and that printed sequence is the path.
@@ -82,6 +83,7 @@ The `/statechart` skill applies to the TLA+ model, not to the plain-Node checker
 
 - Covered files and functions: `pi_swarm.mjs` `repeatedProgress`, `stagnationState`, `highWaterPassedChecks` computation, `stagnationHistory`, the stagnation and `maxExpansions` gates. `progressState` is a diagnostic wrapper outside the gate.
 - Model: `verification/stagnation-model.mjs`, now with five projections: fixed high-water, pre-`cdd91d5` raw, artifact-key, exit-code-key and stage-key. Proof: `tests/stagnation-model.test.mjs`, including real exported `stagnationState` tests with six distinct artifact hashes and six distinct nonzero exit codes, plus mutation tests for the high-water predicate, count and stage propagation.
+- Runtime behavior: `tests/stagnation-runtime-behavior.test.mjs` executes `evaluateRevisionSprReward` and `stagnationState` on real regression and improvement sequences. It accepts `PI_SWARM_RUNTIME_MODULE` so a scratch mutation can be tested without changing product code.
 - Formal models: `verification/stagnation-gate/Stagnation.tla` with `Fixed.cfg` (`Hold = TRUE`) and `Buggy.cfg` (`Hold = FALSE`), plus `verification/stagnation-gate/StagnationArtifact.tla` with `ArtifactFixed.cfg` (`IncludeArtifact = FALSE`) and `ArtifactBuggy.cfg` (`IncludeArtifact = TRUE`). Reader labels in `verification/stagnation-gate/view.mjs`. Sync gate in `verification/stagnation-gate/check-sync.mjs`.
 - Bounds: sequences of length 6 over 4 `passedChecks` values; `maxExpansions = 6`, `maxStagnantExpansions = 2`; single branch; other progress-state fields held constant. The artifact model covers repeated `llm_judge_reject` with no criteria catalog and no SDK-module substitution.
 - The property is parameter-sensitive, not universal. It holds for the runtime-valid pairs `(2,1) (3,1) (3,2) (6,1) (6,2)`, but the fixed projection also fails at `(maxExpansions=2, maxStagnantExpansions=2)`: two expansions cannot both repeat twice. Only claim the invariant inside the documented bounds.

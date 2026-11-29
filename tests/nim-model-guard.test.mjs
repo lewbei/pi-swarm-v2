@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,86 +10,92 @@ import {
   checkNimModelGuard,
 } from '../verification/nim-model-guard.mjs';
 
-const runtimePath = new URL('../pi_swarm.mjs', import.meta.url);
-const receiptPath = new URL('../verification/nim-model-receipt.json', import.meta.url);
-const decisionLogPath = new URL('../.audit/integrate-verified-phase-3-6-modules-int.tsv', import.meta.url);
+const model = 'nvidia/nemotron-3.5-bolt-e4b';
+const source = `const DIFFUSIONGEMMA_MODEL = "${model}";\n`;
+const runtimeSha256 = createHash('sha256').update(source).digest('hex');
+const validAuthorization = {
+  schemaVersion: 1,
+  approvedModel: model,
+  decision: 'AUTHORIZED',
+  status: 'ACTIVE',
+  authorizedAt: '2026-11-27T01:15:00Z',
+  authorizedBy: 'user instruction',
+  fromModel: 'google/diffusiongemma-26b-a4b-it',
+  runtimeSha256,
+};
 
-test('approved model is parsed from the receipt', () => {
+async function guard({ authorization = validAuthorization, receipt = { approvedModel: model, status: 'ACTIVE' },
+  runtime = source } = {}) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'nim-guard-test-'));
+  try {
+    const runtimePath = path.join(dir, 'runtime.mjs');
+    const receiptPath = path.join(dir, 'receipt.json');
+    const authorizationPath = path.join(dir, 'authorization.json');
+    await writeFile(runtimePath, runtime);
+    await writeFile(receiptPath, JSON.stringify(receipt));
+    await writeFile(authorizationPath, JSON.stringify(authorization));
+    return await checkNimModelGuard({ runtimePath, receiptPath, authorizationPath });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test('approved and configured models are parsed from their sources', () => {
   assert.equal(approvedModelFromReceipt({ approvedModel: 'x/y' }), 'x/y');
   assert.equal(configuredModelFromSource('const DIFFUSIONGEMMA_MODEL = "a/b";'), 'a/b');
 });
 
-test('runtime model matches the approved receipt and the substitution is recorded', async () => {
-  const result = await checkNimModelGuard({
-    runtimePath: runtimePath.pathname,
-    receiptPath: receiptPath.pathname,
-    decisionLogPath: decisionLogPath.pathname,
-  });
+test('a matching active authorization receipt bound to the runtime passes', async () => {
+  const result = await guard();
   assert.equal(result.ok, true);
-  assert.equal(result.configured, 'nvidia/nemotron-3.5-bolt-e4b');
+  assert.equal(result.configured, model);
   assert.equal(result.status, 'ACTIVE');
 });
 
-test('the old end-of-life model is still recorded as the substitution source', async () => {
-  const receipt = JSON.parse(await (await import('node:fs/promises')).readFile(receiptPath, 'utf8'));
+test('the committed authorization receipt matches the repository runtime', async () => {
+  const result = await checkNimModelGuard({
+    runtimePath: new URL('../pi_swarm.mjs', import.meta.url).pathname,
+    receiptPath: new URL('../verification/nim-model-receipt.json', import.meta.url).pathname,
+    authorizationPath: new URL('../verification/nim-model-authorization.json', import.meta.url).pathname,
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.configured, model);
+});
+
+test('the old end-of-life model remains recorded as the substitution source', async () => {
+  const receipt = JSON.parse(await (await import('node:fs/promises')).readFile(
+    new URL('../verification/nim-model-receipt.json', import.meta.url), 'utf8'));
   assert.equal(receipt.substitution.from, 'google/diffusiongemma-26b-a4b-it');
   assert.equal(receipt.substitution.fromStatus, 'END_OF_LIFE');
 });
 
-test('a matching runtime and receipt without a substitution decision fails', async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'nim-guard-test-'));
-  try {
-    const runtimePath = path.join(dir, 'runtime.mjs');
-    const receiptPath = path.join(dir, 'receipt.json');
-    const decisionLogPath = path.join(dir, 'decision.tsv');
-    await writeFile(runtimePath, 'const DIFFUSIONGEMMA_MODEL = "nvidia/unapproved-model";\n');
-    await writeFile(receiptPath, JSON.stringify({ approvedModel: 'nvidia/unapproved-model', status: 'ACTIVE' }));
-    await writeFile(decisionLogPath, 'date\tdecision\n');
-    const result = await checkNimModelGuard({ runtimePath, receiptPath, decisionLogPath });
-    assert.equal(result.ok, false);
-    assert.match(result.reason, /substitution decision/i);
-  } finally { await rm(dir, { recursive: true, force: true }); }
+test('a runtime model different from the approved receipt fails', async () => {
+  const result = await guard({ runtime: 'const DIFFUSIONGEMMA_MODEL = "nvidia/other-model";\n' });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /differs/i);
 });
 
-test('a header, wrong-model decision, or rejection prose does not authorize substitution', async () => {
-  for (const decisionText of [
-    'date\tmodel substitution\n',
-    'date\tdecision\n2026-11-29\tmodel substitution nvidia/other-model\n',
-    'date\tdecision\n2026-11-29\trejected nvidia/unapproved-model\n',
-  ]) {
-    const dir = await mkdtemp(path.join(os.tmpdir(), 'nim-guard-test-'));
-    try {
-      const runtimePath = path.join(dir, 'runtime.mjs');
-      const receiptPath = path.join(dir, 'receipt.json');
-      const decisionLogPath = path.join(dir, 'decision.tsv');
-      await writeFile(runtimePath, 'const DIFFUSIONGEMMA_MODEL = "nvidia/unapproved-model";\n');
-      await writeFile(receiptPath, JSON.stringify({ approvedModel: 'nvidia/unapproved-model', status: 'ACTIVE' }));
-      await writeFile(decisionLogPath, decisionText);
-      const result = await checkNimModelGuard({ runtimePath, receiptPath, decisionLogPath });
-      assert.equal(result.ok, false, decisionText);
-    } finally { await rm(dir, { recursive: true, force: true }); }
+test('a missing or non-authorized decision fails', async () => {
+  for (const decision of [undefined, 'REJECTED', 'PENDING', 'authorized']) {
+    const authorization = { ...validAuthorization, decision };
+    const result = await guard({ authorization });
+    assert.equal(result.ok, false, String(decision));
   }
 });
 
-test('an inactive receipt fails even when the model matches', async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'nim-guard-test-'));
-  try {
-    const runtimePath = path.join(dir, 'runtime.mjs');
-    const receiptPath = path.join(dir, 'receipt.json');
-    const decisionLogPath = path.join(dir, 'decision.tsv');
-    await writeFile(runtimePath, 'const DIFFUSIONGEMMA_MODEL = "nvidia/unapproved-model";\n');
-    await writeFile(receiptPath, JSON.stringify({ approvedModel: 'nvidia/unapproved-model', status: 'INACTIVE' }));
-    await writeFile(decisionLogPath, 'date\tdecision\n2026-11-29\tmodel substitution nvidia/unapproved-model\n');
-    const result = await checkNimModelGuard({ runtimePath, receiptPath, decisionLogPath });
-    assert.equal(result.ok, false);
-    assert.match(result.reason, /not ACTIVE/i);
-  } finally { await rm(dir, { recursive: true, force: true }); }
+test('an authorization for another model fails', async () => {
+  const result = await guard({ authorization: { ...validAuthorization, approvedModel: 'nvidia/other-model' } });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /model/i);
 });
 
-test('a changed model string is detected as different from the approved one', async () => {
-  const receipt = JSON.parse(await (await import('node:fs/promises')).readFile(receiptPath, 'utf8'));
-  const silentlySwapped = configuredModelFromSource(
-    'const DIFFUSIONGEMMA_MODEL = "some/other-model";'
-  );
-  assert.notEqual(silentlySwapped, approvedModelFromReceipt(receipt));
+test('an authorization bound to another runtime hash fails', async () => {
+  const result = await guard({ authorization: { ...validAuthorization, runtimeSha256: '0'.repeat(64) } });
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /runtime/i);
+});
+
+test('an inactive receipt or authorization fails', async () => {
+  assert.equal((await guard({ receipt: { approvedModel: model, status: 'INACTIVE' } })).ok, false);
+  assert.equal((await guard({ authorization: { ...validAuthorization, status: 'INACTIVE' } })).ok, false);
 });

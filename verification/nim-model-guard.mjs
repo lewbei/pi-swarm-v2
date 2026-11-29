@@ -1,5 +1,4 @@
-// Guard: the production NIM model cannot change without updating the recorded
-// receipt and the decision log. Prevents a silent model substitution.
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
 export function approvedModelFromReceipt(receipt) {
@@ -11,45 +10,38 @@ export function configuredModelFromSource(source) {
   return match ? match[1] : null;
 }
 
-function substitutionDecisionRecorded(decisionText, approved) {
-  return decisionText.split(/\r?\n/).some(line => {
-    const columns = line.split("\t");
-    if (columns.length < 5) return false;
-    const status = columns[4].trim().toLowerCase();
-    const decision = columns.slice(1, 4).join(" ");
-    if (status !== "verified" || !decision.includes(approved)) return false;
-    if (/\b(?:reject|denied|blocked|refused|not authori[sz]ed)\b/i.test(decision)) return false;
-    return /\b(?:authori[sz]|substitut|changed|wired|approved)\b/i.test(decision);
-  });
-}
-
-export async function checkNimModelGuard({ runtimePath, receiptPath, decisionLogPath }) {
-  const [source, receiptText, decisionText] = await Promise.all([
+export async function checkNimModelGuard({ runtimePath, receiptPath, authorizationPath }) {
+  const [source, receiptText, authorizationText] = await Promise.all([
     readFile(runtimePath, 'utf8'),
     readFile(receiptPath, 'utf8'),
-    readFile(decisionLogPath, 'utf8'),
+    readFile(authorizationPath, 'utf8'),
   ]);
   const receipt = JSON.parse(receiptText);
+  const authorization = JSON.parse(authorizationText);
   const approved = approvedModelFromReceipt(receipt);
   const configured = configuredModelFromSource(source);
-  const substitutionRecorded = substitutionDecisionRecorded(decisionText, approved);
+  const runtimeSha256 = createHash('sha256').update(source).digest('hex');
   if (!configured || !approved) {
     return { ok: false, reason: 'missing configured or approved model', configured, approved };
   }
   if (configured !== approved) {
-    return {
-      ok: false,
-      reason: 'runtime model differs from the approved receipt; record a decision and update the receipt before changing it',
-      configured, approved, substitutionRecorded,
-    };
+    return { ok: false, reason: 'runtime model differs from the approved receipt', configured, approved };
   }
-  if (receipt.status !== 'ACTIVE') {
-    return { ok: false, reason: 'model receipt status is not ACTIVE', configured, approved,
-      status: receipt.status, substitutionRecorded };
+  if (receipt.status !== 'ACTIVE' || authorization.status !== 'ACTIVE') {
+    return { ok: false, reason: 'model receipt or authorization is not ACTIVE', configured, approved,
+      receiptStatus: receipt.status, authorizationStatus: authorization.status };
   }
-  if (!substitutionRecorded) {
-    return { ok: false, reason: 'substitution decision is not recorded in the decision log',
-      configured, approved, status: receipt.status, substitutionRecorded };
+  if (authorization.schemaVersion !== 1 || authorization.decision !== 'AUTHORIZED') {
+    return { ok: false, reason: 'model substitution authorization is missing or not AUTHORIZED', configured, approved };
   }
-  return { ok: true, configured, approved, status: receipt.status, substitutionRecorded };
+  if (authorization.approvedModel !== approved) {
+    return { ok: false, reason: 'model substitution authorization names a different model', configured, approved,
+      authorizedModel: authorization.approvedModel };
+  }
+  if (authorization.runtimeSha256 !== runtimeSha256) {
+    return { ok: false, reason: 'model substitution authorization is bound to a different runtime hash',
+      configured, approved, runtimeSha256, authorizedRuntimeSha256: authorization.runtimeSha256 };
+  }
+  return { ok: true, configured, approved, status: receipt.status, runtimeSha256,
+    authorizedAt: authorization.authorizedAt };
 }

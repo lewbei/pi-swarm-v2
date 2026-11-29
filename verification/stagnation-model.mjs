@@ -120,6 +120,7 @@ export function verifyModelSync(source) {
   const required = [
     "for (let period = 1; period <= Math.floor(history.length / 2); period++)",
     "passedChecks: revision.sprReward.highWaterPassedChecks ?? revision.sprReward.passedChecks",
+    "failureStage: revision.sprReward.highWaterStage ?? revision.sprReward.failureStage",
     "const improvedHighWater = prevHighWater === null || baseSpr.passedChecks > prevHighWater",
     "const highWaterPassedChecks = improvedHighWater ? baseSpr.passedChecks : prevHighWater",
     "const highWaterStage = improvedHighWater\n    ? baseSpr.failureStage\n    : (prevRev?.sprReward?.highWaterStage ?? prevRev?.sprReward?.failureStage ?? baseSpr.failureStage);",

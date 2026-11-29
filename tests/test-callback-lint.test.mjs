@@ -29,6 +29,22 @@ test("comments and string contents do not create findings", () => {
   `), []);
 });
 
+test("named, namespace and assignment aliases are checked", () => {
+  assert.deepEqual(names(`
+    import { test as registerTest } from "node:test";
+    registerTest("named alias");
+    import * as suite from "node:test";
+    suite.test("namespace alias");
+    const another = test;
+    another("assignment alias");
+  `), ["named alias", "namespace alias", "assignment alias"]);
+});
+
+test("regex literals and template expressions are classified correctly", () => {
+  assert.deepEqual(names('const pattern = /test("placeholder")/;\ntest("real", () => {});\n'), []);
+  assert.deepEqual(names('const value = `${test("inside expression")}`;\n'), ["inside expression"]);
+});
+
 test("property test calls are not node:test registrations", () => {
   assert.deepEqual(names('const pattern = /x/; pattern.test("x");\n'), []);
 });

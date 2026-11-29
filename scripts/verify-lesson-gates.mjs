@@ -13,6 +13,7 @@ const GATES = [
   { name: "plan-rsi lint proof", args: ["--test", "tests/plan-rsi-sync-lint.test.mjs"] },
   { name: "stagnation model", args: ["verification/stagnation-model.mjs"] },
   { name: "stagnation model proof", args: ["--test", "tests/stagnation-model.test.mjs"] },
+  { name: "stagnation runtime behavior", args: ["--test", "tests/stagnation-runtime-behavior.test.mjs"] },
   { name: "guard ordering proof", args: ["--test", "tests/offline-guard-ordering.test.mjs"] },
   { name: "checker conformance", args: ["--test", "tests/plan-rsi-checker-conformance.test.mjs"] },
   { name: "gate key coverage", args: ["verification/stagnation-gate/check-key-fields.mjs"] },

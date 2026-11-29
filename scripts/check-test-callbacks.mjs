@@ -1,109 +1,99 @@
+import { parse } from "acorn";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const identStart = char => /[A-Za-z_$]/.test(char || "");
-const identPart = char => /[A-Za-z0-9_$]/.test(char || "");
-
-function skipTrivia(source, index) {
-  let i = index;
-  while (i < source.length) {
-    if (/\s/.test(source[i])) { i++; continue; }
-    if (source.startsWith("//", i)) {
-      const end = source.indexOf("\n", i + 2);
-      i = end < 0 ? source.length : end + 1;
-      continue;
+function walk(node, visit) {
+  if (!node || typeof node !== "object") return;
+  if (typeof node.type === "string") visit(node);
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "loc" || key === "start" || key === "end") continue;
+    if (Array.isArray(value)) {
+      for (const child of value) walk(child, visit);
+    } else if (value && typeof value === "object") {
+      walk(value, visit);
     }
-    if (source.startsWith("/*", i)) {
-      const end = source.indexOf("*/", i + 2);
-      i = end < 0 ? source.length : end + 2;
-      continue;
-    }
-    break;
   }
-  return i;
 }
 
-function readString(source, index) {
-  const quote = source[index];
-  let i = index + 1;
-  let value = "";
-  while (i < source.length) {
-    const char = source[i];
-    if (char === "\\") {
-      value += source[i + 1] || "";
-      i += 2;
-      continue;
-    }
-    if (char === quote) return { end: i + 1, value };
-    value += char;
-    i++;
-  }
-  return { end: i, value };
-}
-
-function parseCall(source, open) {
-  let i = open + 1;
-  let depth = 0;
-  let argumentCount = 0;
-  let argumentHasToken = false;
-  let name = null;
-  while (i < source.length) {
-    i = skipTrivia(source, i);
-    if (i >= source.length) return null;
-    const char = source[i];
-    if (depth === 0 && char === ")") {
-      if (argumentHasToken) argumentCount++;
-      return { end: i + 1, argumentCount, name };
-    }
-    if (depth === 0 && char === ",") {
-      if (argumentHasToken) argumentCount++;
-      argumentHasToken = false;
-      i++;
-      continue;
-    }
-    if (char === "'" || char === '"' || char === "`") {
-      const string = readString(source, i);
-      if (depth === 0 && argumentCount === 0 && name === null) name = string.value;
-      argumentHasToken = true;
-      i = string.end;
-      continue;
-    }
-    if (char === "(" || char === "[" || char === "{") depth++;
-    else if (char === ")" || char === "]" || char === "}") depth--;
-    argumentHasToken = true;
-    i++;
-  }
+function propertyName(node) {
+  if (node?.type === "Identifier") return node.name;
+  if (node?.type === "Literal" && typeof node.value === "string") return node.value;
   return null;
 }
 
-export function findCallbackLessTests(source) {
-  const findings = [];
-  let i = 0;
-  while (i < source.length) {
-    i = skipTrivia(source, i);
-    if (i >= source.length) break;
-    const char = source[i];
-    if (char === "'" || char === '"' || char === "`") {
-      i = readString(source, i).end;
-      continue;
-    }
-    if (!identStart(char)) { i++; continue; }
-    let end = i + 1;
-    while (end < source.length && identPart(source[end])) end++;
-    const word = source.slice(i, end);
-    const previous = source.slice(0, i).trimEnd().slice(-1);
-    const propertyAccess = previous === "." || source.slice(Math.max(0, i - 2), i) === "?.";
-    if (!propertyAccess && (word === "test" || word === "it")) {
-      const open = skipTrivia(source, end);
-      if (source[open] === "(") {
-        const call = parseCall(source, open);
-        if (call && call.argumentCount <= 1) findings.push({ name: call.name || "<unnamed>", index: i });
-        if (call) { i = call.end; continue; }
+function isNodeTestRequire(node) {
+  return node?.type === "CallExpression" && node.callee?.type === "Identifier"
+    && node.callee.name === "require" && node.arguments?.[0]?.type === "Literal"
+    && node.arguments[0].value === "node:test";
+}
+
+function collectAliases(ast) {
+  const callable = new Set(["test", "it"]);
+  const namespaces = new Set();
+  const declarators = [];
+  walk(ast, node => {
+    if (node.type === "ImportDeclaration" && node.source?.value === "node:test") {
+      for (const specifier of node.specifiers) {
+        if (specifier.type === "ImportSpecifier" && ["test", "it"].includes(propertyName(specifier.imported))) {
+          callable.add(specifier.local.name);
+        } else if (specifier.type === "ImportNamespaceSpecifier") {
+          namespaces.add(specifier.local.name);
+        }
       }
     }
-    i = end;
+    if (node.type === "VariableDeclarator") declarators.push(node);
+  });
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const node of declarators) {
+      if (node.id?.type !== "Identifier") continue;
+      const init = node.init;
+      if (init?.type === "Identifier" && callable.has(init.name) && !callable.has(node.id.name)) {
+        callable.add(node.id.name);
+        changed = true;
+      } else if (init?.type === "MemberExpression" && init.object?.type === "Identifier"
+        && namespaces.has(init.object.name) && ["test", "it"].includes(propertyName(init.property))
+        && !callable.has(node.id.name)) {
+        callable.add(node.id.name);
+        changed = true;
+      } else if (isNodeTestRequire(init) && !namespaces.has(node.id.name)) {
+        namespaces.add(node.id.name);
+        changed = true;
+      } else if (isNodeTestRequire(init) && node.id.type === "ObjectPattern") {
+        for (const property of node.id.properties) {
+          if (property.type === "Property" && ["test", "it"].includes(propertyName(property.key))
+            && property.value?.type === "Identifier") {
+            callable.add(property.value.name);
+            changed = true;
+          }
+        }
+      }
+    }
   }
+  return { callable, namespaces };
+}
+
+function testName(node) {
+  if (node?.type === "Literal" && typeof node.value === "string") return node.value;
+  if (node?.type === "TemplateLiteral" && node.expressions.length === 0) return node.quasis[0]?.value?.cooked || "<unnamed>";
+  return "<unnamed>";
+}
+
+export function findCallbackLessTests(source) {
+  const ast = parse(source, { ecmaVersion: "latest", sourceType: "module", allowHashBang: true });
+  const { callable, namespaces } = collectAliases(ast);
+  const findings = [];
+  walk(ast, node => {
+    if (node.type !== "CallExpression") return;
+    const direct = node.callee?.type === "Identifier" && callable.has(node.callee.name);
+    const namespaced = node.callee?.type === "MemberExpression" && node.callee.object?.type === "Identifier"
+      && namespaces.has(node.callee.object.name) && ["test", "it"].includes(propertyName(node.callee.property));
+    if ((direct || namespaced) && node.arguments.length <= 1) {
+      findings.push({ name: testName(node.arguments[0]), index: node.start });
+    }
+  });
   return findings;
 }
 
@@ -111,7 +101,11 @@ export function checkTestCallbackFiles(testDirectory) {
   const findings = [];
   for (const file of readdirSync(testDirectory).filter(name => name.endsWith(".test.mjs")).sort()) {
     const source = readFileSync(path.join(testDirectory, file), "utf8");
-    for (const finding of findCallbackLessTests(source)) findings.push({ file, ...finding });
+    try {
+      for (const finding of findCallbackLessTests(source)) findings.push({ file, ...finding });
+    } catch (error) {
+      findings.push({ file, name: `<parse error: ${error.message}>`, index: 0 });
+    }
   }
   return findings;
 }
