@@ -31,7 +31,8 @@ The CI job is `.github/workflows/lesson-gates.yml`.
 | S7 | the sync gate accepted a broken high-water computation | `verifyModelSync` requires the exact `highWaterPassedChecks` expression | the sync proof mutates `prevHighWater` to the raw current value and requires `sync FAILED` |
 | S8 | regressed partial progress had repeating gate keys but nonrepeating diagnostic keys, so policy evaluation was skipped | `policyOpportunity` uses `stagnationState` for its repetition history | `tests/policy-opportunity.test.mjs` compares a 3-to-2 regression with a repeated-3 control |
 | S9 | a current suite with zero executed assertions was classified `PASS` | the current-engineering classifier requires `pass > 0` | `tests/offline-suite-classifier.test.mjs` feeds all-skipped and all-TODO counts and requires `FAIL` |
-| S10 | the NIM guard accepted a matching runtime and receipt with no substitution decision | the guard requires an `ACTIVE` receipt and a recorded decision | `tests/nim-model-guard.test.mjs` feeds an empty decision log and an inactive receipt and requires rejection |
+| S10 | the NIM guard accepted a matching runtime and receipt with no substitution decision | the guard requires an `ACTIVE` receipt and an affirmative verified TSV decision row for the exact approved model | `tests/nim-model-guard.test.mjs` feeds empty, header-only, wrong-model, rejection and inactive-receipt cases and requires rejection |
+| S11 | Node reports a callback-less `test("placeholder")` as `pass 1`, so TAP counts cannot prove execution | `scripts/check-test-callbacks.mjs` rejects one-argument `test`/`it` registrations before the offline matrix runs | `tests/test-callback-lint.test.mjs` covers one-argument calls, valid callbacks, skipped options, comments, strings, property `.test`, and multiline calls |
 
 ## Deletion count
 

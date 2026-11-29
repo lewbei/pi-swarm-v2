@@ -37,11 +37,11 @@ export function repeatedProgress(history) {
 // artifactKey=true reproduces a second live defect: an llm_judge_reject key
 // that carries a fresh artifact hash on every revision, so no state repeats.
 export function progressState(passedChecks, highWater, fixed, { artifactKey = false, artifactId = null,
-  exitCodeKey = false, exitCode = null } = {}) {
+  exitCodeKey = false, exitCode = null, stageKey = false, failureStage = null } = {}) {
   return JSON.stringify({
     checks: "FAIL", decision: "REJECT", workerFailed: false, verifierFailed: false,
     passedChecks: fixed ? highWater : passedChecks,
-    failureStage: "checks",
+    failureStage: stageKey ? failureStage : "checks",
     ...(artifactKey ? { reviewedArtifact: artifactId } : {}),
     ...(exitCodeKey ? { exitCode } : {}),
   });
@@ -65,14 +65,15 @@ function isNonImproving(sequence) {
 // Returns the terminal status and the expansion at which the branch stopped.
 // Mirrors pi_swarm.mjs:7735-7766 exactly for the modelled state fields.
 export function simulate(sequence, fixed, { maxExpansions = 6, maxStagnantExpansions = 2,
-  artifactKey = false, exitCodeKey = false } = {}) {
+  artifactKey = false, exitCodeKey = false, stageKey = false } = {}) {
   const stagnationHistory = [];
   let high = null;
   let stagnantExpansionCount = 0;
   for (let expansion = 1; expansion <= sequence.length && expansion <= maxExpansions; expansion++) {
     high = highWaterOf(high, sequence[expansion - 1]);
     stagnationHistory.push(progressState(sequence[expansion - 1], high, fixed, { artifactKey,
-      artifactId: artifactKey ? `artifact-${expansion}` : null, exitCodeKey, exitCode: exitCodeKey ? expansion : null }));
+      artifactId: artifactKey ? `artifact-${expansion}` : null, exitCodeKey, exitCode: exitCodeKey ? expansion : null,
+      stageKey, failureStage: stageKey ? `stage-${expansion}` : null }));
     if (stagnationHistory.length > 8) stagnationHistory.shift();
     const repeated = repeatedProgress(stagnationHistory);
     stagnantExpansionCount = repeated ? stagnantExpansionCount + 1 : 0;
@@ -90,7 +91,7 @@ export function simulate(sequence, fixed, { maxExpansions = 6, maxStagnantExpans
 // a non-improving revision sequence must reach STAGNATED before the expansion
 // ceiling, so a regression cannot extend the branch to R3..R6.
 export function explore({ alphabet = [0, 1, 2, 3], maxExpansions = 6,
-  maxStagnantExpansions = 2, fixed = true, artifactKey = false, exitCodeKey = false } = {}) {
+  maxStagnantExpansions = 2, fixed = true, artifactKey = false, exitCodeKey = false, stageKey = false } = {}) {
   let checked = 0;
   let shortest = null;
   const sequences = [[]];
@@ -99,7 +100,7 @@ export function explore({ alphabet = [0, 1, 2, 3], maxExpansions = 6,
     if (prefix.length === maxExpansions) {
       checked++;
       if (isNonImproving(prefix)) {
-        const result = simulate(prefix, fixed, { maxExpansions, maxStagnantExpansions, artifactKey, exitCodeKey });
+        const result = simulate(prefix, fixed, { maxExpansions, maxStagnantExpansions, artifactKey, exitCodeKey, stageKey });
         if (result.status !== "STAGNATED" && (!shortest || result.at < shortest.at)) {
           shortest = { sequence: prefix, status: result.status, at: result.at, history: result.history };
         }
@@ -108,7 +109,7 @@ export function explore({ alphabet = [0, 1, 2, 3], maxExpansions = 6,
     }
     for (const value of alphabet) sequences.push([...prefix, value]);
   }
-  return { checked, fixed, artifactKey, exitCodeKey, maxExpansions, maxStagnantExpansions,
+  return { checked, fixed, artifactKey, exitCodeKey, stageKey, maxExpansions, maxStagnantExpansions,
     violated: shortest !== null, shortestCounterexample: shortest };
 }
 
@@ -119,7 +120,9 @@ export function verifyModelSync(source) {
   const required = [
     "for (let period = 1; period <= Math.floor(history.length / 2); period++)",
     "passedChecks: revision.sprReward.highWaterPassedChecks ?? revision.sprReward.passedChecks",
+    "const improvedHighWater = prevHighWater === null || baseSpr.passedChecks > prevHighWater",
     "const highWaterPassedChecks = improvedHighWater ? baseSpr.passedChecks : prevHighWater",
+    "const highWaterStage = improvedHighWater\n    ? baseSpr.failureStage\n    : (prevRev?.sprReward?.highWaterStage ?? prevRev?.sprReward?.failureStage ?? baseSpr.failureStage);",
     "const repeated = repeatedProgress(branch.stagnationHistory)",
     "if (branch.stagnantExpansionCount >= maxStagnantExpansions)",
     "if (expansion === maxExpansions)",
@@ -140,12 +143,14 @@ export function modelCli() {
   const buggy = explore({ fixed: false });
   const artifact = explore({ fixed: true, artifactKey: true });
   const exitCode = explore({ fixed: true, exitCodeKey: true });
+  const stage = explore({ fixed: true, stageKey: true });
   const lines = [
     `stagnation model: enumerated ${fixed.checked} non-improving sequences of length ${fixed.maxExpansions}`,
     `fixed projection (post-cdd91d5): ${fixed.violated ? "INVARIANT VIOLATED" : "invariant holds"}`,
     `buggy projection (pre-cdd91d5): ${buggy.violated ? "INVARIANT VIOLATED" : "invariant holds"}`,
     `artifact projection (reviewedArtifact in gate key): ${artifact.violated ? "INVARIANT VIOLATED" : "invariant holds"}`,
     `exit-code projection (varying nonzero exitCode in gate key): ${exitCode.violated ? "INVARIANT VIOLATED" : "invariant holds"}`,
+    `stage projection (varying failureStage in gate key): ${stage.violated ? "INVARIANT VIOLATED" : "invariant holds"}`,
   ];
   if (buggy.shortestCounterexample) {
     lines.push(`shortest counterexample: passedChecks = [${buggy.shortestCounterexample.sequence.join(", ")}]`);
@@ -159,10 +164,14 @@ export function modelCli() {
     lines.push(`exit-code counterexample: terminal ${exitCode.shortestCounterexample.status} at expansion ${exitCode.shortestCounterexample.at}`);
     lines.push("  every failed revision carries a fresh nonzero exit code, so no gate state repeats");
   }
+  if (stage.shortestCounterexample) {
+    lines.push(`stage counterexample: terminal ${stage.shortestCounterexample.status} at expansion ${stage.shortestCounterexample.at}`);
+    lines.push("  every failed revision carries a fresh failure stage, so no gate state repeats");
+  }
   process.stdout.write(lines.join("\n") + "\n");
-  const ok = !fixed.violated && buggy.violated && artifact.violated && exitCode.violated;
-  if (!ok) process.stderr.write("model check FAILED: fixed must pass and all three broken projections must fail\n");
-  return { ok, fixed, buggy, artifact, exitCode };
+  const ok = !fixed.violated && buggy.violated && artifact.violated && exitCode.violated && stage.violated;
+  if (!ok) process.stderr.write("model check FAILED: fixed must pass and all four broken projections must fail\n");
+  return { ok, fixed, buggy, artifact, exitCode, stage };
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
