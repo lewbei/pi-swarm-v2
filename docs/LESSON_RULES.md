@@ -26,7 +26,7 @@ The CI job is `.github/workflows/lesson-gates.yml`.
 | S2 | a field entered the stagnation gate key while the formal models held it constant, so they proved no bug where one was live | `verification/stagnation-gate/check-key-fields.mjs` against `gate-key-fields.json` | `tests/gate-key-fields.test.mjs` replays the live `reviewedArtifact` field and fails |
 | S3 | a comparison arm was launched without `verification/`, so both arms died on `ERR_MODULE_NOT_FOUND` before any model call | `scripts/check-run-arm.mjs` preflight | `tests/run-arm-preflight.test.mjs` reconstructs the failed launcher layout and fails |
 | S4 | a matched comparison could be read as evidence while one arm ended `FAILED` at the planner | `scripts/check-matched-run.mjs` | `tests/matched-run-validity.test.mjs` feeds the real planner-failure record and fails |
-| S5 | a PR was merged while `offline` had been pending for over 25 minutes, because the all-green rule lived only in prose | `scripts/merge-pr.mjs` refuses to call `gh pr merge` until every check is complete and successful, then reads the merge back | `tests/merge-readiness.test.mjs` feeds the exact PR #22 merge-time state and fails |
+| S5 | a PR was merged while `offline` had been pending for over 25 minutes, because the all-green rule lived only in prose | `main` ruleset `28317324` requires `gates` and `offline`; `scripts/merge-pr.mjs` trusts GitHub's `mergeable_state=clean`, pins the head with `--match-head-commit`, and reads the merge back | `tests/merge-readiness.test.mjs` feeds GitHub's blocked and clean states, proves no merge while blocked, and proves the checked head is pinned |
 
 ## Deletion count
 

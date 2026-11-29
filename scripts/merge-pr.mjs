@@ -1,27 +1,11 @@
 import { spawnSync } from "node:child_process";
 
-function latestChecksByName(checks) {
-  const latest = new Map();
-  const stamp = check => Date.parse(check?.started_at || check?.completed_at || "") || 0;
-  const id = check => Number(check?.id) || 0;
-  for (const check of checks || []) {
-    const key = check?.name || "(unnamed)";
-    const current = latest.get(key);
-    if (!current || stamp(check) > stamp(current)
-      || (stamp(check) === stamp(current) && id(check) >= id(current))) latest.set(key, check);
-  }
-  return [...latest.values()];
-}
-
-export function checkMergeReadiness({ state, mergeable, checks }) {
+export function checkMergeReadiness({ state, mergeable, mergeableState, headSha }) {
   const reasons = [];
-  const normalizedState = String(state || "").toUpperCase();
-  if (normalizedState !== "OPEN") reasons.push(`pull request state is ${state}, not OPEN`);
+  if (String(state || "").toUpperCase() !== "OPEN") reasons.push(`pull request state is ${state}, not OPEN`);
   if (mergeable !== true) reasons.push(`pull request mergeable is ${mergeable}, not true`);
-  const badChecks = latestChecksByName(checks).filter(check => check.status !== "completed" || check.conclusion !== "success");
-  if (badChecks.length) {
-    reasons.push(...badChecks.map(check => `${check.name}: status=${check.status} conclusion=${check.conclusion}`));
-  }
+  if (mergeableState !== "clean") reasons.push(`pull request mergeable_state=${mergeableState}, not clean`);
+  if (!headSha) reasons.push("pull request head SHA is missing");
   return { ok: reasons.length === 0, reasons };
 }
 
@@ -35,23 +19,23 @@ function gh(args) {
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const [pr, ...flags] = process.argv.slice(2);
-  if (!pr || flags.some(flag => !["--dry-run", "--squash"].includes(flag))) {
+  if (!pr || flags.some(flag => flag !== "--dry-run")) {
     process.stderr.write("usage: node scripts/merge-pr.mjs PR_NUMBER [--dry-run]\n");
     process.exit(2);
   }
   try {
     const pull = JSON.parse(gh(["api", `repos/{owner}/{repo}/pulls/${pr}`]));
-    const runData = JSON.parse(gh(["api", `repos/{owner}/{repo}/commits/${pull.head.sha}/check-runs?per_page=100`]));
     const readiness = checkMergeReadiness({ state: pull.state, mergeable: pull.mergeable,
-      checks: runData.check_runs || [] });
-    process.stdout.write(`pr: #${pr} head=${pull.head.sha}\nmerge ready: ${readiness.ok ? "YES" : "NO"}\n`);
+      mergeableState: pull.mergeable_state, headSha: pull.head?.sha });
+    process.stdout.write(`pr: #${pr} head=${pull.head?.sha || "missing"}\nmerge ready: ${readiness.ok ? "YES" : "NO"}\n`);
     for (const reason of readiness.reasons) process.stdout.write(`  ${reason}\n`);
     if (!readiness.ok) {
-      process.stderr.write("merge blocked: resolve every check before merging\n");
+      process.stderr.write("merge blocked: GitHub must report a clean merge state\n");
       process.exit(1);
     }
     if (flags.includes("--dry-run")) process.exit(0);
-    const merge = spawnSync("gh", ["pr", "merge", pr, "--squash"], { stdio: "inherit", timeout: 120_000 });
+    const merge = spawnSync("gh", ["pr", "merge", pr, "--squash", "--match-head-commit", pull.head.sha],
+      { stdio: "inherit", timeout: 120_000 });
     if (merge.error || merge.status !== 0) {
       process.stderr.write(merge.error?.message || `gh pr merge exited ${merge.status}\n`);
       process.exit(1);
