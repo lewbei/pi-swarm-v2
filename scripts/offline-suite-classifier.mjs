@@ -80,7 +80,7 @@ function matchesExpectedFailures(log, expectedAssertions) {
 export function classifySuiteResult({ suite, profile = "current_engineering", exitCode, spawnError, counts, log }) {
   if (spawnError || exitCode === null) return { status: "NOTRUN", blockerReason: null };
   if (profile === "current_engineering") {
-    if (exitCode !== 0 || counts.fail > 0 || counts.cancelled > 0 || counts.tests === 0) {
+    if (exitCode !== 0 || counts.fail > 0 || counts.cancelled > 0 || counts.tests === 0 || counts.pass === 0) {
       return { status: "FAIL", blockerReason: null };
     }
     return { status: "PASS", blockerReason: null };

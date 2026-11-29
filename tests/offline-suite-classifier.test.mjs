@@ -128,6 +128,16 @@ test("profile patterns select the historical assertion or exclude it from curren
   assert.equal(testNamePatternForProfile("tests/ordinary.test.mjs", "historical_reproduction"), null);
 });
 
+test("current suites with zero executed assertions fail", () => {
+  for (const counts of [
+    { tests: 1, pass: 0, fail: 0, cancelled: 0, skipped: 1, todo: 0 },
+    { tests: 1, pass: 0, fail: 0, cancelled: 0, skipped: 0, todo: 1 },
+  ]) {
+    assert.equal(classifySuiteResult({ suite: "tests/ordinary.test.mjs", profile: "current_engineering",
+      exitCode: 0, spawnError: null, counts, log: makeLog([], counts) }).status, "FAIL");
+  }
+});
+
 test("execution failures remain NOTRUN, while an ordinary clean current suite passes", () => {
   assert.deepEqual(classifySuiteResult({ suite: "tests/missing.test.mjs", exitCode: null,
     spawnError: "spawn failed", counts: { tests: 0, pass: 0, fail: 0 }, log: "" }),

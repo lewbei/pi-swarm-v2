@@ -23,6 +23,9 @@ const GATES = [
     "tests/fixtures/matched-run/valid/arm-old.json", "tests/fixtures/matched-run/valid/arm-new.json"] },
   { name: "matched run proof", args: ["--test", "tests/matched-run-validity.test.mjs"] },
   { name: "merge readiness proof", args: ["--test", "tests/merge-readiness.test.mjs"] },
+  { name: "policy opportunity proof", args: ["--test", "tests/policy-opportunity.test.mjs"] },
+  { name: "offline classifier proof", args: ["--test", "tests/offline-suite-classifier.test.mjs"] },
+  { name: "nim model guard proof", args: ["--test", "tests/nim-model-guard.test.mjs"] },
 ];
 
 let failed = 0;

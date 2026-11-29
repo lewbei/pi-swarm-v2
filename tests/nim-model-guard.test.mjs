@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import {
   approvedModelFromReceipt,
   configuredModelFromSource,
@@ -30,6 +33,36 @@ test('the old end-of-life model is still recorded as the substitution source', a
   const receipt = JSON.parse(await (await import('node:fs/promises')).readFile(receiptPath, 'utf8'));
   assert.equal(receipt.substitution.from, 'google/diffusiongemma-26b-a4b-it');
   assert.equal(receipt.substitution.fromStatus, 'END_OF_LIFE');
+});
+
+test('a matching runtime and receipt without a substitution decision fails', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'nim-guard-test-'));
+  try {
+    const runtimePath = path.join(dir, 'runtime.mjs');
+    const receiptPath = path.join(dir, 'receipt.json');
+    const decisionLogPath = path.join(dir, 'decision.tsv');
+    await writeFile(runtimePath, 'const DIFFUSIONGEMMA_MODEL = "nvidia/unapproved-model";\n');
+    await writeFile(receiptPath, JSON.stringify({ approvedModel: 'nvidia/unapproved-model', status: 'ACTIVE' }));
+    await writeFile(decisionLogPath, 'date\tdecision\n');
+    const result = await checkNimModelGuard({ runtimePath, receiptPath, decisionLogPath });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /substitution decision/i);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('an inactive receipt fails even when the model matches', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'nim-guard-test-'));
+  try {
+    const runtimePath = path.join(dir, 'runtime.mjs');
+    const receiptPath = path.join(dir, 'receipt.json');
+    const decisionLogPath = path.join(dir, 'decision.tsv');
+    await writeFile(runtimePath, 'const DIFFUSIONGEMMA_MODEL = "nvidia/unapproved-model";\n');
+    await writeFile(receiptPath, JSON.stringify({ approvedModel: 'nvidia/unapproved-model', status: 'INACTIVE' }));
+    await writeFile(decisionLogPath, 'date\tdecision\n2026-11-29\tmodel substitution nvidia/unapproved-model\n');
+    const result = await checkNimModelGuard({ runtimePath, receiptPath, decisionLogPath });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /not ACTIVE/i);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
 test('a changed model string is detected as different from the approved one', async () => {

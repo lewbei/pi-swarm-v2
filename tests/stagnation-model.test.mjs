@@ -40,6 +40,19 @@ test("model stays in sync with the frozen runtime source", () => {
   assert.equal(verifyModelSync(runtime).ok, true, "model transcription must match pi_swarm.mjs");
 });
 
+test("varying nonzero exit codes do not create fresh stagnation states", () => {
+  const keys = [1, 2, 3, 4, 5, 6].map(exitCode => stagnationState({
+    checks: { status: "FAIL", exitCode },
+    verdict: { decision: "REJECT" },
+    workerStatus: "SUCCEEDED", verifierStatus: "SUCCEEDED",
+    artifactSha256: "artifact-" + exitCode,
+    sprReward: { passedChecks: 0, highWaterPassedChecks: 0,
+      failureStage: "checks", highWaterStage: "checks" },
+  }));
+  assert.equal(new Set(keys).size, 1, "nonzero exit code variations are the same failed problem state");
+  assert.equal(repeatedProgress(keys), true, "the repeated key stops the branch before the ceiling");
+});
+
 test("judge-rejection gate key ignores the artifact hash after the fix", () => {
   const keys = ["a", "b", "c", "d", "e", "f"].map(hash => stagnationState({
     checks: { status: "PASS", exitCode: null },
@@ -72,6 +85,17 @@ test("artifact-key projection holds after the fix and breaks on the live defect"
   assert.equal(broken.shortestCounterexample.at, 6);
   const fixed = explore({ fixed: true, artifactKey: false });
   assert.equal(fixed.violated, false, "the removed hash must restore the invariant");
+});
+
+test("sync gate rejects a broken high-water computation", () => {
+  const broken = runtime.replace(
+    "const highWaterPassedChecks = improvedHighWater ? baseSpr.passedChecks : prevHighWater;",
+    "const highWaterPassedChecks = improvedHighWater ? baseSpr.passedChecks : baseSpr.passedChecks;");
+  assert.notEqual(broken, runtime, "scratch change must actually alter the source");
+  const result = verifyModelSync(broken);
+  assert.equal(result.ok, false, "sync gate must catch a raw-current high-water computation");
+  assert.ok(result.missing.some(expression => expression.includes("highWaterPassedChecks")));
+  assert.equal(verifyModelSync(runtime).ok, true, "gate is back to passing after dropping the scratch change");
 });
 
 test("scratch break of the high-water fix is caught, then dropped", () => {
