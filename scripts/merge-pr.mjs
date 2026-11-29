@@ -1,8 +1,3 @@
-// S5: merging is a structural action, so readiness must be a structural check.
-// This wrapper refuses to call gh pr merge while any check is pending or
-// failing. The real trigger was PR #22: gates and the independent verdict were
-// green, but offline had been in_progress for over 25 minutes when the merge
-// command ran. A verbal promise not to merge was not enough.
 import { spawnSync } from "node:child_process";
 
 function latestChecksByName(checks) {
