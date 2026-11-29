@@ -413,11 +413,20 @@ test("separate development child processes share one broker and request counter"
       PI_SWARM_NIM_MAX_429_RETRIES: "0" };
     const runChild = () => new Promise((resolve, reject) => {
       const child = spawn(process.execPath, [script], { cwd: process.cwd(), env, stdio: ["ignore", "pipe", "pipe"] });
-      let output = "";
+      let stdout = "", stderr = "";
+      const timer = setTimeout(() => {
+        child.kill("SIGKILL");
+        reject(new Error("offline child timed out after 10s"));
+      }, 10_000);
       child.stdout.setEncoding("utf8"); child.stderr.setEncoding("utf8");
-      child.stdout.on("data", chunk => output += chunk); child.stderr.on("data", chunk => output += chunk);
-      child.once("error", reject);
-      child.once("close", code => code === 0 ? resolve(JSON.parse(output.trim())) : reject(new Error("offline child failed: " + output)));
+      child.stdout.on("data", chunk => stdout += chunk); child.stderr.on("data", chunk => stderr += chunk);
+      child.once("error", error => { clearTimeout(timer); reject(error); });
+      child.once("close", code => {
+        clearTimeout(timer);
+        if (code !== 0) return reject(new Error("offline child failed: " + stderr + stdout));
+        try { resolve(JSON.parse(stdout.trim())); }
+        catch (error) { reject(new Error(`offline child returned invalid JSON: ${error.message}; stderr=${stderr}`)); }
+      });
     });
     const [first, second] = await Promise.all([runChild(), runChild()]);
     const starts = [first, second].map(result => result.events.find(event => event.type === "nim_http_fetch_invoked"));
