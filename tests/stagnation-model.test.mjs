@@ -87,6 +87,23 @@ test("artifact-key projection holds after the fix and breaks on the live defect"
   assert.equal(fixed.violated, false, "the removed hash must restore the invariant");
 });
 
+test("sync gate rejects a broken high-water predicate and stage propagation", () => {
+  const mutations = [
+    ["const improvedHighWater = prevHighWater === null || baseSpr.passedChecks > prevHighWater;",
+      "const improvedHighWater = true;"],
+    ["const highWaterStage = improvedHighWater\n    ? baseSpr.failureStage\n    : (prevRev?.sprReward?.highWaterStage ?? prevRev?.sprReward?.failureStage ?? baseSpr.failureStage);",
+      "const highWaterStage = baseSpr.failureStage;"],
+  ];
+  for (const [from, to] of mutations) {
+    const broken = runtime.replace(from, to);
+    assert.notEqual(broken, runtime, "scratch change must actually alter the source");
+    const result = verifyModelSync(broken);
+    assert.equal(result.ok, false);
+    assert.ok(result.missing.length > 0);
+  }
+  assert.equal(verifyModelSync(runtime).ok, true, "gate is back to passing after dropping the scratch changes");
+});
+
 test("sync gate rejects a broken high-water computation", () => {
   const broken = runtime.replace(
     "const highWaterPassedChecks = improvedHighWater ? baseSpr.passedChecks : prevHighWater;",

@@ -50,6 +50,26 @@ test('a matching runtime and receipt without a substitution decision fails', asy
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('a header, wrong-model decision, or rejection prose does not authorize substitution', async () => {
+  for (const decisionText of [
+    'date\tmodel substitution\n',
+    'date\tdecision\n2026-11-29\tmodel substitution nvidia/other-model\n',
+    'date\tdecision\n2026-11-29\trejected nvidia/unapproved-model\n',
+  ]) {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'nim-guard-test-'));
+    try {
+      const runtimePath = path.join(dir, 'runtime.mjs');
+      const receiptPath = path.join(dir, 'receipt.json');
+      const decisionLogPath = path.join(dir, 'decision.tsv');
+      await writeFile(runtimePath, 'const DIFFUSIONGEMMA_MODEL = "nvidia/unapproved-model";\n');
+      await writeFile(receiptPath, JSON.stringify({ approvedModel: 'nvidia/unapproved-model', status: 'ACTIVE' }));
+      await writeFile(decisionLogPath, decisionText);
+      const result = await checkNimModelGuard({ runtimePath, receiptPath, decisionLogPath });
+      assert.equal(result.ok, false, decisionText);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  }
+});
+
 test('an inactive receipt fails even when the model matches', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'nim-guard-test-'));
   try {
