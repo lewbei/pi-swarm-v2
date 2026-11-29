@@ -114,6 +114,15 @@ test('the guard observes the model written by the real configuration path', asyn
   assert.match(result.reason, /differs/i);
 });
 
+test('the guard validates the selected PI_MODEL, not only the first configured model', async () => {
+  const mutated = source.replace("process.env.PI_MODEL = DIFFUSIONGEMMA_MODEL",
+    'process.env.PI_MODEL = "nvidia/unapproved-model"');
+  const authorization = { ...validAuthorization,
+    runtimeSha256: createHash('sha256').update(mutated).digest('hex') };
+  const result = await guard({ runtime: mutated, authorization });
+  assert.equal(result.ok, false);
+});
+
 test('authorizer and source-model provenance must match the receipt', async () => {
   const wrongAuthorizer = { ...validReceipt,
     substitution: { ...validReceipt.substitution, authorizedBy: 'different actor' } };

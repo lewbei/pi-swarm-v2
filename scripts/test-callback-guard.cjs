@@ -4,14 +4,17 @@ const { pathToFileURL } = require("node:url");
 const { registerHooks, syncBuiltinESMExports } = Module;
 
 const original = require("node:test");
-globalThis[Symbol.for("pi-swarm.node-test-original")] = original;
 
 function missingCallback(args) {
-  if (args.slice(1).some(value => typeof value === "function")) return false;
-  const options = args[1];
-  const explicitSkipOrTodo = args.length === 2 && options && typeof options === "object"
-    && !Array.isArray(options) && (options.skip || options.todo);
-  return !explicitSkipOrTodo;
+  if (args.some(value => typeof value === "function")) return false;
+  const optionsIndex = args.findIndex(value => value && typeof value === "object" && !Array.isArray(value));
+  if (optionsIndex < 0) return true;
+  const options = args[optionsIndex];
+  const skip = Boolean(options.skip);
+  const todo = Boolean(options.todo);
+  if (!skip && !todo) return true;
+  args[optionsIndex] = skip && todo ? { skip: true, todo: true } : skip ? { skip: true } : { todo: true };
+  return false;
 }
 
 function wrap(name, fn) {

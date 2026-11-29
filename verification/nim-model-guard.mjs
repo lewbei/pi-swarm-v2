@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -41,7 +41,7 @@ async function configuredModelFromRuntime(runtimePath) {
   const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   let configDir = null;
   try {
-    process.env.NVIDIA_API_KEY = "nim-model-guard-probe";
+    process.env.NVIDIA_API_KEY = randomBytes(32).toString("hex");
     delete process.env.PI_PROVIDER;
     delete process.env.PI_MODEL;
     const runtime = await import(`${pathToFileURL(runtimePath).href}?nim-model-guard=${Date.now()}`);
@@ -50,7 +50,9 @@ async function configuredModelFromRuntime(runtimePath) {
     if (!configDir) return null;
     const config = JSON.parse(await readFile(path.join(configDir, "models.json"), "utf8"));
     const provider = Object.values(config.providers || {})[0];
-    return provider?.models?.[0]?.id || null;
+    const selected = process.env.PI_MODEL || provider?.models?.[0]?.id || null;
+    const available = Array.isArray(provider?.models) ? provider.models.map(model => model.id) : [];
+    return selected && available.includes(selected) ? selected : null;
   } catch {
     return null;
   } finally {

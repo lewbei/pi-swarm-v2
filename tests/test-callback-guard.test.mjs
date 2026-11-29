@@ -49,12 +49,30 @@ test("direct, aliased, namespaced and wrapped callback-less registrations fail",
   }
 });
 
+test("skip and todo accessors are normalized before Node reads them", () => {
+  for (const source of [
+    'import { test } from "node:test"; let reads = 0; test("placeholder", { get skip() { return ++reads === 1; } });',
+    'import { test } from "node:test"; let reads = 0; test("placeholder", { get todo() { return ++reads === 1; } });',
+  ]) {
+    const result = run(source);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /(?:skipped|todo) 1/);
+  }
+});
+
 test("valid callbacks, skipped options and spread arguments pass", () => {
   for (const source of [
     'import { test } from "node:test"; test("runs", () => {});',
+    'import { test } from "node:test"; test(() => {});',
+    'import { it } from "node:test"; it(() => {});',
+    'import { only } from "node:test"; only(() => {});',
+    'import { test } from "node:test"; test.only(() => {});',
     'import { test } from "node:test"; test.only("runs", () => {});',
     'import { test } from "node:test"; test("skipped", { skip: true });',
+    'import { test } from "node:test"; test({ skip: true });',
+    'import { test } from "node:test"; test("skipped", { skip: true }, undefined);',
     'import { test } from "node:test"; test("todo", { todo: true });',
+    'import { test } from "node:test"; test("todo", { todo: true }, undefined);',
     'import { test } from "node:test"; const args = ["runs", () => {}]; test(...args);',
   ]) {
     const result = run(source);
