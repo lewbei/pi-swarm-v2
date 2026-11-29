@@ -28,11 +28,12 @@ The CI job is `.github/workflows/lesson-gates.yml`.
 | S4 | a matched comparison could be read as evidence while one arm ended `FAILED` at the planner | `scripts/check-matched-run.mjs` | `tests/matched-run-validity.test.mjs` feeds the real planner-failure record and fails |
 | S5 | a PR was merged while `offline` had been pending for over 25 minutes, because the all-green rule lived only in prose | `main` ruleset `28317324` requires `gates` and `offline`; `scripts/merge-pr.mjs` trusts GitHub's `mergeable_state=clean`, pins the head with `--match-head-commit`, and reads the merge back | `tests/merge-readiness.test.mjs` feeds GitHub's blocked and clean states, proves no merge while blocked, and proves the checked head is pinned |
 | S6 | varying nonzero exit codes made every failed revision a fresh stagnation state | `stagnationState` omits `exitCode`; the Node model has an exit-code negative control | `tests/stagnation-model.test.mjs` drives the real gate key with exit codes 1 through 6 and requires one repeated key |
-| S7 | the sync gate accepted a broken high-water computation | `verifyModelSync` requires the exact `highWaterPassedChecks` expression | the sync proof mutates `prevHighWater` to the raw current value and requires `sync FAILED` |
+| S7 | the sync gate accepted broken high-water dataflow even when required source strings remained | `verifyModelSync` is a drift precheck; `tests/stagnation-runtime-behavior.test.mjs` executes the real reward and gate-key functions | the behavioral proof mutates returned count/stage dataflow while retaining every required string and requires failure |
 | S8 | regressed partial progress had repeating gate keys but nonrepeating diagnostic keys, so policy evaluation was skipped | `policyOpportunity` uses `stagnationState` for its repetition history | `tests/policy-opportunity.test.mjs` compares a 3-to-2 regression with a repeated-3 control |
 | S9 | a current suite with zero executed assertions was classified `PASS` | the current-engineering classifier requires `pass > 0` | `tests/offline-suite-classifier.test.mjs` feeds all-skipped and all-TODO counts and requires `FAIL` |
-| S10 | the NIM guard accepted a matching runtime and receipt with no substitution decision | the guard requires an `ACTIVE` receipt and an affirmative verified TSV decision row for the exact approved model | `tests/nim-model-guard.test.mjs` feeds empty, header-only, wrong-model, rejection and inactive-receipt cases and requires rejection |
-| S11 | Node reports a callback-less `test("placeholder")` as `pass 1`, so TAP counts cannot prove execution | `scripts/check-test-callbacks.mjs` rejects one-argument `test`/`it` registrations before the offline matrix runs | `tests/test-callback-lint.test.mjs` covers one-argument calls, valid callbacks, skipped options, comments, strings, property `.test`, and multiline calls |
+| S10 | free-form NIM decision prose and textual model parsing could authorize headers, wrong models, substrings, shadow declarations and changed model-use sites | `verification/nim-model-authorization.json` is a machine-readable `AUTHORIZED` receipt bound to the exact model and runtime SHA-256; the guard executes `configureDiffusionGemma` with a random probe credential and validates selected `PI_MODEL` against the generated model list | `tests/nim-model-guard.test.mjs` covers wrong model, wrong runtime hash, missing decision, inactive status, provenance mismatch, changed configuration dataflow and selected-model mismatch |
+| S11 | Node reports callback-less passing registrations as `pass 1`, including default imports, `test.only` and non-function second arguments | `scripts/test-callback-guard.cjs` patches CommonJS loading and ESM resolution for `node:test`, requiring a function callback unless the call explicitly skips or marks TODO | `tests/test-callback-guard.test.mjs` covers direct, default, aliased, namespaced, wrapped, CommonJS, focused, self-property, mock and invalid-option calls plus valid callbacks, skipped/TODO options and spread arguments |
+| S12 | exact source-substring checks survived high-water dataflow mutations | the runtime behavioral harness executes `evaluateRevisionSprReward` and `stagnationState` on regression and improvement sequences | a scratch runtime with `highWaterPassedChecks: baseSpr.passedChecks` keeps static sync green but fails the behavioral harness |
 
 ## Deletion count
 
@@ -52,9 +53,10 @@ behavior, which the request excludes and `AGENTS.md` forbids.
 
 ## Boundaries
 
-- The artifact-hash fix does change `pi_swarm.mjs`, and this branch adds
-  `reports/phase9/**` and `tests/fixtures/matched-run/**`. No dependency, CLI,
-  schema, memory, replay or champion-selection change was made.
+- The artifact-hash fix changes `pi_swarm.mjs`, and the branch adds
+  `reports/phase9-artifact-fix/**` and `tests/fixtures/matched-run/**`. Acorn is
+  a dev-only parser dependency for NIM runtime-source parsing; no production dependency,
+  CLI, schema, memory, replay or champion-selection change was made.
   `docs/cloud-package.json` and `AGENTS.md` remain untouched.
 - The CI gate is the bounded plain-Node explicit-state checker. A TLA+ model
   also exists under `verification/stagnation-gate/` and is run locally with
@@ -65,5 +67,5 @@ behavior, which the request excludes and `AGENTS.md` forbids.
   pinned Docker checker remains the acceptance gate and is unchanged.
 - The full `npm test` suite was already red before this work (221 of 1264
   failing because the pinned Docker image `python@sha256:da047c...` is absent
-  on this host). The new gates need no Docker and must pass on a clean
-  checkout, not only in a working tree with installed dependencies.
+  on this host). The new gates need no Docker. CI installs the locked dev
+  dependencies first, and the gates must pass from that clean installed checkout.

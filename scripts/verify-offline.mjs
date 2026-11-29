@@ -6,12 +6,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { classifySuiteResult, historicalTestSuites, overallVerificationStatus, testNamePatternForProfile } from "./offline-suite-classifier.mjs";
-import { checkTestCallbackFiles } from "./check-test-callbacks.mjs";
 import { pinnedOfflineDockerImage, pinnedOfflineDockerImageProblem } from "./offline-docker-image.mjs";
 import { findPiSdkEntry } from "../pi_swarm.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const offlineGuard = path.join(repo, "scripts/offline-network-guard.mjs");
+const testCallbackGuard = path.join(repo, "scripts/test-callback-guard.cjs");
 const dockerImage = pinnedOfflineDockerImage.reference;
 const expectedSdkPackageSha256 = "248decde30021109984def7ddc8f7bf4caf21ef04910a1303ab19604206c1bd5";
 const expectedSdkEntrySha256 = "5482298b995db935f7b96f5d6056fa1c36ac6fc80456be594ef65b83c62b0d30";
@@ -122,7 +122,7 @@ function safeTestEnvironment(outputDirectory, sdk) {
   const home = path.join(outputDirectory, "isolated-home");
   return { PATH: [path.dirname(process.execPath), process.env.PATH || "/usr/bin:/bin"].join(path.delimiter),
     HOME: home, TMPDIR: process.env.TMPDIR || os.tmpdir(), LANG: "C.UTF-8", LC_ALL: "C.UTF-8", CI: "1",
-    NODE_OPTIONS: `--import=${pathToFileURL(offlineGuard).href}`,
+    NODE_OPTIONS: `--import=${pathToFileURL(offlineGuard).href} --require=${testCallbackGuard}`,
     PI_SWARM_CURRENT_AUTHORITY_EVIDENCE_DIR: path.join(outputDirectory, "current-source-criterion-authority"),
     PI_SWARM_CURRENT_SOURCE_IDENTITY_FILE: path.join(outputDirectory, "FINAL_SOURCE_IDENTITY.json"),
     PI_SWARM_REAL_SDK_MODULE: sdk.entry, PI_SWARM_REAL_SDK_EXPECTED_ENTRY: sdk.entry,
@@ -193,14 +193,10 @@ export async function runOfflineVerificationCli(argv = process.argv.slice(2)) {
     sourceIdentitySha256: initialSource.sourceIdentitySha256, identityMethod: initialSource.identityMethod,
     files: initialSource.entries }, null, 2) + "\n", { mode: 0o600, flag: "wx" });
 
-  const callbackFindings = checkTestCallbackFiles(path.join(repo, "tests"));
-  const testCallbackError = callbackFindings.length
-    ? "callback-less tests: " + callbackFindings.map(item => `${item.file}: ${item.name}`).join(", ")
-    : null;
   let executor = null, preflightError = null;
   let currentSuites = [], historicalSuites = [];
   try { executor = await preflight(); } catch (error) { preflightError = error instanceof Error ? error.message : String(error); }
-  if (executor && !testCallbackError) {
+  if (executor) {
     const testDirectory = path.join(repo, "tests");
     const testFiles = (await readdir(testDirectory)).filter(name => name.endsWith(".test.mjs"))
       .map(name => `tests/${name}`).sort();
@@ -221,21 +217,21 @@ export async function runOfflineVerificationCli(argv = process.argv.slice(2)) {
     }
   } else {
     const testFiles = (await readdir(path.join(repo, "tests"))).filter(name => name.endsWith(".test.mjs")).sort();
-    currentSuites = testFiles.map(name => notRunSuite(`tests/${name}`, "current_engineering", testCallbackError || preflightError));
+    currentSuites = testFiles.map(name => notRunSuite(`tests/${name}`, "current_engineering", preflightError));
     historicalSuites = historicalTestSuites().map(suite => notRunSuite(suite, "historical_reproduction", preflightError));
   }
   let finalSource = null, sourceError = null;
   try { finalSource = await sourceIdentity(); } catch (error) { sourceError = error instanceof Error ? error.message : String(error); }
   const sourceUnchanged = !!finalSource && finalSource.sourceIdentitySha256 === initialSource.sourceIdentitySha256;
   const currentCounts = statusCounts(currentSuites), historicalCounts = statusCounts(historicalSuites);
-  const currentStatus = profileStatus(currentCounts, sourceError || !sourceUnchanged || testCallbackError);
+  const currentStatus = profileStatus(currentCounts, sourceError || !sourceUnchanged);
   const historicalStatus = profileStatus(historicalCounts);
   const status = overallVerificationStatus(currentStatus, historicalStatus);
   const report = { schemaVersion: 3, createdAtUtc: new Date().toISOString(), status,
     source: { sourceIdentitySha256: initialSource.sourceIdentitySha256, sourceFileCount: initialSource.sourceFileCount,
       finalSourceIdentitySha256: finalSource?.sourceIdentitySha256 || null, sourceUnchanged,
       identityManifest: "FINAL_SOURCE_IDENTITY.json" },
-    executor, preflightError, sourceError, testCallbackError,
+    executor, preflightError, sourceError,
     profiles: {
       current_engineering: { status: currentStatus, suiteCount: currentSuites.length, suiteStatusCounts: currentCounts, suites: currentSuites },
       historical_reproduction: { status: historicalStatus, suiteCount: historicalSuites.length,
