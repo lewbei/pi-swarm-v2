@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { classifySuiteResult, historicalTestSuites, overallVerificationStatus, testNamePatternForProfile } from "./offline-suite-classifier.mjs";
+import { checkTestCallbackFiles } from "./check-test-callbacks.mjs";
 import { pinnedOfflineDockerImage, pinnedOfflineDockerImageProblem } from "./offline-docker-image.mjs";
 import { findPiSdkEntry } from "../pi_swarm.mjs";
 
@@ -192,10 +193,14 @@ export async function runOfflineVerificationCli(argv = process.argv.slice(2)) {
     sourceIdentitySha256: initialSource.sourceIdentitySha256, identityMethod: initialSource.identityMethod,
     files: initialSource.entries }, null, 2) + "\n", { mode: 0o600, flag: "wx" });
 
+  const callbackFindings = checkTestCallbackFiles(path.join(repo, "tests"));
+  const testCallbackError = callbackFindings.length
+    ? "callback-less tests: " + callbackFindings.map(item => `${item.file}: ${item.name}`).join(", ")
+    : null;
   let executor = null, preflightError = null;
   let currentSuites = [], historicalSuites = [];
   try { executor = await preflight(); } catch (error) { preflightError = error instanceof Error ? error.message : String(error); }
-  if (executor) {
+  if (executor && !testCallbackError) {
     const testDirectory = path.join(repo, "tests");
     const testFiles = (await readdir(testDirectory)).filter(name => name.endsWith(".test.mjs"))
       .map(name => `tests/${name}`).sort();
@@ -216,21 +221,21 @@ export async function runOfflineVerificationCli(argv = process.argv.slice(2)) {
     }
   } else {
     const testFiles = (await readdir(path.join(repo, "tests"))).filter(name => name.endsWith(".test.mjs")).sort();
-    currentSuites = testFiles.map(name => notRunSuite(`tests/${name}`, "current_engineering", preflightError));
+    currentSuites = testFiles.map(name => notRunSuite(`tests/${name}`, "current_engineering", testCallbackError || preflightError));
     historicalSuites = historicalTestSuites().map(suite => notRunSuite(suite, "historical_reproduction", preflightError));
   }
   let finalSource = null, sourceError = null;
   try { finalSource = await sourceIdentity(); } catch (error) { sourceError = error instanceof Error ? error.message : String(error); }
   const sourceUnchanged = !!finalSource && finalSource.sourceIdentitySha256 === initialSource.sourceIdentitySha256;
   const currentCounts = statusCounts(currentSuites), historicalCounts = statusCounts(historicalSuites);
-  const currentStatus = profileStatus(currentCounts, sourceError || !sourceUnchanged);
+  const currentStatus = profileStatus(currentCounts, sourceError || !sourceUnchanged || testCallbackError);
   const historicalStatus = profileStatus(historicalCounts);
   const status = overallVerificationStatus(currentStatus, historicalStatus);
   const report = { schemaVersion: 3, createdAtUtc: new Date().toISOString(), status,
     source: { sourceIdentitySha256: initialSource.sourceIdentitySha256, sourceFileCount: initialSource.sourceFileCount,
       finalSourceIdentitySha256: finalSource?.sourceIdentitySha256 || null, sourceUnchanged,
       identityManifest: "FINAL_SOURCE_IDENTITY.json" },
-    executor, preflightError, sourceError,
+    executor, preflightError, sourceError, testCallbackError,
     profiles: {
       current_engineering: { status: currentStatus, suiteCount: currentSuites.length, suiteStatusCounts: currentCounts, suites: currentSuites },
       historical_reproduction: { status: historicalStatus, suiteCount: historicalSuites.length,

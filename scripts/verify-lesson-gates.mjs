@@ -26,6 +26,8 @@ const GATES = [
   { name: "policy opportunity proof", args: ["--test", "tests/policy-opportunity.test.mjs"] },
   { name: "offline classifier proof", args: ["--test", "tests/offline-suite-classifier.test.mjs"] },
   { name: "nim model guard proof", args: ["--test", "tests/nim-model-guard.test.mjs"] },
+  { name: "test callback lint", args: ["scripts/check-test-callbacks.mjs"] },
+  { name: "test callback proof", args: ["--test", "tests/test-callback-lint.test.mjs"] },
 ];
 
 let failed = 0;
