@@ -1,0 +1,12 @@
+date	decision	reason	evidence	status
+2026-11-29	Goal: fix the five verified judge defects	Independent judges found two stagnation defects, a policy-evaluation defect, an offline-classifier false pass and a NIM governance guard defect	judge reports and reruns on main 580e151	planned
+2026-11-29	Exit predicate	Each original repro fails before its fix and passes after it on the same surface; full offline matrix remains green; an independent re-judge finds no executable defect	five judge findings	planned
+2026-11-29	Scope	pi_swarm.mjs, verification/stagnation-model.mjs, verification/stagnation-gate/*, verification/nim-model-guard.mjs, scripts/offline-suite-classifier.mjs, related tests, frozen pin, verify skill and audit logs	no acceptance, schema, memory, replay or champion-selection weakening	planned
+2026-11-29	Stop conditions	force-push to shared branches, deploys, data deletion, outbound messages, merges, paid resources, secrets	active main ruleset and user authorization for fixes	planned
+2026-11-29	Iteration cap	5, one per verified defect	bug-fix playbook	planned
+2026-11-29	Removed exitCode from the stagnation gate key	Varying nonzero exit codes made each failed revision unique and defeated repeatedProgress	real stagnationState regression with exit codes 1..6 now yields one key; Node model exit-code negative control violates at expansion 6	verified
+2026-11-29	Added high-water computation to the sync gate	verifyModelSync omitted the exact highWaterPassedChecks expression and accepted a raw-current mutation	scratch prevHighWater -> baseSpr.passedChecks now reports sync FAILED	verified
+2026-11-29	Aligned policy repetition with the gate projection	policyOpportunity used diagnostic progressState for history and stagnationState for repeats, so regressed partial progress skipped evaluation	policy-opportunity regression 2/2 and policy-improvement 25/25 pass	verified
+2026-11-29	Rejected zero-assertion current suites	offline classifier accepted all-skipped and all-TODO suites as PASS	offline-suite-classifier 11/11 pass; both zero-pass cases now FAIL	verified
+2026-11-29	Enforced NIM substitution authorization	guard computed substitutionRecorded but did not require it, and accepted inactive receipts	nim-model-guard 6/6 pass; missing decision and inactive receipt now fail	verified
+2026-11-29	Encoded the lessons and moved the pin	Each defect has a regression proof; runtime bytes changed	lesson rules S6-S10 added; frozen pin 707fdfa6 -> 1aa64e4e	verified

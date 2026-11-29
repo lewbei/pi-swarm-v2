@@ -6345,7 +6345,7 @@ export function stagnationState(revision) {
   // A per-revision artifact hash is deliberately absent: an llm_judge_reject
   // key carrying a fresh artifact each time makes every revision a new state,
   // so repeatedProgress never fires and the branch runs to the ceiling.
-  return JSON.stringify({ checks: revision.checks.status, exitCode: revision.checks.status === "FAIL" ? revision.checks.exitCode : null,
+  return JSON.stringify({ checks: revision.checks.status,
     decision: revision.verdict.decision, workerFailed: revision.workerStatus === "FAILED",
     verifierFailed: revision.verifierStatus === "FAILED",
     ...(revision.checks.criteria ? { criteria: criterionProgress(revision) } : {}),
@@ -8290,9 +8290,9 @@ function validPlannerGuidanceReceipt(receipt, policy, attempts) {
     });
 }
 
-function policyOpportunity(tree, threshold) {
+export function policyOpportunity(tree, threshold) {
   return tree.branches.some(branch => branch.status === "STAGNATED" && branch.revisions.some((revision, index) => {
-    const history = branch.revisions.slice(0, index + 1).map(progressState).slice(-8);
+    const history = branch.revisions.slice(0, index + 1).map(stagnationState).slice(-8);
     const repeats = branch.revisions.slice(0, index + 1).reduce((count, _, end) =>
       repeatedProgress(branch.revisions.slice(0, end + 1).map(stagnationState).slice(-8)) ? count + 1 : 0, 0);
     return revision.revisionIndex < tree.explorationPolicy.definition.maxExpansions

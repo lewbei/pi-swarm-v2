@@ -27,6 +27,11 @@ The CI job is `.github/workflows/lesson-gates.yml`.
 | S3 | a comparison arm was launched without `verification/`, so both arms died on `ERR_MODULE_NOT_FOUND` before any model call | `scripts/check-run-arm.mjs` preflight | `tests/run-arm-preflight.test.mjs` reconstructs the failed launcher layout and fails |
 | S4 | a matched comparison could be read as evidence while one arm ended `FAILED` at the planner | `scripts/check-matched-run.mjs` | `tests/matched-run-validity.test.mjs` feeds the real planner-failure record and fails |
 | S5 | a PR was merged while `offline` had been pending for over 25 minutes, because the all-green rule lived only in prose | `main` ruleset `28317324` requires `gates` and `offline`; `scripts/merge-pr.mjs` trusts GitHub's `mergeable_state=clean`, pins the head with `--match-head-commit`, and reads the merge back | `tests/merge-readiness.test.mjs` feeds GitHub's blocked and clean states, proves no merge while blocked, and proves the checked head is pinned |
+| S6 | varying nonzero exit codes made every failed revision a fresh stagnation state | `stagnationState` omits `exitCode`; the Node model has an exit-code negative control | `tests/stagnation-model.test.mjs` drives the real gate key with exit codes 1 through 6 and requires one repeated key |
+| S7 | the sync gate accepted a broken high-water computation | `verifyModelSync` requires the exact `highWaterPassedChecks` expression | the sync proof mutates `prevHighWater` to the raw current value and requires `sync FAILED` |
+| S8 | regressed partial progress had repeating gate keys but nonrepeating diagnostic keys, so policy evaluation was skipped | `policyOpportunity` uses `stagnationState` for its repetition history | `tests/policy-opportunity.test.mjs` compares a 3-to-2 regression with a repeated-3 control |
+| S9 | a current suite with zero executed assertions was classified `PASS` | the current-engineering classifier requires `pass > 0` | `tests/offline-suite-classifier.test.mjs` feeds all-skipped and all-TODO counts and requires `FAIL` |
+| S10 | the NIM guard accepted a matching runtime and receipt with no substitution decision | the guard requires an `ACTIVE` receipt and a recorded decision | `tests/nim-model-guard.test.mjs` feeds an empty decision log and an inactive receipt and requires rejection |
 
 ## Deletion count
 

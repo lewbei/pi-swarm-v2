@@ -31,5 +31,13 @@ export async function checkNimModelGuard({ runtimePath, receiptPath, decisionLog
       configured, approved, substitutionRecorded,
     };
   }
+  if (receipt.status !== 'ACTIVE') {
+    return { ok: false, reason: 'model receipt status is not ACTIVE', configured, approved,
+      status: receipt.status, substitutionRecorded };
+  }
+  if (!substitutionRecorded) {
+    return { ok: false, reason: 'substitution decision is not recorded in the decision log',
+      configured, approved, status: receipt.status, substitutionRecorded };
+  }
   return { ok: true, configured, approved, status: receipt.status, substitutionRecorded };
 }
