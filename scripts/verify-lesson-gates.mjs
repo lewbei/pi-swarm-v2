@@ -29,6 +29,8 @@ const GATES = [
   { name: "offline classifier proof", args: ["--test", "tests/offline-suite-classifier.test.mjs"] },
   { name: "nim model guard proof", args: ["--test", "tests/nim-model-guard.test.mjs"] },
   { name: "test callback guard proof", args: ["--test", "tests/test-callback-guard.test.mjs"] },
+  { name: "evidence sync", args: ["scripts/check-evidence-sync.mjs"] },
+  { name: "evidence sync proof", args: ["--test", "tests/evidence-sync.test.mjs"] },
 ];
 
 let failed = 0;
