@@ -11,7 +11,7 @@ import { acquireNimRunLock, disablePiSdkRetries, installNimHttpLimiter, isNimMod
 const LIVE_OPT_IN = "I_AUTHORIZE_ONE_NIM_REQUEST";
 const LIVE_OPT_IN_ENV = "PI_SWARM_ALLOW_LIVE_NIM_SMOKE";
 const PROVIDER = "nvidia-diffusiongemma";
-const MODEL = "google/diffusiongemma-26b-a4b-it";
+const MODEL = "nvidia/nemotron-3.5-bolt-e4b";
 const API = "openai-completions";
 const BASE_URL = "https://integrate.api.nvidia.com/v1";
 const HOST = "integrate.api.nvidia.com";
@@ -199,7 +199,7 @@ async function makeAgentDir(apiKey, baseUrl = BASE_URL) {
   const agentDir = await mkdtemp(path.join(tmpdir(), "pi-swarm-nim-smoke-agent-"));
   await chmod(agentDir, 0o700);
   const models = { providers: { [PROVIDER]: { baseUrl, api: API, apiKey,
-    models: [{ id: MODEL, name: "DiffusionGemma 26B A4B IT", reasoning: true,
+    models: [{ id: MODEL, name: "Nemotron 3.5 Bolt E4B", reasoning: true,
       input: ["text"], contextWindow: 262_144, maxTokens: 32_768 }] } } };
   await writeFile(path.join(agentDir, "models.json"), JSON.stringify(models), { mode: 0o600, flag: "wx" });
   return agentDir;
@@ -213,7 +213,7 @@ function assistantText(message) {
 
 function validateModel(model) {
   if (!isNimModel(model) || model.provider !== PROVIDER || model.id !== MODEL || model.api !== API) {
-    throw new Error("The smoke only supports the configured NVIDIA DiffusionGemma NIM model");
+    throw new Error("The smoke only supports the configured NVIDIA NIM model");
   }
   const url = new URL(model.baseUrl || model.baseURL || "");
   if (url.protocol !== "https:" || url.hostname.toLowerCase() !== HOST) {
@@ -460,7 +460,7 @@ export async function runNimSessionSmoke({ mode, outputPath }) {
       } });
     if (!installation.socketAvailable) throw new Error("Shared NIM broker unavailable; smoke prompt was not submitted");
 
-    const apiKey = mode === "live" ? process.env.NVIDIA_API_KEY : "offline-nim-smoke-fixture";
+    const apiKey = mode === "live" ? process.env.NVIDIA_API_KEY : "offline-fixture";
     agentDir = await makeAgentDir(apiKey, testBaseUrl);
     process.env.PI_OFFLINE = "1";
     process.env.PI_PROVIDER = PROVIDER;

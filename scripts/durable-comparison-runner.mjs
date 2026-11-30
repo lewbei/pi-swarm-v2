@@ -16,7 +16,7 @@ function validateManifest(manifest) {
     throw new Error("Comparison manifest must bind the exact source and task SHA-256 identities");
   }
   if (manifest.model?.provider !== "nvidia-diffusiongemma"
-    || manifest.model?.id !== "google/diffusiongemma-26b-a4b-it"
+    || manifest.model?.id !== "nvidia/nemotron-3.5-bolt-e4b"
     || manifest.model?.api !== "openai-completions"
     || !sha256Pattern.test(manifest.decodingSettingsSha256 || "")
     || manifest.checkerImageDigest !== checkerDigest || !sha256Pattern.test(manifest.parserSha256 || "")
