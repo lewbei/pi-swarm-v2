@@ -1,0 +1,10 @@
+date	decision	reason	evidence	status
+2026-11-30	Goal: reconcile the four remaining evidence-drift findings	Outside judge found contradictory G3 status, an uncommitted prompt post-run receipt, cited evidence absent from Git, and a stale PR commit count	judge report and current repo inspection	planned
+2026-11-30	Exit predicate	node scripts/check-evidence-sync.mjs exits 0 on a clean archive and its proof test fails on stale G3/evidence fixtures; lesson gates pass	planned
+2026-11-30	Scope	reports/phase8/HANDOVER.md, reports/2026-11-26-aaci-phase2/**, reports/phase7-prompt/POST_RUN.md, reports/2026-11-26-corrected-v2/**, scripts/generate-aaci-governance.mjs, scripts/check-evidence-sync.mjs, tests/evidence-sync.test.mjs, scripts/verify-lesson-gates.mjs, docs/LESSON_RULES.md	no runtime or acceptance change	planned
+2026-11-30	Stop conditions	force-push to shared branches, deploys, data deletion, outbound messages beyond the authorized PR metadata fix, merges, paid resources, secrets	active main ruleset	planned
+2026-11-30	Iteration cap	4, one per evidence finding	figure-it-out contract	planned
+2026-11-30	Final G3 wording reconciled	Handover and generator carried an earlier blocked stage as if it were the final result	HANDOVER now separates final matched G3 from the historical blocked stage; coverage-map regenerated with both arms verified	verified
+2026-11-30	Prompt post-run receipt committed	PR #22 claimed non-inferiority while merged main held only the pre-registration	prompt-20261127T102638Z/POST_RUN.md copied into reports/phase7-prompt and force-added	verified
+2026-11-30	Cited evidence restored to Git	Clean clone could not open COMPATIBILITY.md, regression-comparison.json or corrected-v2 original runtime	all three force-added because /reports/** is ignored	verified
+2026-11-30	Evidence sync gate added	The same contradictions could return silently	scripts/check-evidence-sync.mjs and proof test wired into lesson gates; 21/21 gates pass	verified

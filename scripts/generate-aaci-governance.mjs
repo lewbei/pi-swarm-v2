@@ -35,7 +35,7 @@ const layers = {
 
 const capabilityIds = Array.from({ length: 23 }, (_, i) => `C${String(i + 1).padStart(2, '0')}`);
 const capabilities = Object.fromEntries(capabilityIds.map((id) => [id, omitted(PHASE7)]));
-const arms = Object.fromEntries(ARMS.map((a) => [a, omitted('no matched-budget live comparison executed')]));
+const arms = Object.fromEntries(ARMS.map((a) => [a, omitted('matched-budget live comparison executed; both arms reached VERIFIED_CANDIDATE and no superiority claim was established')]));
 
 const invariantOwners = {
   I01: 'verification/phase3-broker.mjs#Broker.authorise',
