@@ -25,7 +25,7 @@ const hash = value => value.repeat(64);
 const manifest = () => ({
   sourceIdentitySha256: hash("a"), taskSha256: hash("b"), accountingReceiptSha256: hash("c"),
   remainingAttemptBudget: 24,
-  model: { provider: "nvidia-diffusiongemma", id: "google/diffusiongemma-26b-a4b-it", api: "openai-completions" },
+  model: { provider: "nvidia-diffusiongemma", id: "nvidia/nemotron-3.5-bolt-e4b", api: "openai-completions" },
   decodingSettingsSha256: hash("3"), checkerImageDigest: "sha256:da047cb8f9d1d98e5c070f5300ba9f7274e33b8fc0e5be5ed88740aed1b95ba9",
   parserSha256: hash("4"), authorizationReceiptSha256: hash("5"),
   limits: { totalPhysicalAttempts: 24, attemptsPerRollingMinute: 10, minimumDispatchSpacingMs: 6_000,

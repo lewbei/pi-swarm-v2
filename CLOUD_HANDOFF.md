@@ -91,8 +91,8 @@ versions and network policy before installing or making provider calls.
   network secret with proxy substitution when compatible with the actual SDK;
   otherwise use the environment's approved secret mechanism. Verify availability
   during the task without printing it. Do not put the key in Git or a prompt.
-- Keep provider `nvidia-diffusiongemma`, model
-  `google/diffusiongemma-26b-a4b-it`, API `openai-completions`, frozen medium
+- Keep provider `nvidia-diffusiongemma` (route label), model
+  `nvidia/nemotron-3.5-bolt-e4b`, API `openai-completions`, frozen medium
   thinking and retry settings. No silent changes to deployment/model/settings.
 
 OpenAI's current setup documentation:
