@@ -7,7 +7,9 @@ plan. Each branch has its own revisions, verifier, files, and private history.
 
 The current task is the isolated deterministic acceptance pilot. Do not change
 runtime acceptance, CLI, schema, memory, replay, or champion selection. Candidate
-decisions authorize no exports or verified memory. Use Pi SDK and DiffusionGemma.
+decisions authorize no exports or verified memory. Use the Pi SDK and the model
+authorized by `verification/nim-model-authorization.json`
+(`nvidia/nemotron-3.5-bolt-e4b`).
 
 Inspect actual inputs and evidence before claiming success. Plan substantial work
 before editing. For bugs, reproduce a small failing case, find the root cause,
